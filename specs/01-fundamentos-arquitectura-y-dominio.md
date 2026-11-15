@@ -61,6 +61,7 @@ NexoIT/
 │  │  │  ├─ inventory/
 │  │  │  ├─ tickets/
 │  │  │  ├─ maintenance/
+│  │  │  ├─ dashboard/
 │  │  │  ├─ audit/
 │  │  │  └─ platform/
 │  │  ├─ common/
@@ -82,9 +83,12 @@ NexoIT/
 │  │  │  ├─ inventory/
 │  │  │  ├─ tickets/
 │  │  │  ├─ maintenance/
+│  │  │  ├─ dashboard/
 │  │  │  └─ users/
 │  │  ├─ pages/                  # vistas por ruta (generadas por Lovable)
 │  │  ├─ hooks/                  # hooks de TanStack Query y estado de UI
+│  │  ├─ stores/
+│  │  │  └─ auth-store.ts        # estado de autenticación en memoria
 │  │  ├─ lib/
 │  │  │  ├─ api/                 # cliente Axios (withCredentials: true)
 │  │  │  └─ utils.ts             # cn() y utilidades de shadcn/ui
@@ -93,8 +97,7 @@ NexoIT/
 │  │  └─ main.tsx
 │  └─ package.json
 ├─ specs/
-├─ AGENTS.md
-└─ README.md
+└─ AGENTS.md
 ```
 
 **Reglas de capas (backend):**
@@ -111,11 +114,13 @@ NexoIT/
 - `components/layout` y `pages`: layouts y vistas generadas por Lovable; solo composición visual y navegación.
 - `features/`: una carpeta por dominio, con componentes, hooks y servicios propios.
 - `hooks/`: hooks de TanStack Query; estado global de UI en Zustand.
+- `stores/auth-store.ts`: mantiene el access token exclusivamente en memoria, sin persistencia en `localStorage` ni `sessionStorage`.
 - `lib/api`: única capa de comunicación con el backend, mediante Axios con `withCredentials: true`; el access token se adjunta en memoria desde un interceptor.
 - `types/`: tipos derivados del contrato OpenAPI; sin modelos de base de datos.
 - Sin lógica de negocio, cálculo de permisos ni validaciones autoritativas en el cliente; el frontend oculta, el backend decide.
 - Sin acceso directo a base de datos, Prisma, SDKs de servidor ni secretos en el cliente.
 - Lovable se usa solo para prototipar/generar la interfaz; los datos simulados se sustituyen por llamadas a la API REST de NestJS con TanStack Query antes de integrar.
+- CORS, orígenes permitidos y protección CSRF se especifican en la spec de autenticación.
 
 ## Modelo de datos
 
@@ -209,6 +214,7 @@ model Invitation {
   invitedById    String    @db.Uuid
   expiresAt      DateTime
   acceptedAt     DateTime?
+  revokedAt      DateTime?
   createdAt      DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -223,6 +229,7 @@ model RefreshToken {
   id             String    @id @default(uuid()) @db.Uuid
   userId         String    @db.Uuid
   organizationId String?   @db.Uuid
+  familyId       String    @db.Uuid
   tokenHash      String    @unique
   expiresAt      DateTime
   revokedAt      DateTime?
@@ -232,6 +239,7 @@ model RefreshToken {
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@index([userId, revokedAt])
+  @@index([familyId])
   @@map("refresh_tokens")
 }
 
@@ -258,14 +266,22 @@ model AuditLog {
 
 **Invariantes del modelo:**
 
-- `Organization.type = CLIENT` exige `mspId` no nulo; `type = MSP` exige `mspId` nulo. Se refuerza con `CHECK` en la migración SQL.
+- `Organization.type = CLIENT` exige `mspId` no nulo; `type = MSP` exige `mspId` nulo. Se refuerza con `CHECK` en la migración SQL: `(type = 'MSP' AND msp_id IS NULL) OR (type = 'CLIENT' AND msp_id IS NOT NULL)`.
+- Las reglas cross-table (que `mspId` apunte a una organización de tipo `MSP` y la correspondencia entre `Membership.role` y `Organization.type`) se garantizan transaccionalmente en la capa de servicio.
 - Una empresa cliente pertenece a exactamente una MSP.
 - `Membership.role` solo admite `MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN` o `CLIENT_USER`.
 - `MSP_*` solo en organizaciones `MSP`; `CLIENT_*` solo en organizaciones `CLIENT`.
 - `User.platformRole` solo admite `PLATFORM_ADMIN` o `NULL`, y no requiere `Membership`.
+- `Invitation.role` solo admite los cuatro roles de organización (`MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`), nunca `PLATFORM_ADMIN`.
+- Una invitación no puede aceptarse si está vencida, revocada (`revokedAt` no nulo) o ya fue aceptada (`acceptedAt` no nulo).
+- `User.email` e `Invitation.email` se normalizan siempre con `trim().toLowerCase()` antes de persistir o consultar.
 - `User.email` es único global, incluidos usuarios con `deletedAt`; un email no se reutiliza.
 - `Organization.slug` es único global.
-- `AuditLog` es append-only: sin `UPDATE` ni `DELETE` desde la aplicación.
+- Cada cadena de rotación de refresh comparte un `familyId`; la rotación es atómica.
+- La reutilización de un token revocado provoca la revocación de toda su familia.
+- Los refresh tokens se revocan también cuando corresponde por logout, cambio de credenciales o desactivación de usuario.
+- `AuditLog` es append-only: sin `UPDATE` ni `DELETE` desde la aplicación; no se eliminan físicamente ni se modifican registros históricos.
+- `AuditLog.metadata` jamás debe almacenar contraseñas, hashes de credenciales, tokens ni secretos.
 
 **Convenciones:**
 
@@ -281,10 +297,13 @@ model AuditLog {
 **Contexto de tenant:**
 
 - El access token es un JWT de 15 minutos con claims: `sub`, `orgId`, `mspId`, `role`, `platformRole`, `jti`, `typ`, `iat`, `exp`.
+  - MSP: `orgId = msp.id`, `mspId = msp.id`.
+  - CLIENT: `orgId = client.id`, `mspId = client.mspId`.
+  - PLATFORM_ADMIN: `orgId = null`, `mspId = null`, `platformRole = PLATFORM_ADMIN`.
 - El refresh token es una cookie `nexo_rt` de 7 días, `httpOnly`, `Secure` en producción, `SameSite=Lax`, `Path=/auth`.
 - Al cambiar de organización activa se reemite el access token y se rota el refresh token.
-- El refresh rota en cada uso; la reutilización de un token revocado revoca todos los refresh del usuario.
-- El access token vive solo en memoria del cliente. Nunca en `localStorage`.
+- El refresh rota en cada uso de forma atómica; la reutilización de un token revocado revoca todos los refresh de su familia.
+- El access token vive solo en memoria del cliente. Nunca en `localStorage` ni `sessionStorage`.
 
 **Autorización:**
 
@@ -294,6 +313,8 @@ model AuditLog {
 - Si `orgId` es una empresa cliente, el usuario debe tener `Membership` en esa empresa (`CLIENT_*`) o `Membership` en su `mspId` (`MSP_*`).
 - Si `orgId` es una MSP, el usuario debe tener `Membership` en esa MSP.
 - `PLATFORM_ADMIN` no accede a datos de tenants en el MVP. Sus endpoints viven en `platform/` y no aceptan `orgId` de tenant.
+- `PLATFORM_ADMIN` no necesita ni obtiene `Membership` operativa por su rol de plataforma.
+- Si una organización MSP está `SUSPENDED`, se bloquea automáticamente el acceso operativo a esa MSP y a todas sus organizaciones CLIENT asociadas, aunque estas últimas estén individualmente `ACTIVE`.
 - Todo recurso fuera del ámbito del usuario responde `404`, no `403`, para evitar enumeración.
 - Toda consulta Prisma filtra por `organizationId` del contexto, o por `mspId` cuando la vista es agregada de la MSP.
 - Prohibido `findMany`/`findUnique` sin filtro de tenant fuera de `platform/` y `audit/`.
@@ -329,6 +350,7 @@ Esta spec los declara y delimita; no detalla su comportamiento.
 | Inventario IT | Activos asignados a una empresa cliente, con categoría y estado. |
 | Tickets de soporte | Solicitudes con estado y asignación dentro del ámbito MSP/cliente. |
 | Mantenimiento | Tareas preventivas programadas por empresa cliente. |
+| Dashboard operativo | KPIs básicos de tickets abiertos, activos e intervenciones de mantenimiento en el ámbito activo, sin reportes avanzados. |
 | Auditoría | Registro de las operaciones sensibles listadas arriba. |
 | Plataforma | Administración de MSPs por `PLATFORM_ADMIN`. |
 
@@ -345,19 +367,27 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 ## Criterios de aceptación
 
 - [ ] La spec define los dos niveles de tenancy y la relación `mspId`.
-- [ ] `Organization.type` admite solo `MSP` y `CLIENT`, con el `CHECK` de `mspId` documentado.
+- [ ] `Organization.type` admite solo `MSP` y `CLIENT`, con el `CHECK` SQL de `mspId` documentado explícitamente.
 - [ ] El modelo Prisma lista los 6 modelos, 3 enums, índices y restricciones únicas.
-- [ ] Los invariantes de `Membership.role` y `User.platformRole` están escritos.
+- [ ] `Invitation` incluye `revokedAt` y las condiciones de aceptación (no vencida, no revocada, no aceptada) están escritas.
+- [ ] `RefreshToken` incluye `familyId`, su índice y las reglas de rotación atómica y revocación de familia.
+- [ ] Los invariantes de `Membership.role`, `Invitation.role`, `User.platformRole`, normalización de emails y `AuditLog` están escritos.
+- [ ] `AuditLog` es append-only y su `metadata` prohíbe contraseñas, hashes, tokens y secretos.
 - [ ] Los claims del access token y las propiedades de la cookie de refresh están definidos.
+- [ ] Los claims distinguen MSP, CLIENT y `PLATFORM_ADMIN` con sus valores de `orgId`/`mspId`.
 - [ ] Las reglas de autorización cubren MSP, empresa cliente y `PLATFORM_ADMIN`.
+- [ ] La suspensión de una MSP bloquea su acceso operativo y el de sus CLIENT asociadas.
 - [ ] La regla de respuesta `404` para recursos fuera de ámbito está escrita.
 - [ ] La estructura del monorepo usa `backend/` y `frontend/` sin `packages/shared`.
+- [ ] El árbol no incluye `README.md` y sí incluye los módulos `dashboard/` y `frontend/src/stores/auth-store.ts`.
 - [ ] La interfaz base se define como prototipada/generada con Lovable sobre React + Vite + Tailwind + `shadcn/ui`.
 - [ ] La estructura del frontend es compatible con los alias `@/components/ui`, `@/features`, `@/hooks`, `@/lib` y `@/types`.
 - [ ] El frontend consume exclusivamente la API REST de NestJS mediante Axios (`withCredentials: true`) y TanStack Query.
+- [ ] El access token se mantiene en memoria en `auth-store.ts`, sin `localStorage` ni `sessionStorage`.
 - [ ] Se prohíbe lógica de negocio y acceso directo a base de datos en el cliente.
-- [ ] Los 8 módulos del MVP están listados con su límite.
-- [ ] El roadmap de specs 02–09 está definido.
+- [ ] CORS, orígenes y CSRF quedan diferidos a la spec de autenticación.
+- [ ] Los 9 módulos del MVP están listados con su límite, incluido `Dashboard operativo`.
+- [ ] El roadmap de specs 02–10 está definido, con `dashboard-operativo` entre mantenimiento y auditoría.
 - [ ] La spec no contiene código ejecutable, dependencias ni migraciones.
 - [ ] No se creó `backend/`, `frontend/` ni `backend/prisma/schema.prisma`.
 - [ ] La spec es coherente con `AGENTS.md` en stack y reglas de arquitectura.
@@ -378,13 +408,19 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 - **Sí:** una sola MSP por empresa cliente. Simplifica el scoping a una columna.
 - **No:** múltiples MSP por empresa cliente. Requeriría una tabla de relación y reglas de conflicto.
 - **Sí:** access token en memoria y refresh en cookie `httpOnly` con rotación. Reduce la exposición a XSS.
-- **No:** tokens en `localStorage`. Expuestos a XSS.
+- **Sí:** familias de refresh con `familyId` y rotación atómica. La reutilización de un token revocado revoca toda la familia y corta el robo de sesión.
+- **No:** tokens en `localStorage` o `sessionStorage`. Expuestos a XSS.
 - **No:** sesión server-side con Redis. Añade infraestructura no prevista en el MVP.
 - **Sí:** el rol del token no autoriza; se lee de base de datos en cada request. Evita privilegios obsoletos.
 - **Sí:** `404` para recursos fuera de ámbito. Evita enumeración entre tenants.
 - **Sí:** `PLATFORM_ADMIN` sin acceso a datos de tenants. Reduce el radio de impacto de una cuenta comprometida.
 - **Sí:** soft delete en `Organization` y `User`. Conserva historial y auditoría.
 - **Sí:** `OrganizationStatus = ACTIVE | SUSPENDED`. Permite bloquear sin borrar.
+- **Sí:** la suspensión de una MSP bloquea también a sus organizaciones CLIENT asociadas. Evita operar bajo un tenant suspendido.
+- **Sí:** revocación explícita de invitaciones con `revokedAt`. Una invitación vencida, revocada o ya aceptada no puede reutilizarse.
+- **Sí:** normalización de emails con `trim().toLowerCase()`. Evita duplicados por mayúsculas o espacios.
+- **Sí:** `AuditLog.metadata` sin contraseñas, hashes, tokens ni secretos. Reduce la exposición de datos sensibles en auditoría.
+- **Sí:** `Dashboard operativo` dentro del MVP con KPIs básicos. Aporta valor operativo sin entrar en reportes avanzados.
 - **Sí:** auditoría con tabla `AuditLog` en el MVP. Es requisito de seguridad multi-tenant.
 - **No:** auditoría total de CRUD. Coste alto y poco valor en el MVP.
 - **Sí:** alta de MSP manual por `PLATFORM_ADMIN`. Sin registro público ni abuso.
@@ -413,7 +449,11 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 | `PLATFORM_ADMIN` comprometido | Sin acceso a datos de tenants, endpoints separados y auditoría de todas sus acciones. |
 | Crecimiento indefinido de `AuditLog` | Índices por organización y fecha; política de retención en la spec de auditoría. |
 | Email único que impide reutilizar una cuenta borrada | Se acepta por diseño; la baja lógica conserva la identidad y evita suplantaciones. |
-| Refresh token robado | Rotación, detección de reutilización y revocación de toda la familia de tokens. |
+| Refresh token robado | Rotación atómica por `familyId`, detección de reutilización y revocación de toda la familia de tokens. |
+| Invitación vencida, revocada o ya aceptada reutilizada | Validación de `expiresAt`, `revokedAt` y `acceptedAt` en la aceptación; revocación explícita y auditoría. |
+| Acceso operativo a una CLIENT bajo una MSP suspendida | Bloqueo en cascada del estado de la MSP en cada request, además del estado individual de la CLIENT. |
+| Secretos filtrados en `AuditLog.metadata` | Prohibición explícita de contraseñas, hashes, tokens y secretos; revisión de los metadatos auditados. |
+| Emails duplicados por mayúsculas o espacios | Normalización obligatoria con `trim().toLowerCase()` antes de persistir o consultar. |
 
 ## Roadmap de specs
 
@@ -422,13 +462,14 @@ Cada una se redacta y aprueba por separado con `/spec`.
 | Spec | Slug | Objetivo |
 | --- | --- | --- |
 | 02 | `infraestructura-y-base-datos` | Scaffolding de `backend/` y `frontend/`, integración de la interfaz base generada con Lovable con alias de `shadcn/ui`, cliente Axios (`withCredentials: true`) y TanStack Query, `docker-compose.yml` para PostgreSQL, configuración de Prisma con migración inicial del modelo canónico, `ValidationPipe` global y Swagger. |
-| 03 | `auth-y-sesion` | Login, refresh, logout, selección de organización activa y recuperación de contraseña. |
+| 03 | `auth-y-sesion` | Login, refresh, logout, selección de organización activa, recuperación de contraseña, CORS, orígenes permitidos y protección CSRF. |
 | 04 | `organizaciones` | CRUD de MSPs y empresas cliente, estados y provisión por `PLATFORM_ADMIN`. |
 | 05 | `usuarios-y-memberships` | Gestión de usuarios, flujo completo de invitaciones, roles y bajas dentro de cada ámbito. |
 | 06 | `inventario-it` | Activos por empresa cliente: categorías, estados y asignación. |
 | 07 | `tickets-de-soporte` | Ciclo de vida del ticket, estados, prioridad y asignación. |
 | 08 | `mantenimiento` | Tareas preventivas programadas por empresa cliente. |
-| 09 | `auditoria` | Consulta de `AuditLog`, filtros y política de retención. |
+| 09 | `dashboard-operativo` | KPIs básicos de tickets abiertos, activos e intervenciones de mantenimiento en el ámbito activo, sin reportes avanzados. |
+| 10 | `auditoria` | Consulta de `AuditLog`, filtros y política de retención. |
 
 ## Lo que **no** está en esta spec
 
