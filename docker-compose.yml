@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexoit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexoit_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-nexoit}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - nexoit_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-nexoit} -d ${POSTGRES_DB:-nexoit}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  nexoit_pg_data:
