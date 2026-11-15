@@ -3,7 +3,7 @@ name: spec-impl
 description: Implements an approved spec. Validates that the state means "Approved" (in any language), creates a git branch named after the spec, switches to it, and starts the implementation step by step with pauses to review diffs.
 disable-model-invocation: true
 argument-hint: <NN-spec-name>
-allowed-tools: Read, Glob, Grep, Edit, Write, AskUserQuestion, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git log:*), Bash(git diff:*), Bash(git stash:*), Bash(cat:*), Bash(ls:*)
+allowed-tools: Read, Glob, Grep, Edit, Write, AskUserQuestion, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git log:*), Bash(git diff:*), Bash(git stash:*), Bash(Get-Content:*), Bash(Get-ChildItem:*), Bash(Test-Path:*)
 ---
 
 # /spec-impl — Implementer of approved specs
@@ -17,10 +17,10 @@ Current branch:
 !`git branch --show-current`
 
 Specs available in this folder:
-!`ls specs/ 2>/dev/null || echo "The specs/ folder does not exist"`
+!`if (Test-Path -LiteralPath 'specs') { Get-ChildItem -LiteralPath 'specs' -Name } else { 'The specs/ folder does not exist' }`
 
 Branch-creation config:
-!`cat specs/.spec-config.yml 2>/dev/null || echo "AutoCreateBranch: true (default, no config file)"`
+!`if (Test-Path -LiteralPath 'specs/.spec-config.yml') { Get-Content -LiteralPath 'specs/.spec-config.yml' } else { 'AutoCreateBranch: true (default, no config file)' }`
 
 ---
 
@@ -50,7 +50,7 @@ If `$ARGUMENTS` has a value:
 
 ### Phase 2 — Validate the spec's state
 
-Read the spec file you located in Phase 1 using the Read tool or `cat`.
+Read the spec file you located in Phase 1 using the Read tool or `Get-Content`.
 
 In the file's contents, look for the line that contains the spec's state. The header label is typically `**Status:**` (English) or `**Estado:**` (Spanish), but it may use any language. Match by position (status line near the top of the spec) and by the surrounding state machine, not by the exact label.
 
