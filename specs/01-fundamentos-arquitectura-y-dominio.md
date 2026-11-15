@@ -1,6 +1,6 @@
 # SPEC 01 — Fundamentos de arquitectura y dominio
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** —
 > **Fecha:** 2026-11-14
 > **Objetivo:** Definir la arquitectura, el modelo de dominio multi-tenant y las reglas de aislamiento de NexoIT, junto con la estructura del repositorio y los límites de los módulos del MVP, sin implementar código.
