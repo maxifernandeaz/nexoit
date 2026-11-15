@@ -148,13 +148,13 @@ enum Role {
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   email        String    @unique
-  passwordHash String
-  fullName     String
-  platformRole Role?
-  isActive     Boolean   @default(true)
-  deletedAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  platformRole Role?     @map("platform_role")
+  isActive     Boolean   @default(true) @map("is_active")
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
 
   memberships   Membership[]
   invitations   Invitation[]   @relation("InvitedBy")
@@ -170,10 +170,10 @@ model Organization {
   slug      String             @unique
   type      OrganizationType
   status    OrganizationStatus @default(ACTIVE)
-  mspId     String?            @db.Uuid
-  deletedAt DateTime?
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
+  mspId     String?            @db.Uuid @map("msp_id")
+  deletedAt DateTime?          @map("deleted_at")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
 
   msp        Organization?  @relation("MspClients", fields: [mspId], references: [id], onDelete: Restrict)
   clients    Organization[] @relation("MspClients")
@@ -190,12 +190,12 @@ model Organization {
 
 model Membership {
   id             String   @id @default(uuid()) @db.Uuid
-  userId         String   @db.Uuid
-  organizationId String   @db.Uuid
+  userId         String   @db.Uuid @map("user_id")
+  organizationId String   @db.Uuid @map("organization_id")
   role           Role
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -208,14 +208,14 @@ model Membership {
 model Invitation {
   id             String    @id @default(uuid()) @db.Uuid
   email          String
-  organizationId String    @db.Uuid
+  organizationId String    @db.Uuid @map("organization_id")
   role           Role
-  tokenHash      String    @unique
-  invitedById    String    @db.Uuid
-  expiresAt      DateTime
-  acceptedAt     DateTime?
-  revokedAt      DateTime?
-  createdAt      DateTime  @default(now())
+  tokenHash      String    @unique @map("token_hash")
+  invitedById    String    @db.Uuid @map("invited_by_id")
+  expiresAt      DateTime  @map("expires_at")
+  acceptedAt     DateTime? @map("accepted_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
@@ -227,13 +227,13 @@ model Invitation {
 
 model RefreshToken {
   id             String    @id @default(uuid()) @db.Uuid
-  userId         String    @db.Uuid
-  organizationId String?   @db.Uuid
-  familyId       String    @db.Uuid
-  tokenHash      String    @unique
-  expiresAt      DateTime
-  revokedAt      DateTime?
-  createdAt      DateTime  @default(now())
+  userId         String    @db.Uuid @map("user_id")
+  organizationId String?   @db.Uuid @map("organization_id")
+  familyId       String    @db.Uuid @map("family_id")
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -245,18 +245,18 @@ model RefreshToken {
 
 model AuditLog {
   id             String   @id @default(uuid()) @db.Uuid
-  actorUserId    String?  @db.Uuid
-  organizationId String?  @db.Uuid
+  actorUserId    String?  @db.Uuid @map("actor_user_id")
+  organizationId String?  @db.Uuid @map("organization_id")
   action         String
-  entityType     String
-  entityId       String?
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
   metadata       Json?
-  ipAddress      String?
-  userAgent      String?
-  createdAt      DateTime @default(now())
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  actor        User?         @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
-  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  actor        User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, createdAt])
   @@index([actorUserId, createdAt])
@@ -272,21 +272,29 @@ model AuditLog {
 - `Membership.role` solo admite `MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN` o `CLIENT_USER`.
 - `MSP_*` solo en organizaciones `MSP`; `CLIENT_*` solo en organizaciones `CLIENT`.
 - `User.platformRole` solo admite `PLATFORM_ADMIN` o `NULL`, y no requiere `Membership`.
-- `Invitation.role` solo admite los cuatro roles de organización (`MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`), nunca `PLATFORM_ADMIN`.
-- Una invitación no puede aceptarse si está vencida, revocada (`revokedAt` no nulo) o ya fue aceptada (`acceptedAt` no nulo).
+- `Invitation.role` solo admite los cuatro roles de organización (`MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`). `PLATFORM_ADMIN` nunca puede asignarse mediante una invitación.
+- `MSP_ADMIN` y `MSP_TECHNICIAN` solo pueden invitarse a organizaciones `type = MSP`; `CLIENT_ADMIN` y `CLIENT_USER` solo pueden invitarse a organizaciones `type = CLIENT`.
+- La correspondencia `Invitation.role` ↔ `Organization.type` se valida transaccionalmente en la capa de servicio tanto al crear como al aceptar la invitación. Una invitación con rol incompatible no puede persistirse ni aceptarse.
+- Una invitación solo puede aceptarse si `expiresAt > now`, `revokedAt IS NULL` y `acceptedAt IS NULL`. La aceptación vuelve a validar estado, rol y tipo de organización dentro de la misma transacción que crea la `Membership` y marca `acceptedAt`.
 - `User.email` e `Invitation.email` se normalizan siempre con `trim().toLowerCase()` antes de persistir o consultar.
 - `User.email` es único global, incluidos usuarios con `deletedAt`; un email no se reutiliza.
 - `Organization.slug` es único global.
-- Cada cadena de rotación de refresh comparte un `familyId`; la rotación es atómica.
-- La reutilización de un token revocado provoca la revocación de toda su familia.
-- Los refresh tokens se revocan también cuando corresponde por logout, cambio de credenciales o desactivación de usuario.
-- `AuditLog` es append-only: sin `UPDATE` ni `DELETE` desde la aplicación; no se eliminan físicamente ni se modifican registros históricos.
+- Cada inicio de sesión exitoso inaugura una cadena de sesión con un `familyId` UUID v4 propio y un único `RefreshToken` inicial.
+- Cada rotación, dentro de una única transacción atómica, marca el token actual con `revokedAt = now` y emite un nuevo `RefreshToken` con el mismo `familyId`, el mismo `userId` y la `organizationId` activa.
+- Al cambiar de organización activa se rota el `RefreshToken` actual actualizando `organizationId` dentro de la misma transacción, sin abrir una nueva familia.
+- Si se presenta un token con `revokedAt != null` (reuso o robo), el backend revoca inmediatamente todos los tokens activos de ese `familyId`, incluido el recién emitido si corresponde, y registra `auth.refresh_reused` en `AuditLog`.
+- El `logout` revoca todos los tokens activos de la familia actual.
+- La desactivación o baja lógica del usuario, la suspensión de su organización y el cambio de contraseña revocan todos los `RefreshToken` activos afectados.
+- `AuditLog.actorUserId` y `AuditLog.organizationId` son anulables únicamente para eventos previos a la autenticación o de alcance plataforma, por ejemplo `auth.login_failed` con email inexistente o acciones globales de `PLATFORM_ADMIN`. En eventos autenticados de tenant ambos deben registrarse.
+- Las relaciones `AuditLog.actor` y `AuditLog.organization` usan `onDelete: Restrict`. Un borrado físico de un usuario u organización con auditoría asociada falla en base de datos.
+- `User` y `Organization` no se eliminan físicamente: usan baja lógica mediante `deletedAt`. Prohibido el borrado físico de entidades vinculadas a auditoría.
+- `AuditLog` es estrictamente append-only: sin `UPDATE` ni `DELETE` desde la aplicación; no se eliminan físicamente ni se modifican registros históricos.
 - `AuditLog.metadata` jamás debe almacenar contraseñas, hashes de credenciales, tokens ni secretos.
 
 **Convenciones:**
 
 - IDs UUID v4.
-- Tablas y columnas en `snake_case` vía `@@map`; modelos Prisma en `PascalCase`.
+- Tablas en `snake_case` vía `@@map` y columnas escalares compuestas en `snake_case` vía `@map`. Modelos Prisma en `PascalCase`, campos en `camelCase`. Las propiedades virtuales de relación no llevan `@map`. `Organization.mspId` usa `@map("msp_id")` para coincidir con el `CHECK` SQL.
 - `createdAt`/`updatedAt` en toda entidad mutable.
 - Soft delete solo en `Organization` y `User` mediante `deletedAt`; `Membership` se desactiva con `isActive`.
 - Contraseñas con bcrypt (coste 12).
@@ -301,7 +309,7 @@ model AuditLog {
   - CLIENT: `orgId = client.id`, `mspId = client.mspId`.
   - PLATFORM_ADMIN: `orgId = null`, `mspId = null`, `platformRole = PLATFORM_ADMIN`.
 - El refresh token es una cookie `nexo_rt` de 7 días, `httpOnly`, `Secure` en producción, `SameSite=Lax`, `Path=/auth`.
-- Al cambiar de organización activa se reemite el access token y se rota el refresh token.
+- Al cambiar de organización activa se reemite el access token y se rota el `RefreshToken` actual actualizando su `organizationId` en la misma transacción.
 - El refresh rota en cada uso de forma atómica; la reutilización de un token revocado revoca todos los refresh de su familia.
 - El access token vive solo en memoria del cliente. Nunca en `localStorage` ni `sessionStorage`.
 
@@ -373,6 +381,11 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 - [ ] `RefreshToken` incluye `familyId`, su índice y las reglas de rotación atómica y revocación de familia.
 - [ ] Los invariantes de `Membership.role`, `Invitation.role`, `User.platformRole`, normalización de emails y `AuditLog` están escritos.
 - [ ] `AuditLog` es append-only y su `metadata` prohíbe contraseñas, hashes, tokens y secretos.
+- [ ] Todos los campos escalares compuestos de los 6 modelos usan `@map` a `snake_case`; las relaciones y campos de una palabra no llevan `@map`.
+- [ ] `Organization.mspId` usa `@map("msp_id")` y coincide con el `CHECK` SQL.
+- [ ] `Invitation` prohíbe `PLATFORM_ADMIN` y valida la correspondencia rol ↔ tipo de organización de forma transaccional al crear y aceptar.
+- [ ] `AuditLog` usa `onDelete: Restrict` en sus relaciones con `User` y `Organization`, y sus reglas de anulabilidad y append-only están documentadas.
+- [ ] El ciclo de vida de `RefreshToken` define familia por login, rotación atómica, cambio de organización, detección de reuso, logout y revocaciones masivas.
 - [ ] Los claims del access token y las propiedades de la cookie de refresh están definidos.
 - [ ] Los claims distinguen MSP, CLIENT y `PLATFORM_ADMIN` con sus valores de `orgId`/`mspId`.
 - [ ] Las reglas de autorización cubren MSP, empresa cliente y `PLATFORM_ADMIN`.
