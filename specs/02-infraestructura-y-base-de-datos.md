@@ -17,7 +17,7 @@ Sin esta spec no existe un entorno ejecutable donde implementar `auth-y-sesion` 
 
 - Estructura del monorepo con `backend/` y `frontend/` planos, sin workspaces.
 - `docker-compose.yml` con PostgreSQL 17 y volumen persistente.
-- Scaffolding de `backend/` con NestJS 12, TypeScript 6.0 en modo `strict`, ESLint y Prettier.
+- Scaffolding de `backend/` con NestJS 12 (ESM), TypeScript 6.0 en modo `strict`, ESLint 10 + `typescript-eslint`, Prettier y Vitest + Supertest.
 - `ValidationPipe` global con validación estricta, prefijo global `/api` y Swagger en `/api/docs`.
 - `@nestjs/config` con carga de `.env` del backend.
 - Prisma 7 con generador `prisma-client`, driver adapter `@prisma/adapter-pg` y `prisma.config.ts`.
@@ -52,7 +52,7 @@ Versiones verificadas contra el registro público de npm el 2026-11-15 con `npm 
 Líneas estables vigentes confirmadas:
 
 - NestJS `12.5.0` (coincide con la dist-tag `latest` de `@nestjs/core`).
-- TypeScript `6.0.3` (línea 6.x; la dist-tag `latest` es `7.0.2`, excluida por incompatibilidad con `typescript-eslint` 8.72.2 y `ts-jest` 29.4.15).
+- TypeScript `6.0.3` (línea 6.x; la dist-tag `latest` es `7.0.2`, excluida por incompatibilidad con `typescript-eslint` 8.72.2, que soporta `>=4.8.4 <6.1.0`).
 - Prisma `7.10.1` (la dist-tag `latest` es `8.0.0-rc.33`, un release candidate que no se instala).
 - Vite `8.3.8`, React `19.3.1`, `dotenv` `18.0.10`, `shadcn` `4.23.0`, ESLint `10.15.0` y Vitest `5.1.0`.
 
@@ -67,10 +67,10 @@ Líneas estables vigentes confirmadas:
 | Prisma CLI y Client | 7.10.1 | `prisma`, `@prisma/client` y `@prisma/adapter-pg`. No usar la dist-tag `latest`, que apunta a 8.0.0-rc. |
 | `pg` | 8.23.1 | Driver de `@prisma/adapter-pg`. |
 | `dotenv` | 18.0.10 | Requerido por `prisma.config.ts`; Prisma 7 no carga `.env` solo. |
-| TypeScript | 6.0.3 | Exacta. TypeScript 7 no es compatible con `typescript-eslint` 8.72.2 ni con `ts-jest` 29.4.15. |
+| TypeScript | 6.0.3 | Exacta. TypeScript 7 no es compatible con `typescript-eslint` 8.72.2 (soporta `>=4.8.4 <6.1.0`). |
 | `class-validator` | 0.15.1 | Requerido por `ValidationPipe`. |
 | `class-transformer` | 0.5.1 | Requerido por `ValidationPipe`. |
-| Jest / ts-jest / supertest | 30.5.2 / 29.4.15 / 7.3.2 | Tests de backend. |
+| Vitest / Supertest / `@types/supertest` | 5.1.0 / 7.3.2 / 7.2.1 | Tests de backend (unitarios y e2e) sobre ESM. |
 | React / React DOM | 19.3.1 | Frontend. |
 | Vite / `@vitejs/plugin-react` | 8.3.8 / 6.3.0 | Frontend. |
 | Tailwind CSS / `@tailwindcss/vite` | 4.3.5 / 4.3.5 | Tailwind v4 sin `tailwind.config.js`. |
@@ -78,7 +78,7 @@ Líneas estables vigentes confirmadas:
 | `@tanstack/react-query` | 5.107.1 | Estado remoto. |
 | Axios | 1.21.1 | Cliente HTTP. |
 | Vitest / Testing Library | 5.1.0 / 16.3.3 | Tests de frontend. |
-| ESLint / `typescript-eslint` / Prettier | 10.15.0 / 8.72.2 / 3.10.1 | Calidad de código. |
+| ESLint / `@eslint/js` / `typescript-eslint` / `globals` / Prettier | 10.15.0 / 10.0.1 / 8.72.2 / 17.14.0 / 3.10.1 | Calidad de código (flat config). |
 
 ## Estructura del repositorio
 
@@ -114,9 +114,10 @@ NexoIT/
 │  │  │     └─ health.service.ts
 │  │  └─ generated/prisma/        # generado por Prisma, gitignored
 │  ├─ test/
-│  │  ├─ database-constraints.e2e-spec.ts
-│  │  └─ jest-e2e.json
-│  └─ tsconfig.json
+│  │  └─ database-constraints.e2e-spec.ts
+│  ├─ tsconfig.json
+│  ├─ vitest.config.ts
+│  └─ vitest.config.e2e.ts
 └─ frontend/
    ├─ .env.example
    ├─ components.json
@@ -190,6 +191,7 @@ Verificación: `docker compose up -d`, `docker compose ps` muestra `healthy`, un
 
 `backend/src/main.ts`:
 
+- El proyecto es ESM (`"type": "module"`); los imports relativos terminan en `.js`.
 - `NestFactory.create(AppModule)`.
 - `app.setGlobalPrefix('api')`.
 - `app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: false } }))`.
@@ -307,16 +309,17 @@ Comprueba:
 ## Calidad de código
 
 - ESLint flat config en backend y frontend, con `typescript-eslint` y la regla `@typescript-eslint/no-explicit-any` en `error`.
+- El backend usa Vitest 5.1.0 (unitarios y e2e) con Supertest 7.3.2; no se incorporan Jest, ts-jest ni oxlint.
 - Prettier 3.10.1 con un `.prettierrc.json` compartido en la raíz y `.prettierignore` que excluye `node_modules`, `dist`, `coverage`, `package-lock.json` y `backend/src/generated`.
 - ESLint ignora `backend/src/generated/**`.
 - TypeScript en modo `strict` en ambas apps. Prohibido `any` explícito.
 - Sin Husky, lint-staged ni hooks de git.
-- Scripts de verificación disponibles en cada `package.json`: `lint`, `format`, `format:check`, `typecheck` y `test`.
+- Scripts de verificación disponibles en cada `package.json`: `lint`, `format`, `format:check`, `typecheck`, `test` y, en el backend, `test:e2e`.
 
 ## Plan de implementación
 
 1. Crear `.nvmrc`, `.env.example` raíz, `docker-compose.yml` y actualizar `.gitignore` con `backend/src/generated/`. Verificación: `docker compose config` es válido, `docker compose up -d` deja PostgreSQL `healthy`.
-2. Scaffolding del backend con `npx @nestjs/cli@12.0.13 new backend --package-manager npm --skip-git --strict`; fijar NestJS 12.5.0 y TypeScript 6.0.3 con `--save-exact`; agregar `engines.node >=22`, ESLint 10, Prettier y los scripts base. Verificación: cada versión fijada resuelve con `npm view <paquete>@<versión> version`, `npm run build` y `npm run start` responden en `http://localhost:3000`.
+2. Scaffolding del backend con `npx @nestjs/cli@12.0.13 new backend --package-manager npm --skip-git --strict`; fijar NestJS 12.5.0 y TypeScript 6.0.3 con `--save-exact`; agregar `engines.node >=22`, ESLint 10 + `typescript-eslint` + Prettier y Vitest 5.1.0 + Supertest 7.3.2, sustituyendo oxlint y la versión de Vitest del scaffold, más los scripts base. Verificación: cada versión fijada resuelve con `npm view <paquete>@<versión> version`, `npm run build` y `npm run start` responden en `http://localhost:3000`.
 3. Configurar `ConfigModule` global, `main.ts` con prefijo `/api`, `ValidationPipe` estricto, Swagger en `/api/docs`, `enableShutdownHooks()` y `backend/.env`/`backend/.env.example`. Verificación: Swagger UI carga en `/api/docs`.
 4. Instalar Prisma 7.10.1, `@prisma/client`, `@prisma/adapter-pg`, `pg` y `dotenv` con `--save-exact`; crear `backend/prisma/schema.prisma` con los bloques de infraestructura y el modelo canónico de la Spec 01, y `backend/prisma.config.ts`. Verificación: `npx prisma validate` y `npm run prisma:generate` terminan sin errores.
 5. Crear la migración inicial con `npx prisma migrate dev --create-only --name init`, agregar los cuatro `CHECK` al SQL generado y aplicarla con `npx prisma migrate dev`. Verificación: `npx prisma migrate status` sin pendientes y las 6 tablas y 3 enums presentes.
@@ -337,6 +340,7 @@ Comprueba:
 - [ ] Cada versión exacta de la tabla resuelve en el registry con `npm view <paquete>@<versión> version` y se instaló con `--save-exact`.
 - [ ] `npx tsc --noEmit` en `backend/` pasa sin errores.
 - [ ] `npm run lint` en `backend/` y en `frontend/` pasa sin errores.
+- [ ] El backend usa Vitest 5.1.0 + Supertest 7.3.2 para tests unitarios y e2e; no se introdujo Jest, ts-jest ni oxlint.
 - [ ] `npm run typecheck`, `npm run test` y `npm run build` en `frontend/` pasan.
 - [ ] El backend usa prefijo global `/api` y Swagger responde en `/api/docs` con el título `NexoIT API`.
 - [ ] `main.ts` configura `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y `enableImplicitConversion: false`.
@@ -377,7 +381,7 @@ Comprueba:
 - **No:** pgAdmin. Suma contenedor y credenciales sin valor para el MVP.
 - **Sí:** Prisma 7.10.1 con `prisma-client`, `prisma.config.ts` y `@prisma/adapter-pg`. Es la línea estable actual; Prisma 7 ya no usa el motor Rust y exige driver adapter.
 - **No:** Prisma 8.0.0-rc. La dist-tag `latest` apunta a un release candidate; no se instala por `latest` ni con `npx prisma@latest`.
-- **Sí:** TypeScript 6.0.3 exacto. TypeScript 7 existe, pero `typescript-eslint` 8.72.2 soporta `<6.1.0` y `ts-jest` exige `<7`; 6.0 es la línea compatible con Nest 12, ESLint y Jest.
+- **Sí:** TypeScript 6.0.3 exacto. TypeScript 7 existe, pero `typescript-eslint` 8.72.2 soporta `>=4.8.4 <6.1.0`; 6.0 es la línea compatible con Nest 12, ESLint y Vitest.
 - **Sí:** migración inicial generada con `migrate dev --create-only`, editada una vez para agregar los cuatro `CHECK` y luego aplicada.
 - **No:** `prisma db push`. No versiona el esquema ni permite los `CHECK`; la Spec 01 lo prohíbe.
 - **No:** SQL inicial escrito completamente a mano. Divergiría del `schema.prisma` y del cliente generado.
@@ -400,6 +404,9 @@ Comprueba:
 - **Sí:** sin seed funcional. Un `PLATFORM_ADMIN` inicial adelanta hash, política de contraseña, auditoría y autorización, que pertenecen a otras specs.
 - **No:** seed con credenciales en `.env`. Expone un usuario privilegiado antes de que exista el flujo de auth.
 - **Sí:** ESLint 10 + `typescript-eslint` + Prettier, reglas de `no-explicit-any`, sin hooks de git.
+- **Sí:** Vitest 5.1.0 + Supertest 7.3.2 en el backend, con la misma versión de Vitest que el frontend y compatible con Vite 8.3.8 y el ESM de NestJS 12.
+- **No:** Jest ni ts-jest en el backend. El scaffold de NestJS 12 propone Vitest y el proyecto es ESM-only; Jest no encaja y añade configuración frágil.
+- **No:** oxlint. El scaffold lo propone, pero se adopta ESLint 10 + `typescript-eslint` como único linter para no duplicar tooling.
 - **No:** Husky o lint-staged. Agregan dependencias y fricción en Windows; la verificación queda en scripts.
 - **Sí:** Vitest con un par de tests smoke en frontend. Valida el pipeline sin duplicar la lógica que se testea en backend.
 - **No:** cobertura mínima obligatoria. No aporta valor con dos tests de infraestructura.
@@ -417,7 +424,8 @@ Comprueba:
 | Riesgo | Mitigación |
 | --- | --- |
 | La dist-tag `latest` de Prisma apunta a 8.0.0-rc | Instalar exclusivamente `prisma@7.10.1`, `@prisma/client@7.10.1` y `@prisma/adapter-pg@7.10.1` con `--save-exact`; no usar `latest` ni `npx prisma@latest`. |
-| TypeScript 7 rompe `typescript-eslint` o `ts-jest` | Fijar TypeScript 6.0.3 exacto y no actualizarlo hasta que el tooling soporte la 7. |
+| TypeScript 7 rompe `typescript-eslint` | Fijar TypeScript 6.0.3 exacto y no actualizarlo hasta que el tooling soporte la 7. |
+| El scaffold de NestJS 12 propone oxlint y Vitest 4, distintos del tooling de la spec | Sustituir oxlint por ESLint 10 + `typescript-eslint`, fijar Vitest 5.1.0 y verificar arranque y tests antes de cerrar el paso. |
 | Editar una migración ya aplicada | Editar el SQL solo antes de la primera aplicación; después, crear una migración nueva. `migrate status` y los tests detectan drift. |
 | El test e2e corre contra la base de desarrollo | Todas las escrituras van en transacciones con rollback; no se usan seeds ni credenciales reales. Si crece la suite, se define `nexoit_test`. |
 | Puerto 5432 ocupado en la máquina | `POSTGRES_PORT` configurable en el `.env` raíz; `DATABASE_URL` debe reflejar el puerto elegido. |
