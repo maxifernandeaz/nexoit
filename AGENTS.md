@@ -35,7 +35,7 @@ El producto debe ser profesional, seguro, escalable y mantenible.
 
 ### Base de datos
 - PostgreSQL.
-- Prisma ORM.
+- TypeORM (@nestjs/typeorm, pg).
 
 ### Infraestructura
 - Docker Compose para PostgreSQL durante el desarrollo inicial.
@@ -47,7 +47,7 @@ El producto debe ser profesional, seguro, escalable y mantenible.
 ### 3.1 Separación de responsabilidades
 - Los controladores NestJS gestionan rutas HTTP, documentación Swagger y delegación a servicios.
 - La lógica de negocio pertenece a los servicios.
-- Los controladores no deben inyectar ni utilizar PrismaService directamente.
+- Los controladores no deben inyectar ni utilizar DataSource, EntityManager ni repositorios de TypeORM (@InjectRepository) directamente.
 - El backend debe organizarse en módulos por dominio funcional.
 
 ### 3.2 Validación
@@ -59,7 +59,7 @@ El producto debe ser profesional, seguro, escalable y mantenible.
 ### 3.3 Manejo de errores
 - Utilizar excepciones HTTP nativas de NestJS.
 - No utilizar throw new Error() para errores de negocio o HTTP.
-- Los errores de Prisma deben procesarse mediante un mecanismo centralizado en los servicios correspondientes.
+- Los errores de TypeORM deben procesarse mediante un mecanismo centralizado en los servicios correspondientes.
 - Registrar errores relevantes utilizando Logger.
 - No exponer información interna ni datos sensibles en respuestas HTTP.
 

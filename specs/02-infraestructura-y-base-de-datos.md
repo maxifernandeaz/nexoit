@@ -1,83 +1,85 @@
-# SPEC 02 — Infraestructura y base de datos
+# SPEC 02 — Infraestructura backend y base de datos
 
 > **Estado:** Aprobado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-11-15
-> **Objetivo:** Dejar el monorepo operable de punta a punta con backend NestJS, frontend Vite, PostgreSQL en Docker Compose, Prisma con la migración inicial del modelo canónico y los cuatro `CHECK` SQL verificados, más `ValidationPipe` global, Swagger y un endpoint de salud.
+> **Objetivo:** Dejar operable el backend NestJS sobre PostgreSQL en Docker Compose, con TypeORM configurado de forma estricta, las entidades del modelo canónico, `DataSource` y módulo de base de datos, migración inicial con los cuatro `CHECK` SQL verificados, `ValidationPipe` global, Swagger y un endpoint de salud.
+
+## Historial de cambios
+
+- **v2 (2026-11-15):** Transición a TypeORM, exclusión del alcance frontend y fijación de tooling estricto (ESLint 10).
+- **v1 (2026-11-15):** Versión inicial.
 
 ## Por qué existe esta spec
 
-La Spec 01 fijó la arquitectura, el modelo de dominio y los límites del MVP, pero no creó código. Esta spec materializa esa base: carpetas `backend/` y `frontend/`, PostgreSQL local, el esquema Prisma canónico, su primera migración y la verificación de las restricciones SQL que Prisma no modela.
+La Spec 01 fijó la arquitectura, el modelo de dominio y los límites del MVP, pero no creó código. Esta spec materializa esa base en el backend: `backend/`, PostgreSQL local, las entidades TypeORM del modelo canónico, su primera migración y la verificación de las restricciones SQL que no se modelan con decoradores.
 
-Sin esta spec no existe un entorno ejecutable donde implementar `auth-y-sesion` ni los módulos funcionales. Todas las specs posteriores asumen que el backend levanta, migra y responde, y que el frontend puede consumir la API.
+Sin esta spec no existe un entorno ejecutable donde implementar `auth-y-sesion` ni los módulos funcionales. Todas las specs posteriores asumen que el backend levanta, migra y responde.
+
+La Spec 02 es estrictamente de infraestructura backend y base de datos. El frontend queda expresamente fuera de su alcance.
 
 ## Alcance
 
 **Incluido:**
 
-- Estructura del monorepo con `backend/` y `frontend/` planos, sin workspaces.
+- Estructura del backend en `backend/` plano, sin workspaces.
 - `docker-compose.yml` con PostgreSQL 17 y volumen persistente.
 - Scaffolding de `backend/` con NestJS 12 (ESM), TypeScript 6.0 en modo `strict`, ESLint 10 + `typescript-eslint`, Prettier y Vitest + Supertest.
 - `ValidationPipe` global con validación estricta, prefijo global `/api` y Swagger en `/api/docs`.
 - `@nestjs/config` con carga de `.env` del backend.
-- Prisma 7 con generador `prisma-client`, driver adapter `@prisma/adapter-pg` y `prisma.config.ts`.
-- `backend/prisma/schema.prisma` con el modelo canónico de la Spec 01 (6 modelos y 3 enums), sin cambios.
+- TypeORM 0.3.31 con `@nestjs/typeorm` 12.0.3 y `pg` 8.23.1.
+- `src/database/data-source.ts`, `src/database/database.module.ts`, `src/database/entities/` y `src/database/migrations/`.
+- Entidades TypeORM de las 6 entidades lógicas y 3 enums de la Spec 01, con el mapeo explícito del Apéndice A.
+- Configuración de TypeORM con `synchronize: false`, `migrationsRun: false`, `logging` controlado por entorno, `schema: 'public'` y listas explícitas de entidades y migraciones.
 - Migración inicial versionada que crea el esquema y los cuatro `CHECK` SQL de la Spec 01.
-- Test de integración que verifica los cuatro `CHECK` en `pg_constraint` y casos negativos con rollback.
-- `PrismaModule` global con `PrismaService` y ciclo de vida conectado a Nest.
-- Módulo `health` con `GET /api/health` y comprobación de base de datos.
-- Scaffolding de `frontend/` con Vite 8, React 19, TypeScript 6.0, Tailwind CSS 4 y `shadcn/ui`.
-- Alias `@/*`, `components.json`, cliente Axios con `withCredentials: true`, `QueryClientProvider` y proxy de Vite `/api` en desarrollo.
-- Test smoke de frontend con Vitest y Testing Library.
-- README raíz con requisitos, setup, comandos, URLs y verificación.
-- Variables de entorno de ejemplo versionadas para raíz, backend y frontend.
+- Test de integración que verifica los cuatro `CHECK` en `pg_constraint` y casos negativos con rollback y SQLSTATE `23514`.
+- Módulo `health` con `GET /api/health` y comprobación de conectividad mediante `DataSource`.
+- README raíz con requisitos, setup, comandos, URLs y verificación del backend.
+- Variables de entorno de ejemplo versionadas para la raíz y el backend.
 
 **Fuera del alcance (specs futuras):**
 
+- Interfaz de usuario, su scaffolding, su tooling y cualquier carpeta de aplicación cliente.
 - Login, refresh, logout, guards, sesiones, selección de organización, CORS y CSRF (Spec 03).
-- `stores/auth-store.ts` y cualquier lógica de autenticación en el cliente (Spec 03).
+- Cualquier estado o lógica de autenticación en el cliente (Spec 03).
 - DTOs, controladores y reglas de negocio de organizaciones, usuarios, inventario, tickets, mantenimiento, dashboard y auditoría.
-- Integración de páginas generadas con Lovable; esta spec solo prepara el terreno y los componentes base.
+- Integración de páginas generadas con Lovable.
 - Datos iniciales o `PLATFORM_ADMIN` de seed.
-- Migraciones posteriores a `init` y cambios futuros del esquema.
-- Generación de tipos del frontend desde OpenAPI.
+- Migraciones posteriores a la inicial y cambios futuros del esquema.
+- Generación de tipos del cliente desde OpenAPI.
 - CI/CD, Husky, lint-staged, hooks de git, cobertura mínima y análisis de seguridad automatizado.
-- Despliegue en producción, Docker de backend/frontend, backups, alta disponibilidad, métricas y observabilidad.
+- Despliegue en producción, Docker de backend, backups, alta disponibilidad, métricas y observabilidad.
 - pgAdmin, Redis, colas y cualquier servicio adicional en Compose.
 
 ## Versiones fijadas
 
-Versiones verificadas contra el registro público de npm el 2026-11-15 con `npm view <paquete> version` y `npm view <paquete>@<versión> version`. Cada versión exacta de la tabla existe como release estable publicado; no se usan versiones inexistentes ni rangos. Las dependencias clave se fijan con versión exacta (sin `^` ni `~`), se instalan con `--save-exact` y `package-lock.json` se versiona en cada app.
+Versiones verificadas contra el registro público de npm el 2026-11-15 con `npm view <paquete> version` y `npm view <paquete>@<versión> version`. Cada versión exacta de la tabla existe como release estable publicado; no se usan versiones inexistentes ni rangos. Las dependencias clave se fijan con versión exacta (sin `^` ni `~`), se instalan con `--save-exact` y `package-lock.json` se versiona.
 
 Líneas estables vigentes confirmadas:
 
 - NestJS `12.5.0` (coincide con la dist-tag `latest` de `@nestjs/core`).
 - TypeScript `6.0.3` (línea 6.x; la dist-tag `latest` es `7.0.2`, excluida por incompatibilidad con `typescript-eslint` 8.72.2, que soporta `>=4.8.4 <6.1.0`).
-- Prisma `7.10.1` (la dist-tag `latest` es `8.0.0-rc.33`, un release candidate que no se instala).
-- Vite `8.3.8`, React `19.3.1`, `dotenv` `18.0.10`, `shadcn` `4.23.0`, ESLint `10.15.0` y Vitest `5.1.0`.
+- TypeORM `0.3.31` (línea 0.3.x fijada por esta spec; la dist-tag `latest` apunta a 1.1.3 y no se instala).
+- `@nestjs/typeorm` `12.0.3`, compatible con `@nestjs/core` 12 y con `typeorm ^0.3.0`.
+- ESLint `10.15.0` con `typescript-eslint` `8.72.2` y Vitest `5.1.0`.
 
 | Componente | Versión | Nota |
 | --- | --- | --- |
 | Node.js | 22 LTS | `.nvmrc` en la raíz con `22`. |
-| npm | Incluido con Node 22 | Único gestor del monorepo. |
+| npm | Incluido con Node 22 | Único gestor del backend. |
 | NestJS | 12.5.0 | `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express` y `@nestjs/testing`. |
 | Nest CLI | 12.0.13 | Se ejecuta con `npx`, sin instalación global. |
 | `@nestjs/swagger` | 12.1.2 | Swagger en `/api/docs`. |
 | `@nestjs/config` | 12.1.1 | `ConfigModule` global. |
-| Prisma CLI y Client | 7.10.1 | `prisma`, `@prisma/client` y `@prisma/adapter-pg`. No usar la dist-tag `latest`, que apunta a 8.0.0-rc. |
-| `pg` | 8.23.1 | Driver de `@prisma/adapter-pg`. |
-| `dotenv` | 18.0.10 | Requerido por `prisma.config.ts`; Prisma 7 no carga `.env` solo. |
+| `@nestjs/typeorm` | 12.0.3 | Integración de TypeORM con Nest. |
+| `typeorm` | 0.3.31 | Línea 0.3.x. Exacta. |
+| `pg` | 8.23.1 | Driver de PostgreSQL. |
+| `dotenv` | 18.0.10 | Carga de `.env` en `data-source.ts` para el CLI. |
+| `ts-node` | 10.9.2 | Requerido por el binario `typeorm-ts-node-esm`. |
 | TypeScript | 6.0.3 | Exacta. TypeScript 7 no es compatible con `typescript-eslint` 8.72.2 (soporta `>=4.8.4 <6.1.0`). |
 | `class-validator` | 0.15.1 | Requerido por `ValidationPipe`. |
 | `class-transformer` | 0.5.1 | Requerido por `ValidationPipe`. |
-| Vitest / Supertest / `@types/supertest` | 5.1.0 / 7.3.2 / 7.2.1 | Tests de backend (unitarios y e2e) sobre ESM. |
-| React / React DOM | 19.3.1 | Frontend. |
-| Vite / `@vitejs/plugin-react` | 8.3.8 / 6.3.0 | Frontend. |
-| Tailwind CSS / `@tailwindcss/vite` | 4.3.5 / 4.3.5 | Tailwind v4 sin `tailwind.config.js`. |
-| `shadcn` CLI | 4.23.0 | Inicialización y componente `button`. |
-| `@tanstack/react-query` | 5.107.1 | Estado remoto. |
-| Axios | 1.21.1 | Cliente HTTP. |
-| Vitest / Testing Library | 5.1.0 / 16.3.3 | Tests de frontend. |
+| Vitest / Supertest / `@types/supertest` | 5.1.0 / 7.3.2 / 7.2.1 | Tests unitarios y e2e sobre ESM. |
 | ESLint / `@eslint/js` / `typescript-eslint` / `globals` / Prettier | 10.15.0 / 10.0.1 / 8.72.2 / 17.14.0 / 3.10.1 | Calidad de código (flat config). |
 
 ## Estructura del repositorio
@@ -90,62 +92,42 @@ NexoIT/
 ├─ .prettierignore
 ├─ docker-compose.yml
 ├─ README.md
-├─ backend/
-│  ├─ prisma/
-│  │  ├─ schema.prisma
-│  │  └─ migrations/
-│  │     └─ <timestamp>_init/migration.sql
-│  ├─ prisma.config.ts
-│  ├─ .env.example
-│  ├─ eslint.config.mjs
-│  ├─ package.json
-│  ├─ src/
-│  │  ├─ app.module.ts
-│  │  ├─ main.ts
-│  │  ├─ common/
-│  │  │  └─ prisma/
-│  │  │     ├─ prisma.module.ts
-│  │  │     └─ prisma.service.ts
-│  │  ├─ modules/
-│  │  │  └─ health/
-│  │  │     ├─ dto/health-response.dto.ts
-│  │  │     ├─ health.controller.ts
-│  │  │     ├─ health.module.ts
-│  │  │     └─ health.service.ts
-│  │  └─ generated/prisma/        # generado por Prisma, gitignored
-│  ├─ test/
-│  │  └─ database-constraints.e2e-spec.ts
-│  ├─ tsconfig.json
-│  ├─ vitest.config.ts
-│  └─ vitest.config.e2e.ts
-└─ frontend/
+└─ backend/
    ├─ .env.example
-   ├─ components.json
+   ├─ eslint.config.mjs
+   ├─ nest-cli.json
    ├─ package.json
-   ├─ vite.config.ts
+   ├─ tsconfig.json
+   ├─ tsconfig.build.json
    ├─ vitest.config.ts
-   ├─ tsconfig.app.json
-   └─ src/
-      ├─ App.tsx
-      ├─ App.test.tsx
-      ├─ main.tsx
-      ├─ index.css
-      ├─ setupTests.ts
-      ├─ components/
-      │  ├─ ui/button.tsx
-      │  └─ layout/.gitkeep
-      ├─ features/.gitkeep
-      ├─ hooks/use-health.ts
-      ├─ lib/
-      │  ├─ api/client.ts
-      │  ├─ api/client.test.ts
-      │  ├─ api/health.ts
-      │  └─ utils.ts
-      ├─ pages/.gitkeep
-      └─ types/.gitkeep
+   ├─ vitest.config.e2e.ts
+   ├─ src/
+   │  ├─ app.module.ts
+   │  ├─ main.ts
+   │  ├─ database/
+   │  │  ├─ data-source.ts
+   │  │  ├─ database.module.ts
+   │  │  ├─ entities/
+   │  │  │  ├─ audit-log.entity.ts
+   │  │  │  ├─ enums.ts
+   │  │  │  ├─ invitation.entity.ts
+   │  │  │  ├─ membership.entity.ts
+   │  │  │  ├─ organization.entity.ts
+   │  │  │  ├─ refresh-token.entity.ts
+   │  │  │  └─ user.entity.ts
+   │  │  └─ migrations/
+   │  │     └─ <timestamp>-Init.ts
+   │  └─ modules/
+   │     └─ health/
+   │        ├─ dto/health-response.dto.ts
+   │        ├─ health.controller.ts
+   │        ├─ health.module.ts
+   │        └─ health.service.ts
+   └─ test/
+      └─ database-constraints.e2e-spec.ts
 ```
 
-No se crean subcarpetas de `features/` por dominio ni `stores/`: pertenecen a las specs funcionales y de auth.
+No se crean carpetas de dominio ni de autenticación: pertenecen a las specs funcionales y de auth. No se crea ninguna aplicación cliente ni su carpeta.
 
 ## Configuración de entorno
 
@@ -159,16 +141,17 @@ Los `.env` reales nunca se versionan. Solo se versionan los `.env.example`.
 | `.env` (raíz) | `POSTGRES_PORT` | `5432` | Puerto publicado en el host. |
 | `backend/.env` | `NODE_ENV` | `development` | Modo de ejecución. |
 | `backend/.env` | `PORT` | `3000` | Puerto del backend. |
-| `backend/.env` | `DATABASE_URL` | `postgresql://nexoit:nexoit_dev@localhost:5432/nexoit?schema=public` | Conexión de Prisma y del adapter. |
+| `backend/.env` | `DATABASE_URL` | `postgresql://nexoit:nexoit_dev@localhost:5432/nexoit` | Conexión de TypeORM. Sin sufijo `?schema=public`. |
+| `backend/.env` | `DB_LOGGING` | `false` | Activa el logging de TypeORM solo cuando vale `true`. |
 | `backend/.env` | `CORS_ORIGIN` | `http://localhost:5173` | Reservada; CORS se habilita en la Spec 03. No se usa todavía. |
-| `frontend/.env` | `VITE_API_URL` | vacío en desarrollo | Base de Axios. Vacío usa `/api` con el proxy de Vite; en producción se define la URL absoluta. |
 
 Reglas:
 
 - `ConfigModule.forRoot({ isGlobal: true, cache: true })` carga `backend/.env` porque los comandos y procesos del backend se ejecutan desde `backend/`.
-- `prisma.config.ts` importa `dotenv/config` y obtiene `DATABASE_URL` con `env('DATABASE_URL')`.
+- `data-source.ts` importa `dotenv/config` para que el CLI de TypeORM cargue `backend/.env` sin depender de Nest.
+- El esquema se declara con `schema: 'public'` en la configuración de TypeORM. La `DATABASE_URL` no incluye query string de esquema.
 - Las variables obligatorias del backend son `DATABASE_URL` y `PORT`. Si faltan, el arranque falla con un mensaje claro y sin exponer valores.
-- El backend no habilita CORS en esta spec. En desarrollo, el proxy de Vite evita la necesidad.
+- El backend no habilita CORS en esta spec.
 
 ## PostgreSQL y Docker Compose
 
@@ -185,7 +168,7 @@ Reglas:
 
 Verificación: `docker compose up -d`, `docker compose ps` muestra `healthy`, un reinicio del contenedor conserva los datos y `docker compose down -v` es el único comando que los borra.
 
-## Backend: bootstrap, Prisma y salud
+## Backend: bootstrap, TypeORM y salud
 
 ### Bootstrap
 
@@ -195,70 +178,98 @@ Verificación: `docker compose up -d`, `docker compose ps` muestra `healthy`, un
 - `NestFactory.create(AppModule)`.
 - `app.setGlobalPrefix('api')`.
 - `app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: false } }))`.
-- `app.enableShutdownHooks()` para que `PrismaService` cierre la conexión.
+- `app.enableShutdownHooks()` para que TypeORM cierre la conexión al terminar el proceso.
 - Swagger con `DocumentBuilder` (título `NexoIT API`, descripción breve, versión `0.1.0`) y `SwaggerModule.setup('api/docs', app, document)`.
 - `app.listen(process.env.PORT ?? 3000)` sin CORS.
-- `AppModule` importa `ConfigModule` global, `PrismaModule` y `HealthModule`.
+- `AppModule` importa `ConfigModule` global, `DatabaseModule` y `HealthModule`.
 
-### Prisma 7
+### TypeORM y `DataSource`
 
-`backend/prisma/schema.prisma` contiene solo los bloques de infraestructura y el modelo canónico copiado literalmente de la Spec 01:
+`backend/src/database/database.module.ts` centraliza la conexión. El bootstrap utiliza `TypeOrmModule.forRootAsync` e inyecta `ConfigService`:
 
-```prisma
-generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
-}
-
-datasource db {
-  provider = "postgresql"
-}
+```ts
+TypeOrmModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    type: 'postgres',
+    url: config.getOrThrow<string>('DATABASE_URL'),
+    schema: 'public',
+    entities: [User, Organization, Membership, Invitation, RefreshToken, AuditLog],
+    migrations: [Init<timestamp>],
+    synchronize: false,
+    migrationsRun: false,
+    logging: config.get<string>('DB_LOGGING', 'false') === 'true',
+    migrationsTableName: 'migrations',
+  }),
+})
 ```
 
-- La URL no vive en `schema.prisma`: Prisma 7 la toma de `prisma.config.ts`.
-- El cliente generado se importa desde `src/generated/prisma` y se agrega a `.gitignore`.
-- `backend/prisma.config.ts` define `schema`, `migrations.path` y `datasource.url` con `env('DATABASE_URL')`, e importa `dotenv/config`.
-- `PrismaService` extiende `PrismaClient`, recibe `ConfigService`, construye `new PrismaPg({ connectionString })` y pasa `{ adapter }` a `super`. Implementa `onModuleInit` con `$connect` y `onModuleDestroy` con `$disconnect`.
-- `PrismaModule` es `@Global()` y exporta `PrismaService`. Los controladores de dominio siguen sin inyectar Prisma; solo los servicios lo usan.
-- Los errores de Prisma no se mapean en esta spec: el mapeo centralizado pertenece a las specs funcionales.
-- Scripts: `prisma:generate`, `prisma:migrate`, `prisma:deploy`, `typecheck` (`tsc --noEmit`), `prebuild`, `prestart:dev`, `pretest` y `pretest:e2e` ejecutan `prisma generate` para que un clon limpio compile sin pasos manuales.
+Reglas obligatorias:
+
+- `synchronize: false` siempre. Prohibido `synchronize: true` y `schema:sync`.
+- `migrationsRun: false` siempre. Las migraciones se aplican explícitamente con el CLI o un comando de despliegue, nunca al arrancar la aplicación.
+- `logging: false` por defecto; solo se activa cuando `DB_LOGGING` vale exactamente `true`.
+- `schema: 'public'` explícito.
+- `entities` y `migrations` se declaran con listas explícitas de clases importadas. No se usan globs ni rutas con comodines, porque generan problemas con ESM y con el binario del CLI.
+- La lista de `migrations` contiene solo archivos ya versionados. Antes de generar la inicial está vacía; una vez generada, se importa y agrega la clase `Init<timestamp>` en `data-source.ts` y en `forRootAsync`.
+- `migrationsTableName` usa el valor por defecto de TypeORM, `migrations`.
+
+`backend/src/database/data-source.ts` es el punto de entrada del CLI:
+
+- Importa `dotenv/config` en la primera línea.
+- Lee `DATABASE_URL` de `process.env` y falla con un mensaje claro si no existe.
+- Exporta por defecto un `DataSource` con `type: 'postgres'`, `schema: 'public'`, las mismas listas explícitas de entidades y migraciones, `synchronize: false`, `migrationsRun: false`, `logging: false` y `migrationsTableName: 'migrations'`.
+- La lista de migraciones arranca vacía en un clon limpio; tras generar la inicial se agrega su import y su clase a la lista.
+- Los imports relativos terminan en `.js`, igual que el resto del backend ESM.
+
+Las entidades usan decoradores de TypeORM y el mapeo explícito del Apéndice A de la Spec 01. `emitDecoratorMetadata`, `experimentalDecorators` y `reflect-metadata` ya forman parte de la base NestJS.
+
+Los errores de TypeORM no se mapean en esta spec: el mapeo centralizado pertenece a las specs funcionales.
+
+Scripts del backend:
+
+- `typeorm`: `typeorm-ts-node-esm -d src/database/data-source.ts`.
+- `migration:generate`: invoca `migration:generate` con la ruta de destino en `src/database/migrations/`.
+- `migration:run`: invoca `migration:run`.
+- `migration:show`: invoca `migration:show`.
+- `migration:revert`: invoca `migration:revert`.
+- `typecheck`: `tsc --noEmit`.
+- `lint`, `format`, `format:check`, `test` y `test:e2e`.
+
+No se requieren pasos de generación de cliente ni hooks `prebuild`/`pretest`.
 
 ### Health
 
 - `GET /api/health` es público, sin guards ni autenticación.
-- `HealthService` ejecuta `SELECT 1` con `PrismaService.$queryRaw` y devuelve `{ status: 'ok', database: 'up' }`.
-- Si la consulta falla, registra el error con `Logger` y lanza `ServiceUnavailableException` con un mensaje genérico; nunca expone detalles de Prisma ni de la conexión.
+- `HealthService` inyecta el `DataSource` directamente, no repositorios, y ejecuta `SELECT 1` mediante `dataSource.query('SELECT 1')`.
+- Devuelve `{ status: 'ok', database: 'up' }`.
+- Si la consulta falla, registra el error con `Logger` y lanza `ServiceUnavailableException` con un mensaje genérico; nunca expone detalles de TypeORM ni de la conexión.
 - `HealthController` documenta la operación en Swagger con `@ApiTags('health')`, `@ApiOperation` y el DTO `HealthResponseDto` anotado con `@ApiProperty`.
-- El controlador solo delega en el servicio; no inyecta `PrismaService`.
+- El controlador solo delega en el servicio; no inyecta `DataSource`, `EntityManager` ni repositorios.
 
-## Frontend: Vite, Tailwind, shadcn/ui y cliente API
-
-- Scaffold con `create-vite` usando el template `react-ts` y dependencias fijadas a las versiones de la tabla.
-- Tailwind CSS 4 mediante `@tailwindcss/vite`; `src/index.css` importa `tailwindcss` y define las variables del tema de `shadcn/ui`. Sin `tailwind.config.js`.
-- `npx shadcn@4.23.0 init` genera `components.json`, `src/lib/utils.ts` y las variables CSS; se agrega el componente `button` como validación del pipeline.
-- Alias `@/*` → `src/*` en `tsconfig.app.json` y en `resolve.alias` de `vite.config.ts`. `components.json` usa `@/components`, `@/components/ui`, `@/lib/utils` y `@/hooks`.
-- `src/lib/api/client.ts` crea una instancia Axios con `baseURL: import.meta.env.VITE_API_URL || '/api'` y `withCredentials: true`.
-- `src/lib/api/health.ts` expone `getHealth()` tipado contra la respuesta del backend.
-- `src/hooks/use-health.ts` usa `useQuery` con la key `['health']`.
-- `src/main.tsx` monta `QueryClientProvider` con un `QueryClient` único y renderiza `App`.
-- `App.tsx` es un placeholder mínimo: título, un `Button` de `shadcn/ui` y un panel de estado con `data-testid="health-status"` que muestra `ok` o `unavailable` según `useHealth`.
-- `vite.config.ts` define `server.proxy['/api'] = 'http://localhost:3000'` en desarrollo. En producción se usa `VITE_API_URL`.
-- Sin lógica de negocio, sin permisos y sin persistencia de tokens.
-- Vitest con `jsdom` y `@testing-library/jest-dom`:
-  - `src/App.test.tsx` mockea `getHealth`, renderiza `App` dentro de `QueryClientProvider` y verifica el estado mostrado.
-  - `src/lib/api/client.test.ts` verifica `withCredentials === true` y el `baseURL` por defecto `/api`.
-- Scripts: `dev`, `build`, `preview`, `lint`, `format`, `format:check`, `typecheck` (`tsc -b`), `test` (`vitest run`) y `test:watch`.
-
-## Modelo de datos y migración
+## Modelo de datos, entidades y migración
 
 Esta spec no introduce estructuras de dominio nuevas. Materializa sin cambios el modelo canónico de la Spec 01:
 
 - Tablas: `users`, `organizations`, `memberships`, `invitations`, `refresh_tokens` y `audit_logs`.
-- Enums: `OrganizationType`, `OrganizationStatus` y `Role`.
-- Se conservan nombres de modelos, campos, `@map`/`@@map`, `@default`, `@updatedAt`, relaciones `onDelete: Restrict`, índices y restricciones únicas exactamente como están en la Spec 01.
-- Se prohíbe agregar modelos, columnas, enums o índices no previstos en la Spec 01. Si la implementación detecta una necesidad, se detiene y se actualiza la Spec 01 antes de continuar.
+- Enums nativos de PostgreSQL: `OrganizationType`, `OrganizationStatus` y `Role`.
+- Entidades en `src/database/entities/`, una por tabla, con `PascalCase` para clases y `camelCase` para propiedades.
+- Cada columna declara su `name` físico en `snake_case`; no se delega en una estrategia global de nombres. Los nombres de tabla se fijan explícitamente.
+- Se conservan campos, defaults, timestamps, borrado lógico, relaciones `onDelete: 'RESTRICT'`, índices y restricciones únicas exactamente como están en la Spec 01 y su Apéndice A.
+- Se prohíbe agregar entidades, columnas, enums o índices no previstos en la Spec 01. Si la implementación detecta una necesidad, se detiene y se actualiza la Spec 01 antes de continuar.
+- Los decoradores `@Check` e `@Index` son solo documentales; no aplican restricciones.
 
-La migración inicial se crea con `npx prisma migrate dev --create-only --name init`, se edita una sola vez antes de aplicarla y se aplica con `npx prisma migrate dev`. El SQL generado por Prisma debe contener los enums, tablas, claves foráneas, índices y restricciones únicas; luego se agregan al final los cuatro `CHECK` de la Spec 01, con nombres y expresiones exactos:
+La migración inicial se crea desde cero con `migration:generate`:
+
+1. Levantar PostgreSQL y confirmar que la base está vacía.
+2. Ejecutar `npm run migration:generate -- src/database/migrations/Init`. TypeORM compara las entidades con la base y genera `<timestamp>-Init.ts` en `src/database/migrations/`.
+3. Auditar el `up()` y el `down()` generados: enums, tablas, claves foráneas, índices, defaults y restricciones únicas deben coincidir con la Spec 01.
+4. Agregar a mano al final del `up()`, mediante `queryRunner.query(...)`, los cuatro `CHECK` SQL puros con nombres y expresiones exactos.
+5. Registrar la clase `Init<timestamp>` en las listas explícitas de `data-source.ts` y `forRootAsync`.
+6. Ejecutar `npm run migration:run`.
+
+SQL de los cuatro `CHECK`:
 
 ```sql
 ALTER TABLE "organizations"
@@ -283,11 +294,12 @@ ALTER TABLE "invitations"
 
 Reglas de la migración:
 
-- Es la única migración de esta spec y su carpeta queda versionada con `migration_lock.toml` con `provider = "postgresql"`.
-- No se usa `prisma db push` para crear ni evolucionar el esquema.
-- Una migración ya aplicada no se edita: su checksum es inmutable. Cualquier cambio posterior va en una migración nueva.
-- La migración debe aplicar desde cero sobre una base vacía y dejar `prisma migrate status` sin pendientes.
-- Prisma no modela `CHECK` en `schema.prisma`; los cuatro viven solo en el SQL versionado.
+- Es la única migración de esta spec y su archivo queda versionado en `src/database/migrations/`.
+- Una migración ya aplicada jamás se edita. Cualquier cambio posterior va en una migración nueva.
+- La tabla de control es la por defecto de TypeORM: `migrations`.
+- La migración debe aplicar desde cero sobre una base vacía y dejar `npm run migration:show` sin pendientes.
+- TypeORM no modela los `CHECK` en las entidades; los cuatro viven solo en el SQL versionado de la migración.
+- No se usa `synchronize` ni `schema:sync` para crear ni evolucionar el esquema.
 
 ### Test de restricciones
 
@@ -302,72 +314,70 @@ Comprueba:
   3. `users` con `platform_role = 'MSP_ADMIN'` (`users_platform_role_check`). Se inserta un valor **válido del enum `Role`** que el `CHECK` prohíbe para esa columna; nunca un string ajeno al enum.
   4. `memberships` con `role = 'PLATFORM_ADMIN'` (`memberships_role_check`): valor válido del enum `Role` prohibido por el `CHECK`.
   5. `invitations` con `role = 'PLATFORM_ADMIN'` (`invitations_role_check`): valor válido del enum `Role` prohibido por el `CHECK`.
-- Cada caso negativo debe fallar específicamente por violación de `CHECK`: el error debe exponer SQLSTATE `23514` y el nombre del constraint violado. El test descarta explícitamente errores de sintaxis (`42601`), de clave foránea (`23503`) y de valor inválido de enum (`22P02`); un fallo por cualquiera de esos motivos no cuenta como caso negativo aprobado.
-- Cada caso negativo se ejecuta dentro de una transacción con rollback y con datos ficticios mínimos. No se persisten filas ni se usan credenciales reales.
+- Cada caso negativo debe fallar por una violación de base de datos detectada por TypeORM: se captura el `QueryFailedError` y se verifica que `driverError.code` sea `23514` (violación de `CHECK`) y que el nombre del constraint violado coincida con el esperado. El test descarta explícitamente errores de sintaxis (`42601`), de clave foránea (`23503`) y de valor inválido de enum (`22P02`); un fallo por cualquiera de esos motivos no cuenta como caso negativo aprobado.
+- Cada caso negativo se ejecuta dentro de una transacción con `QueryRunner` y se hace `rollback` en un `finally`, de modo que ninguna fila se persiste aunque la sentencia falle o el test se interrumpa. No se usan credenciales reales ni datos de seed.
+- El test usa el `DataSource` de infraestructura. Es la única excepción permitida a la regla de que los controladores no inyectan `DataSource`.
 - El test no modifica el esquema ni depende de datos de seed.
 
 ## Calidad de código
 
-- ESLint flat config en backend y frontend, con `typescript-eslint` y la regla `@typescript-eslint/no-explicit-any` en `error`.
-- El backend usa Vitest 5.1.0 (unitarios y e2e) con Supertest 7.3.2; no se incorporan Jest, ts-jest ni oxlint.
-- Prettier 3.10.1 con un `.prettierrc.json` compartido en la raíz y `.prettierignore` que excluye `node_modules`, `dist`, `coverage`, `package-lock.json` y `backend/src/generated`.
-- ESLint ignora `backend/src/generated/**`.
-- TypeScript en modo `strict` en ambas apps. Prohibido `any` explícito.
+- ESLint 10 con `typescript-eslint` como único linter, en flat config (`eslint.config.mjs`) y con la regla `@typescript-eslint/no-explicit-any` en `error`.
+- `oxlint` y `oxlint-tsgolint` se desinstalan del backend y se elimina `.oxlintrc.json`. Prohibido mantener ambos linters o scripts que invoquen `oxlint`.
+- El backend usa Vitest 5.1.0 (unitarios y e2e) con Supertest 7.3.2; no se incorporan Jest ni ts-jest.
+- Prettier 3.10.1 con un `.prettierrc.json` compartido en la raíz y `.prettierignore` que excluye `node_modules`, `dist`, `coverage` y `package-lock.json`.
+- ESLint ignora `node_modules`, `dist` y `coverage`.
+- TypeScript en modo `strict`. Prohibido `any` explícito.
 - Sin Husky, lint-staged ni hooks de git.
-- Scripts de verificación disponibles en cada `package.json`: `lint`, `format`, `format:check`, `typecheck`, `test` y, en el backend, `test:e2e`.
+- Scripts de verificación en `backend/package.json`: `lint`, `format`, `format:check`, `typecheck`, `test` y `test:e2e`.
 
 ## Plan de implementación
 
-1. Crear `.nvmrc`, `.env.example` raíz, `docker-compose.yml` y actualizar `.gitignore` con `backend/src/generated/`. Verificación: `docker compose config` es válido, `docker compose up -d` deja PostgreSQL `healthy`.
-2. Scaffolding del backend con `npx @nestjs/cli@12.0.13 new backend --package-manager npm --skip-git --strict`; fijar NestJS 12.5.0 y TypeScript 6.0.3 con `--save-exact`; agregar `engines.node >=22`, ESLint 10 + `typescript-eslint` + Prettier y Vitest 5.1.0 + Supertest 7.3.2, sustituyendo oxlint y la versión de Vitest del scaffold, más los scripts base. Verificación: cada versión fijada resuelve con `npm view <paquete>@<versión> version`, `npm run build` y `npm run start` responden en `http://localhost:3000`.
+1. Crear `.nvmrc`, `.env.example` raíz, `docker-compose.yml` y `.gitignore` sin rutas de código generado. Verificación: `docker compose config` es válido y `docker compose up -d` deja PostgreSQL `healthy`.
+2. Scaffolding del backend con `npx @nestjs/cli@12.0.13 new backend --package-manager npm --skip-git --strict`; fijar NestJS 12.5.0 y TypeScript 6.0.3 con `--save-exact`; agregar `engines.node >=22`, ESLint 10 + `typescript-eslint` + Prettier y Vitest 5.1.0 + Supertest 7.3.2; desinstalar `oxlint` y `oxlint-tsgolint` y eliminar `.oxlintrc.json`; agregar los scripts base con `lint` sobre ESLint. Verificación: `npm view <paquete>@<versión> version` resuelve cada versión, `npm run lint` no invoca `oxlint`, `npm run build` compila y `npm run start` responde en `http://localhost:3000`.
 3. Configurar `ConfigModule` global, `main.ts` con prefijo `/api`, `ValidationPipe` estricto, Swagger en `/api/docs`, `enableShutdownHooks()` y `backend/.env`/`backend/.env.example`. Verificación: Swagger UI carga en `/api/docs`.
-4. Instalar Prisma 7.10.1, `@prisma/client`, `@prisma/adapter-pg`, `pg` y `dotenv` con `--save-exact`; crear `backend/prisma/schema.prisma` con los bloques de infraestructura y el modelo canónico de la Spec 01, y `backend/prisma.config.ts`. Verificación: `npx prisma validate` y `npm run prisma:generate` terminan sin errores.
-5. Crear la migración inicial con `npx prisma migrate dev --create-only --name init`, agregar los cuatro `CHECK` al SQL generado y aplicarla con `npx prisma migrate dev`. Verificación: `npx prisma migrate status` sin pendientes y las 6 tablas y 3 enums presentes.
-6. Crear `PrismaModule` global y `PrismaService` con `PrismaPg`, `$connect` y `$disconnect`; importarlo en `AppModule`. Verificación: el backend arranca y conecta sin errores de adaptador.
-7. Crear el módulo `health` con controlador, servicio y DTO; registrar `GET /api/health`. Verificación: con PostgreSQL arriba responde `200` con `database: "up"`; con PostgreSQL detenido responde `503` sin detalles internos.
-8. Agregar `backend/test/database-constraints.e2e-spec.ts` y el script `test:e2e`; ejecutar `npm run lint`, `npx tsc --noEmit`, `npm test` y `npm run test:e2e`. Verificación: los cuatro `CHECK` y los casos negativos pasan.
-9. Scaffolding del frontend con `create-vite` template `react-ts`; fijar React 19.3.1, Vite 8.3.8 y TypeScript 6.0.3 con `--save-exact`; instalar Tailwind 4 y `@tailwindcss/vite`, configurar `@/*`, `shadcn@4.23.0 init` y agregar `button`. Verificación: `npm run dev` renderiza un `Button` con estilos de Tailwind.
-10. Crear cliente Axios, `getHealth`, `useHealth`, `QueryClientProvider`, `App` placeholder, `frontend/.env.example` y el proxy `/api` en Vite. Verificación: con backend y frontend arriba, el panel muestra `ok`.
-11. Configurar ESLint, Prettier, Vitest, `jsdom` y Testing Library; agregar los dos tests smoke y los scripts de calidad. Verificación: `npm run lint`, `npm run typecheck`, `npm run test` y `npm run build` pasan.
-12. Crear `README.md` raíz con requisitos, setup, variables, comandos, URLs y verificación de los `CHECK`; ejecutar la verificación completa desde un entorno limpio. Verificación: un clon limpio sigue el README y termina con backend, frontend y tests operativos.
+4. Instalar `@nestjs/typeorm@12.0.3`, `typeorm@0.3.31`, `pg@8.23.1`, `@nestjs/config@12.1.1`, `dotenv@18.0.10` y `ts-node@10.9.2` con `--save-exact`. Verificación: `npx tsc --noEmit` pasa y las versiones instaladas coinciden con la tabla.
+5. Crear las 6 entidades y los 3 enums en `src/database/entities/` con el mapeo explícito del Apéndice A de la Spec 01. Verificación: `npx tsc --noEmit` pasa y no hay entidades ni columnas fuera del modelo canónico.
+6. Crear `src/database/data-source.ts` con `dotenv/config`, `schema: 'public'`, listas explícitas de entidades y migraciones, `synchronize: false`, `migrationsRun: false` y `logging: false`. Verificación: el CLI carga el `DataSource` contra PostgreSQL sin errores.
+7. Crear `src/database/database.module.ts` con `TypeOrmModule.forRootAsync` inyectando `ConfigService`, con lista de migraciones vacía hasta que exista la inicial, e importarlo en `AppModule`. Verificación: el backend conecta y el logging de TypeORM está desactivado por defecto.
+8. Generar la migración inicial con `npm run migration:generate -- src/database/migrations/Init`, auditar el SQL generado, agregar los cuatro `CHECK` a mano, registrar la clase `Init<timestamp>` en las listas explícitas de `data-source.ts` y `forRootAsync` y aplicar con `npm run migration:run`. Verificación: `npm run migration:show` sin pendientes; las 6 tablas y 3 enums existen; la tabla `migrations` registra la migración aplicada.
+9. Crear el módulo `health` con controlador, servicio y DTO, inyectando `DataSource` en el servicio; registrar `GET /api/health`. Verificación: con PostgreSQL arriba responde `200` con `database: "up"`; con PostgreSQL detenido responde `503` sin detalles internos.
+10. Agregar `backend/test/database-constraints.e2e-spec.ts` y el script `test:e2e`; ejecutar `npm run lint`, `npx tsc --noEmit`, `npm test` y `npm run test:e2e`. Verificación: los cuatro `CHECK` y los cinco casos negativos con SQLSTATE `23514` y rollback pasan.
+11. Crear `README.md` raíz con requisitos, setup, variables, comandos de migración, URLs y verificación de los `CHECK`; ejecutar la verificación completa desde un entorno limpio. Verificación: un clon limpio sigue el README y termina con backend, migraciones y tests operativos.
 
 ## Criterios de aceptación
 
 - [ ] `docker-compose.yml` levanta un único servicio `postgres:17-alpine` con healthcheck `pg_isready` y volumen nombrado.
 - [ ] `docker compose up -d` deja el contenedor `healthy` y un reinicio conserva los datos.
 - [ ] `backend/` está scaffolded con NestJS 12.5.0 y TypeScript 6.0.3 exactos, y `npm run build` termina sin errores.
-- [ ] `backend/package.json` y `frontend/package.json` fijan las versiones clave de la tabla y sus `package-lock.json` están versionados.
+- [ ] `backend/package.json` fija las versiones clave de la tabla y su `package-lock.json` está versionado.
 - [ ] Cada versión exacta de la tabla resuelve en el registry con `npm view <paquete>@<versión> version` y se instaló con `--save-exact`.
 - [ ] `npx tsc --noEmit` en `backend/` pasa sin errores.
-- [ ] `npm run lint` en `backend/` y en `frontend/` pasa sin errores.
-- [ ] El backend usa Vitest 5.1.0 + Supertest 7.3.2 para tests unitarios y e2e; no se introdujo Jest, ts-jest ni oxlint.
-- [ ] `npm run typecheck`, `npm run test` y `npm run build` en `frontend/` pasan.
+- [ ] `npm run lint` en `backend/` pasa sin errores usando ESLint 10 + `typescript-eslint`; `oxlint` y `oxlint-tsgolint` no están instalados y no existe `.oxlintrc.json`.
+- [ ] `@typescript-eslint/no-explicit-any` está configurada como `error`.
+- [ ] El backend usa Vitest 5.1.0 + Supertest 7.3.2 para tests unitarios y e2e; no se introdujo Jest ni ts-jest.
 - [ ] El backend usa prefijo global `/api` y Swagger responde en `/api/docs` con el título `NexoIT API`.
 - [ ] `main.ts` configura `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y `enableImplicitConversion: false`.
 - [ ] El backend no llama a `enableCors()` en esta spec.
-- [ ] `backend/prisma/schema.prisma` contiene exactamente los 6 modelos y 3 enums de la Spec 01, sin campos, índices ni relaciones adicionales, y `npx prisma validate` pasa.
-- [ ] El generador es `prisma-client` con salida en `src/generated/prisma`, y esa carpeta está en `.gitignore`.
-- [ ] `prisma.config.ts` carga `DATABASE_URL` con `dotenv/config` y `env('DATABASE_URL')`.
-- [ ] `PrismaService` usa `PrismaPg` como adapter y `PrismaModule` es global.
-- [ ] La migración `<timestamp>_init` aplica desde cero sobre una base vacía y `npx prisma migrate status` no reporta pendientes.
+- [ ] `AppModule` importa `ConfigModule` global, `DatabaseModule` y `HealthModule`.
+- [ ] La conexión se registra con `TypeOrmModule.forRootAsync` inyectando `ConfigService`.
+- [ ] La configuración de TypeORM declara `synchronize: false`, `migrationsRun: false`, `logging` desactivado por defecto o controlado por `DB_LOGGING`, `schema: 'public'` y listas explícitas de entidades y migraciones, sin globs.
+- [ ] `data-source.ts` importa `dotenv/config`, usa `schema: 'public'` y declara las mismas listas explícitas de entidades y migraciones.
+- [ ] `DATABASE_URL` no incluye `?schema=public` ni ningún query string de esquema.
+- [ ] Existen las 6 entidades y 3 enums de la Spec 01, sin campos, índices ni relaciones adicionales, con el mapeo explícito del Apéndice A.
+- [ ] La migración `<timestamp>-Init` aplica desde cero sobre una base vacía y `npm run migration:show` no reporta pendientes.
+- [ ] La tabla de migraciones es la por defecto de TypeORM (`migrations`).
 - [ ] La migración contiene `organizations_msp_id_check`, `users_platform_role_check`, `memberships_role_check` e `invitations_role_check` con las expresiones de la Spec 01.
+- [ ] No se ejecutó ninguna sincronización automática de esquema ni se editó una migración ya aplicada.
 - [ ] `npm run test:e2e` verifica los cuatro `CHECK` en `pg_constraint`.
-- [ ] `npm run test:e2e` confirma que los cinco casos negativos de inserción son rechazados por violación de `CHECK` (SQLSTATE `23514` y nombre del constraint), no por errores de sintaxis, FK o enum inválido.
-- [ ] El test de restricciones usa transacciones con rollback y no deja datos persistidos.
-- [ ] No se ejecutó `prisma db push` en ningún paso.
+- [ ] `npm run test:e2e` confirma que los cinco casos negativos de inserción son rechazados por TypeORM con `driverError.code` igual a `23514` y el nombre del constraint, no por errores de sintaxis, FK o enum inválido.
+- [ ] El test de restricciones usa transacciones con `rollback` y no deja datos persistidos.
 - [ ] `GET /api/health` responde `200` con `{ "status": "ok", "database": "up" }` cuando PostgreSQL está disponible.
 - [ ] `GET /api/health` responde `503` con un mensaje genérico cuando PostgreSQL no está disponible.
-- [ ] `GET /api/health` es público y su controlador no inyecta `PrismaService`.
-- [ ] El frontend usa Tailwind CSS 4 mediante `@tailwindcss/vite`, sin `tailwind.config.js`.
-- [ ] `components.json` existe y el alias `@/` resuelve en `vite.config.ts` y `tsconfig.app.json`.
-- [ ] Un componente `button` de `shadcn/ui` se renderiza con estilos de Tailwind en `App.tsx`.
-- [ ] Axios usa `withCredentials: true` y `baseURL` `/api` cuando `VITE_API_URL` está vacío.
-- [ ] El proxy de Vite reenvía `/api` a `http://localhost:3000` en desarrollo.
-- [ ] El panel de estado de `App.tsx` muestra `ok` con el backend disponible y `unavailable` cuando falla la consulta.
-- [ ] Los dos tests smoke de Vitest pasan.
-- [ ] No existe ningún `.env` versionado; solo `.env.example` en raíz, backend y frontend.
-- [ ] No se creó `stores/auth-store.ts`, ningún guard, módulo de negocio, seed ni página generada por Lovable.
-- [ ] No se agregó Husky, lint-staged, CI ni Docker para backend o frontend.
+- [ ] `GET /api/health` es público; su controlador no inyecta `DataSource`, `EntityManager` ni repositorios, y su servicio inyecta `DataSource` y ejecuta `SELECT 1`.
+- [ ] No existe carpeta alguna de aplicación cliente ni configuración de su tooling.
+- [ ] No existe ningún `.env` versionado; solo `.env.example` en raíz y backend.
+- [ ] No se creó ningún guard, módulo de negocio, seed ni página generada por Lovable.
+- [ ] No se agregó Husky, lint-staged, CI ni Docker para el backend.
 - [ ] `README.md` documenta requisitos, setup, variables, migraciones, comandos, URLs y verificación de los `CHECK`.
 - [ ] La spec no introduce decisiones de negocio ni de autorización nuevas; todo eso sigue en las specs 03–10.
 
@@ -375,75 +385,76 @@ Comprueba:
 
 - **Sí:** npm con Node 22 LTS. Un solo gestor, coincide con los comandos de `AGENTS.md` y con `.nvmrc`.
 - **No:** pnpm o yarn. Añaden tooling y divergen de la convención del proyecto.
-- **Sí:** frontend con Vite + React + TypeScript + Tailwind 4 + `shadcn/ui` y componentes base. Deja el terreno listo sin adelantar funcionalidad.
-- **No:** integrar ya un export de Lovable. Las páginas reales llegan con las specs funcionales; el scaffolding no debe contener datos simulados.
+- **Sí:** TypeORM `0.3.31` con `@nestjs/typeorm` `12.0.3` y `pg` `8.23.1`. La línea 0.3.x es explícitamente la requerida por esta spec; `1.x` no se adopta todavía.
+- **No:** `typeorm@latest`. Apunta a 1.1.3 y queda fuera de la línea fijada.
 - **Sí:** PostgreSQL 17 Alpine, solo base de datos, con volumen nombrado y healthcheck.
 - **No:** pgAdmin. Suma contenedor y credenciales sin valor para el MVP.
-- **Sí:** Prisma 7.10.1 con `prisma-client`, `prisma.config.ts` y `@prisma/adapter-pg`. Es la línea estable actual; Prisma 7 ya no usa el motor Rust y exige driver adapter.
-- **No:** Prisma 8.0.0-rc. La dist-tag `latest` apunta a un release candidate; no se instala por `latest` ni con `npx prisma@latest`.
-- **Sí:** TypeScript 6.0.3 exacto. TypeScript 7 existe, pero `typescript-eslint` 8.72.2 soporta `>=4.8.4 <6.1.0`; 6.0 es la línea compatible con Nest 12, ESLint y Vitest.
-- **Sí:** migración inicial generada con `migrate dev --create-only`, editada una vez para agregar los cuatro `CHECK` y luego aplicada.
-- **No:** `prisma db push`. No versiona el esquema ni permite los `CHECK`; la Spec 01 lo prohíbe.
-- **No:** SQL inicial escrito completamente a mano. Divergiría del `schema.prisma` y del cliente generado.
+- **Sí:** `TypeOrmModule.forRootAsync` con `ConfigService`. Mantiene la configuración en un solo lugar y permite leer `DATABASE_URL` y `DB_LOGGING` del entorno.
+- **Sí:** `synchronize: false` y `migrationsRun: false`. El esquema solo evoluciona mediante migraciones SQL versionadas y nunca al arrancar la aplicación.
+- **Sí:** listas explícitas de entidades y migraciones. Evitan globs frágiles con ESM y hacen visible qué se registra.
+- **Sí:** `schema: 'public'` en la configuración de TypeORM y `DATABASE_URL` limpia, sin `?schema=public`.
+- **Sí:** migración inicial generada con `migration:generate`, auditada y completada a mano con los cuatro `CHECK` SQL puros, luego aplicada con `migration:run`.
+- **No:** sincronización automática de esquema. No versiona los cambios ni permite los `CHECK`; la Spec 01 la prohíbe.
+- **No:** SQL inicial escrito completamente a mano. Divergiría de las entidades y del mapeo del Apéndice A.
 - **No:** una migración separada por cada `CHECK`. El esquema nace completo; separarlas no aporta valor.
-- **Sí:** test de integración contra PostgreSQL real, con consulta a `pg_constraint` y casos negativos en transacciones con rollback.
+- **Sí:** test de integración contra PostgreSQL real, con consulta a `pg_constraint` y casos negativos en transacciones con `rollback`.
 - **No:** script único de verificación o comprobación manual. No prueban que las restricciones rechacen datos inválidos.
-- **No:** base de datos de test separada en esta spec. El rollback evita persistencia y mantiene el alcance en una sola base; si el volumen de tests crece, se crea `nexoit_test` en una spec posterior.
-- **Sí:** `PrismaModule` global en `src/common/prisma/`. Es infraestructura transversal, no un dominio, y respeta que los controladores no inyecten Prisma.
+- **No:** base de datos de test separada en esta spec. El `rollback` evita persistencia y mantiene el alcance en una sola base; si el volumen de tests crece, se crea una base de test en una spec posterior.
+- **Sí:** `DatabaseModule` en `src/database/`. Es infraestructura transversal y respeta que los controladores no inyecten persistencia.
 - **Sí:** módulo `health` en `src/modules/health/`. Es el único módulo de infraestructura y se documenta como excepción.
-- **Sí:** `GET /api/health` con `SELECT 1` y respuesta `503` sin detalles internos.
+- **Sí:** `GET /api/health` con `SELECT 1` a través del `DataSource` y respuesta `503` sin detalles internos.
 - **No:** health sin comprobación de base de datos. No serviría para verificar esta spec.
 - **Sí:** Swagger en `/api/docs` y prefijo global `/api`.
 - **No:** versionado `/api/v1`. El MVP no lo necesita y agrega un segmento que habría que mantener.
-- **Sí:** proxy de Vite `/api` en desarrollo y `VITE_API_URL` en producción.
-- **No:** habilitar CORS en esta spec. La Spec 01 lo difiere a `auth-y-sesion`; el proxy evita el problema en desarrollo.
-- **Sí:** `.env` por proceso (raíz para Compose, backend, frontend) con `.env.example` versionados.
+- **No:** habilitar CORS en esta spec. La Spec 01 lo difiere a `auth-y-sesion`.
+- **Sí:** `.env` por proceso (raíz para Compose y backend) con `.env.example` versionados.
 - **No:** un único `.env` raíz compartido. Mezcla configuración de procesos distintos.
-- **Sí:** `@nestjs/config` global con `.env` del backend y `dotenv/config` en `prisma.config.ts`.
+- **Sí:** `@nestjs/config` global con `.env` del backend y `dotenv/config` en `data-source.ts` para el CLI.
 - **No:** leer variables dispersas con `process.env` en cada servicio.
 - **Sí:** sin seed funcional. Un `PLATFORM_ADMIN` inicial adelanta hash, política de contraseña, auditoría y autorización, que pertenecen a otras specs.
 - **No:** seed con credenciales en `.env`. Expone un usuario privilegiado antes de que exista el flujo de auth.
 - **Sí:** ESLint 10 + `typescript-eslint` + Prettier, reglas de `no-explicit-any`, sin hooks de git.
-- **Sí:** Vitest 5.1.0 + Supertest 7.3.2 en el backend, con la misma versión de Vitest que el frontend y compatible con Vite 8.3.8 y el ESM de NestJS 12.
-- **No:** Jest ni ts-jest en el backend. El scaffold de NestJS 12 propone Vitest y el proyecto es ESM-only; Jest no encaja y añade configuración frágil.
-- **No:** oxlint. El scaffold lo propone, pero se adopta ESLint 10 + `typescript-eslint` como único linter para no duplicar tooling.
+- **No:** `oxlint`. Se desinstala y ESLint queda como único linter para no duplicar tooling.
+- **Sí:** Vitest 5.1.0 + Supertest 7.3.2 en el backend, compatible con el ESM de NestJS 12.
+- **No:** Jest ni ts-jest en el backend. El proyecto es ESM-only; Jest no encaja y añade configuración frágil.
 - **No:** Husky o lint-staged. Agregan dependencias y fricción en Windows; la verificación queda en scripts.
-- **Sí:** Vitest con un par de tests smoke en frontend. Valida el pipeline sin duplicar la lógica que se testea en backend.
-- **No:** cobertura mínima obligatoria. No aporta valor con dos tests de infraestructura.
-- **Sí:** README raíz con setup completo. Es la puerta de entrada al monorepo.
+- **No:** cobertura mínima obligatoria. No aporta valor con tests de infraestructura.
+- **Sí:** README raíz con setup completo. Es la puerta de entrada al backend.
 - **No:** crear documentación adicional en `docs/`. El README y las specs alcanzan.
-- **Sí:** versiones exactas para dependencias clave y lockfiles versionados.
+- **Sí:** versiones exactas para dependencias clave y lockfile versionado.
 - **No:** rangos `^` o `~` en las dependencias críticas. Facilitan drift entre entornos.
-- **Sí:** `.prettierrc.json` compartido en la raíz y ESLint por app.
-- **No:** duplicar configuración de Prettier en cada app.
+- **Sí:** `.prettierrc.json` compartido en la raíz y ESLint en el backend.
 - **Sí:** health público y sin guards. La Spec 03 deberá excluirlo de cualquier guard global.
-- **No:** mapeo de errores Prisma en esta spec. Se centraliza cuando existan servicios de dominio.
+- **No:** mapeo de errores TypeORM en esta spec. Se centraliza cuando existan servicios de dominio.
 
 ## Riesgos
 
 | Riesgo | Mitigación |
 | --- | --- |
-| La dist-tag `latest` de Prisma apunta a 8.0.0-rc | Instalar exclusivamente `prisma@7.10.1`, `@prisma/client@7.10.1` y `@prisma/adapter-pg@7.10.1` con `--save-exact`; no usar `latest` ni `npx prisma@latest`. |
+| La dist-tag `latest` de TypeORM apunta a 1.1.3 | Instalar exclusivamente `typeorm@0.3.31` con `--save-exact`; no usar `latest` ni `npx typeorm@latest`. |
 | TypeScript 7 rompe `typescript-eslint` | Fijar TypeScript 6.0.3 exacto y no actualizarlo hasta que el tooling soporte la 7. |
-| El scaffold de NestJS 12 propone oxlint y Vitest 4, distintos del tooling de la spec | Sustituir oxlint por ESLint 10 + `typescript-eslint`, fijar Vitest 5.1.0 y verificar arranque y tests antes de cerrar el paso. |
-| Editar una migración ya aplicada | Editar el SQL solo antes de la primera aplicación; después, crear una migración nueva. `migrate status` y los tests detectan drift. |
-| El test e2e corre contra la base de desarrollo | Todas las escrituras van en transacciones con rollback; no se usan seeds ni credenciales reales. Si crece la suite, se define `nexoit_test`. |
+| El scaffold de NestJS 12 propone oxlint y Vitest 4, distintos del tooling de la spec | Desinstalar `oxlint`/`oxlint-tsgolint`, adoptar ESLint 10 + `typescript-eslint`, fijar Vitest 5.1.0 y verificar arranque y tests antes de cerrar el paso. |
+| Globs de entidades o migraciones fallan con ESM | Listas explícitas de clases importadas en `data-source.ts` y en `forRootAsync`. |
+| La migración generada omite los `CHECK` o diverge del modelo | Auditoría del `up()`/`down()`, alta manual de los cuatro `CHECK` con SQL puro y verificación contra `pg_constraint`. |
+| Editar una migración ya aplicada | Editar el archivo solo antes de la primera aplicación; después, crear una migración nueva. `migration:show` y los tests detectan drift. |
+| `migration:run` automático en cada arranque | `migrationsRun: false` obligatorio; las migraciones se ejecutan con el CLI. |
+| El test e2e corre contra la base de desarrollo | Todas las escrituras van en transacciones con `rollback`; no se usan seeds ni credenciales reales. Si crece la suite, se define una base de test. |
 | Puerto 5432 ocupado en la máquina | `POSTGRES_PORT` configurable en el `.env` raíz; `DATABASE_URL` debe reflejar el puerto elegido. |
-| Sin CORS, el frontend falla si se saltea el proxy | `VITE_API_URL` vacío y proxy de Vite documentados; el build de producción exige definir la URL correcta cuando la Spec 03 habilite CORS. |
-| El cliente Prisma generado no existe en un clon limpio | `prisma generate` en `prebuild`, `prestart:dev`, `pretest` y `pretest:e2e`, más el paso explícito en el README. |
+| El CLI no resuelve imports ESM | `ts-node` 10.9.2, `typeorm-ts-node-esm` y extensiones `.js` en los imports relativos. |
 | `docker compose down -v` borra los datos locales | Documentado en el README; el volumen solo se elimina con `-v`. |
-| Divergencia entre `schema.prisma` y la Spec 01 | Copia literal, `prisma validate` y revisión de la Spec 01 antes de aprobar esta spec. |
+| Divergencia entre entidades y la Spec 01 | Revisión del Apéndice A, `npx tsc --noEmit` y auditoría de la migración antes de aprobar esta spec. |
 
 ## Lo que **no** está en esta spec
 
+- Interfaz de usuario, su scaffolding, sus dependencias y su carpeta.
 - Autenticación, sesiones, guards, CORS y CSRF.
-- `auth-store.ts` y cualquier estado de autenticación en el frontend.
+- Cualquier estado de autenticación en el cliente.
 - Módulos y reglas de negocio de organizaciones, usuarios, inventario, tickets, mantenimiento, dashboard y auditoría.
 - Invitaciones, seeds y creación de `PLATFORM_ADMIN`.
 - Páginas, layouts y funcionalidad generados con Lovable.
-- Migraciones posteriores a `init` y evolución del esquema.
+- Migraciones posteriores a la inicial y evolución del esquema.
 - Generación automática de tipos desde OpenAPI.
 - CI/CD, hooks de git, cobertura y análisis de seguridad.
-- Docker de backend o frontend, despliegue, backups, métricas y observabilidad.
+- Docker del backend, despliegue, backups, métricas y observabilidad.
 
 Cada uno de esos puntos, si se aborda, va en su propia spec.

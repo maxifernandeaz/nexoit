@@ -1,9 +1,14 @@
 # SPEC 01 — Fundamentos de arquitectura y dominio
 
-> **Estado:** Implementado
+> **Estado:** Aprobado
 > **Depende de:** —
 > **Fecha:** 2026-11-14
 > **Objetivo:** Definir la arquitectura, el modelo de dominio multi-tenant y las reglas de aislamiento de NexoIT, junto con la estructura del repositorio y los límites de los módulos del MVP, sin implementar código.
+
+## Historial de cambios
+
+- **v2 (2026-11-15):** Migración estratégica de Prisma a TypeORM (Modelo ORM-agnóstico + Mapeo explícito). Se sustituye la capa de persistencia y el modelo de datos; no se modifican reglas de negocio, dominio ni lógica de autenticación, salvo el `Path` de la cookie de refresh.
+- **v1 (2026-11-14):** Versión inicial.
 
 ## Por qué existe esta spec
 
@@ -24,7 +29,8 @@ Esta spec no produce software: produce decisiones vinculantes. Las specs posteri
 - Estructura del monorepo: `backend/` y `frontend/` planos.
 - Frontend: interfaz base prototipada/generada con Lovable sobre React + Vite + Tailwind + `shadcn/ui`, con alias estándar y consumo exclusivo de la API REST.
 - Lista y límites de los módulos del MVP.
-- Modelo Prisma canónico con modelos, enums, índices y restricciones.
+- Modelo de datos ORM-agnóstico con las 6 entidades lógicas, enums, atributos, relaciones, índices y restricciones.
+- Apéndice de mapeo explícito del modelo a TypeORM.
 - Modelo de auditoría.
 - Convenciones de idioma, nombres y roadmap de specs.
 
@@ -42,7 +48,9 @@ Esta spec no produce software: produce decisiones vinculantes. Las specs posteri
 
 ## Arquitectura y estructura del repositorio
 
-Stack fijado en `AGENTS.md`: NestJS + PostgreSQL + Prisma en backend; React 19 + Vite + TypeScript + Zustand + TanStack Query + Axios + Tailwind v4 + shadcn/ui en frontend.
+Stack fijado en `AGENTS.md`: NestJS + PostgreSQL + TypeORM (`@nestjs/typeorm`, `pg`) en backend; React 19 + Vite + TypeScript + Zustand + TanStack Query + Axios + Tailwind v4 + shadcn/ui en frontend.
+
+**Capa de persistencia:** se implementa exclusivamente con TypeORM sobre PostgreSQL. Quedan fuera de la lista de tecnologías permitidas Supabase, Drizzle, Sequelize, Mongoose y Prisma.
 
 **Decisión de estructura:** monorepo con dos carpetas planas, sin workspace de paquetes compartidos. El contrato entre capas es OpenAPI generado por `@nestjs/swagger`; los tipos del frontend se mantienen en `frontend/src/types`.
 
@@ -51,9 +59,11 @@ Stack fijado en `AGENTS.md`: NestJS + PostgreSQL + Prisma en backend; React 19 +
 ```text
 NexoIT/
 ├─ backend/
-│  ├─ prisma/
-│  │  └─ schema.prisma
 │  ├─ src/
+│  │  ├─ database/
+│  │  │  ├─ entities/            # entidades TypeORM (mapeo explícito)
+│  │  │  ├─ migrations/          # migraciones SQL puras, versionadas e inmutables
+│  │  │  └─ data-source.ts       # DataSource de TypeORM
 │  │  ├─ modules/
 │  │  │  ├─ auth/
 │  │  │  ├─ organizations/
@@ -102,8 +112,8 @@ NexoIT/
 
 **Reglas de capas (backend):**
 
-- Controladores: rutas, Swagger y delegación. Nunca `PrismaService`.
-- Servicios: lógica de negocio y acceso a datos a través de Prisma.
+- Controladores: rutas, Swagger y delegación. Nunca inyectan `DataSource`, `EntityManager` ni repositorios.
+- Servicios: lógica de negocio y acceso a datos mediante repositorios TypeORM inyectados (`@InjectRepository(Entity)`).
 - `common/`: guards, decoradores, interceptores y filtros transversales.
 - Un módulo NestJS por dominio funcional.
 
@@ -118,154 +128,59 @@ NexoIT/
 - `lib/api`: única capa de comunicación con el backend, mediante Axios con `withCredentials: true`; el access token se adjunta en memoria desde un interceptor.
 - `types/`: tipos derivados del contrato OpenAPI; sin modelos de base de datos.
 - Sin lógica de negocio, cálculo de permisos ni validaciones autoritativas en el cliente; el frontend oculta, el backend decide.
-- Sin acceso directo a base de datos, Prisma, SDKs de servidor ni secretos en el cliente.
+- Sin acceso directo a base de datos, TypeORM, SDKs de servidor ni secretos en el cliente.
 - Lovable se usa solo para prototipar/generar la interfaz; los datos simulados se sustituyen por llamadas a la API REST de NestJS con TanStack Query antes de integrar.
 - CORS, orígenes permitidos y protección CSRF se especifican en la spec de autenticación.
 
 ## Modelo de datos
 
-Modelo canónico Prisma. Esta spec lo define; la implementación crea `backend/prisma/schema.prisma` en una spec posterior.
+Modelo de dominio ORM-agnóstico. Esta spec define las entidades lógicas, sus atributos, relaciones, índices e invariantes. El mapeo físico a TypeORM se detalla en el “Apéndice A — Mapeo a TypeORM”. La implementación materializa `backend/src/database/entities/` y `backend/src/database/migrations/` en una spec posterior; esta spec no crea archivos.
 
-```prisma
-enum OrganizationType {
-  MSP
-  CLIENT
-}
+**Enums de dominio:**
 
-enum OrganizationStatus {
-  ACTIVE
-  SUSPENDED
-}
+- `OrganizationType`: `MSP`, `CLIENT`.
+- `OrganizationStatus`: `ACTIVE`, `SUSPENDED`.
+- `Role`: `PLATFORM_ADMIN`, `MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`.
 
-enum Role {
-  PLATFORM_ADMIN
-  MSP_ADMIN
-  MSP_TECHNICIAN
-  CLIENT_ADMIN
-  CLIENT_USER
-}
+**Entidades lógicas (6):**
 
-model User {
-  id             String    @id @default(uuid()) @db.Uuid
-  email          String    @unique
-  passwordHash   String    @map("password_hash")
-  fullName       String    @map("full_name")
-  platformRole   Role?     @map("platform_role")
-  isActive       Boolean   @default(true) @map("is_active")
-  sessionVersion Int       @default(0) @map("session_version")
-  deletedAt      DateTime? @map("deleted_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+**`User`** — identidad global, independiente de la organización.
 
-  memberships   Membership[]
-  invitations   Invitation[]   @relation("InvitedBy")
-  refreshTokens RefreshToken[]
-  auditLogs     AuditLog[]
+- Atributos: `id` (UUID v4), `email` (texto, único global), `passwordHash` (texto), `fullName` (texto), `platformRole` (`Role`, anulable, solo `PLATFORM_ADMIN`), `isActive` (booleano, por defecto `true`), `sessionVersion` (entero, por defecto `0`), `deletedAt` (timestamp, anulable), `createdAt`, `updatedAt`.
+- Relaciones: 1:N con `Membership`, 1:N con `Invitation` como invitador, 1:N con `RefreshToken`, 1:N con `AuditLog` como actor.
+- Índices/restricciones: `email` único global; sin borrado físico.
 
-  @@map("users")
-}
+**`Organization`** — organización `MSP` o empresa `CLIENT`.
 
-model Organization {
-  id        String             @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String             @unique
-  type      OrganizationType
-  status    OrganizationStatus @default(ACTIVE)
-  mspId     String?            @db.Uuid @map("msp_id")
-  deletedAt DateTime?          @map("deleted_at")
-  createdAt DateTime           @default(now()) @map("created_at")
-  updatedAt DateTime           @updatedAt @map("updated_at")
+- Atributos: `id` (UUID v4), `name` (texto), `slug` (texto, único global), `type` (`OrganizationType`), `status` (`OrganizationStatus`, por defecto `ACTIVE`), `mspId` (UUID, anulable, autorreferencia), `deletedAt` (timestamp, anulable), `createdAt`, `updatedAt`.
+- Relaciones: autorreferencia N:1 `msp` ↔ 1:N `clients`; 1:N con `Membership`, `Invitation`, `RefreshToken` y `AuditLog`.
+- Índices/restricciones: índice por `mspId`; índice compuesto por `(type, status)`; `CHECK` de coherencia `type` ↔ `mspId`.
 
-  msp        Organization?  @relation("MspClients", fields: [mspId], references: [id], onDelete: Restrict)
-  clients    Organization[] @relation("MspClients")
+**`Membership`** — vínculo N:M entre `User` y `Organization` con rol.
 
-  memberships   Membership[]
-  invitations   Invitation[]
-  refreshTokens RefreshToken[]
-  auditLogs     AuditLog[]
+- Atributos: `id` (UUID v4), `userId` (UUID), `organizationId` (UUID), `role` (`Role`), `isActive` (booleano, por defecto `true`), `createdAt`, `updatedAt`.
+- Relaciones: N:1 con `User` y N:1 con `Organization`, ambas con `ON DELETE RESTRICT`.
+- Índices/restricciones: único `(userId, organizationId)`; índice `(organizationId, role)`; `CHECK` de roles de organización.
 
-  @@index([mspId])
-  @@index([type, status])
-  @@map("organizations")
-}
+**`Invitation`** — invitación a incorporarse a una organización.
 
-model Membership {
-  id             String   @id @default(uuid()) @db.Uuid
-  userId         String   @db.Uuid @map("user_id")
-  organizationId String   @db.Uuid @map("organization_id")
-  role           Role
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+- Atributos: `id` (UUID v4), `email` (texto), `organizationId` (UUID), `role` (`Role`), `tokenHash` (texto, único), `invitedById` (UUID), `expiresAt` (timestamp), `acceptedAt` (timestamp, anulable), `revokedAt` (timestamp, anulable), `createdAt`, `updatedAt`.
+- Relaciones: N:1 con `Organization` y N:1 con `User` como invitador, ambas con `ON DELETE RESTRICT`.
+- Índices/restricciones: índice `(organizationId, email)`; índice `(expiresAt)`; `CHECK` de roles de organización; `PLATFORM_ADMIN` prohibido.
 
-  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+**`RefreshToken`** — token de refresco perteneciente a una familia de sesión.
 
-  @@unique([userId, organizationId])
-  @@index([organizationId, role])
-  @@map("memberships")
-}
+- Atributos: `id` (UUID v4), `userId` (UUID), `organizationId` (UUID, anulable), `familyId` (UUID v4), `tokenHash` (texto, único), `expiresAt` (timestamp), `revokedAt` (timestamp, anulable), `createdAt`. Sin `updatedAt`.
+- Relaciones: N:1 con `User` y N:1 con `Organization` (anulable), ambas con `ON DELETE RESTRICT`.
+- Índices/restricciones: índice `(userId, revokedAt)`, índice `(familyId, revokedAt)`, índice `(organizationId, revokedAt)`.
 
-model Invitation {
-  id             String    @id @default(uuid()) @db.Uuid
-  email          String
-  organizationId String    @db.Uuid @map("organization_id")
-  role           Role
-  tokenHash      String    @unique @map("token_hash")
-  invitedById    String    @db.Uuid @map("invited_by_id")
-  expiresAt      DateTime  @map("expires_at")
-  acceptedAt     DateTime? @map("accepted_at")
-  revokedAt      DateTime? @map("revoked_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+**`AuditLog`** — registro de auditoría append-only.
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+- Atributos: `id` (UUID v4), `actorUserId` (UUID, anulable), `organizationId` (UUID, anulable), `action` (texto), `entityType` (texto), `entityId` (texto, anulable), `metadata` (JSON, anulable), `ipAddress` (texto, anulable), `userAgent` (texto, anulable), `createdAt`. Sin `updatedAt`.
+- Relaciones: N:1 con `User` como actor (anulable) y N:1 con `Organization` (anulable), ambas con `ON DELETE RESTRICT`.
+- Índices/restricciones: índice `(organizationId, createdAt)`; índice `(actorUserId, createdAt)`; append-only.
 
-  @@index([organizationId, email])
-  @@index([expiresAt])
-  @@map("invitations")
-}
-
-model RefreshToken {
-  id             String    @id @default(uuid()) @db.Uuid
-  userId         String    @db.Uuid @map("user_id")
-  organizationId String?   @db.Uuid @map("organization_id")
-  familyId       String    @db.Uuid @map("family_id")
-  tokenHash      String    @unique @map("token_hash")
-  expiresAt      DateTime  @map("expires_at")
-  revokedAt      DateTime? @map("revoked_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-
-  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-
-  @@index([userId, revokedAt])
-  @@index([familyId, revokedAt])
-  @@index([organizationId, revokedAt])
-  @@map("refresh_tokens")
-}
-
-model AuditLog {
-  id             String   @id @default(uuid()) @db.Uuid
-  actorUserId    String?  @db.Uuid @map("actor_user_id")
-  organizationId String?  @db.Uuid @map("organization_id")
-  action         String
-  entityType     String   @map("entity_type")
-  entityId       String?  @map("entity_id")
-  metadata       Json?
-  ipAddress      String?  @map("ip_address")
-  userAgent      String?  @map("user_agent")
-  createdAt      DateTime @default(now()) @map("created_at")
-
-  actor        User?         @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
-  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-
-  @@index([organizationId, createdAt])
-  @@index([actorUserId, createdAt])
-  @@map("audit_logs")
-}
-```
+**Acceso a datos:** los controladores NUNCA inyectan `DataSource`, `EntityManager` ni repositorios. Los servicios usan repositorios TypeORM inyectados (`@InjectRepository(Entity)`) y encapsulan las transacciones; ningún controlador ejecuta consultas ni conoce detalles de persistencia.
 
 **Invariantes del modelo:**
 
@@ -293,14 +208,14 @@ model AuditLog {
 - El `logout` revoca todos los tokens activos de la familia actual.
 - La desactivación o baja lógica del usuario y el cambio de contraseña incrementan `User.sessionVersion`, revocan todas las familias activas del usuario, incluidas las pendientes, y se confirman en la misma transacción. La suspensión de una organización revoca las familias vinculadas a ella y, si es `MSP`, también las vinculadas a sus `CLIENT`; las familias pendientes se rigen por la revocación condicional definida en “Sesiones pendientes de selección”.
 - `AuditLog.actorUserId` y `AuditLog.organizationId` son anulables. `actorUserId` puede ser `NULL` solo para eventos previos a la autenticación o sin actor identificable. `organizationId` puede ser `NULL` para eventos previos a la autenticación, de alcance plataforma o de identidad sin organización activa, por ejemplo `auth.login_failed`, acciones globales de `PLATFORM_ADMIN` o `auth.refresh_reused` de una familia pendiente de selección. En eventos autenticados con organización activa, ambos deben registrarse; nunca se registra el `organizationId` de una organización no relacionada con el evento.
-- Las relaciones `AuditLog.actor` y `AuditLog.organization` usan `onDelete: Restrict`. Un borrado físico de un usuario u organización con auditoría asociada falla en base de datos.
+- Las relaciones `AuditLog.actor` y `AuditLog.organization` usan `ON DELETE RESTRICT` en la migración SQL. Un borrado físico de un usuario u organización con auditoría asociada falla en base de datos.
 - `User` y `Organization` no se eliminan físicamente: usan baja lógica mediante `deletedAt`. Prohibido el borrado físico de entidades vinculadas a auditoría.
 - `AuditLog` es estrictamente append-only: sin `UPDATE` ni `DELETE` desde la aplicación; no se eliminan físicamente ni se modifican registros históricos.
 - `AuditLog.metadata` jamás debe almacenar contraseñas, hashes de credenciales, tokens ni secretos.
 
 **Restricciones SQL versionadas:**
 
-Los siguientes `CHECK` se incorporan mediante migraciones SQL versionadas. No se crean con `prisma db push` ni se depende de él; la migración inicial de la Spec 02 los incluye y las migraciones posteriores deben preservarlos. Prisma no modela `CHECK` en `schema.prisma`, por lo que se agregan como SQL en la migración correspondiente y se verifican contra `pg_constraint` en las pruebas de infraestructura.
+Los siguientes `CHECK` se incorporan mediante migraciones SQL versionadas y son la única fuente de verdad y el único mecanismo de aplicación de estas restricciones. No se generan desde decoradores de entidad ni desde sincronización automática de esquema. La migración inicial de la Spec 02 los incluye y las migraciones posteriores deben preservarlos. Los `@Check` de TypeORM son solo documentales; las restricciones se verifican contra `pg_constraint` en las pruebas de infraestructura.
 
 ```sql
 ALTER TABLE "organizations"
@@ -323,16 +238,16 @@ ALTER TABLE "invitations"
   CHECK ("role" IN ('MSP_ADMIN', 'MSP_TECHNICIAN', 'CLIENT_ADMIN', 'CLIENT_USER'));
 ```
 
-- Los literales coinciden exactamente con los valores de los enums Prisma `OrganizationType` y `Role`; PostgreSQL los convierte al tipo enum de la columna. No se usan `@map` en valores de enum.
-- `users.platform_role` sigue siendo `Role?`; el `CHECK` restringe el valor no nulo a `PLATFORM_ADMIN` y no requiere un enum nuevo.
+- Los literales coinciden exactamente con los valores de los enums nativos de PostgreSQL `OrganizationType` y `Role`; PostgreSQL los convierte al tipo enum de la columna. No se renombran ni se usan alias de valores de enum.
+- `users.platform_role` usa el enum `Role`; el `CHECK` restringe el valor no nulo a `PLATFORM_ADMIN` y no requiere un enum nuevo.
 - Las reglas cross-table (MSP dueña de tipo `MSP`, correspondencia rol ↔ tipo de organización) no se expresan con estos `CHECK`; se validan transaccionalmente en la capa de servicio.
-- Cualquier alta futura de rol exige actualizar el enum Prisma, los `CHECK` de `memberships` e `invitations` y la matriz de roles en una migración revisada.
-- La Spec 02 debe crear la migración inicial versionada con estos `CHECK` y una verificación automatizada de su existencia. `prisma db push` no es el mecanismo de creación ni de evolución del esquema.
+- Cualquier alta futura de rol exige actualizar el enum nativo `Role`, los `CHECK` de `memberships` e `invitations` y la matriz de roles en una migración revisada.
+- La Spec 02 debe crear la migración inicial versionada con estos `CHECK` y una verificación automatizada de su existencia. La sincronización automática de esquema de TypeORM (`synchronize: true`, `schema:sync`) está prohibida; las migraciones SQL versionadas son el único mecanismo de creación y evolución del esquema.
 
 **Convenciones:**
 
-- IDs UUID v4.
-- Tablas en `snake_case` vía `@@map` y columnas escalares compuestas en `snake_case` vía `@map`. Modelos Prisma en `PascalCase`, campos en `camelCase`. Las propiedades virtuales de relación no llevan `@map`. `Organization.mspId` usa `@map("msp_id")` para coincidir con el `CHECK` SQL.
+- IDs UUID v4 generados por la base de datos mediante `gen_random_uuid()`.
+- Tablas y columnas en `snake_case`; entidades en `PascalCase` y propiedades en `camelCase`. El mapeo explícito de cada columna se define en el “Apéndice A — Mapeo a TypeORM”.
 - `createdAt`/`updatedAt` en toda entidad mutable. Excepciones explícitas: `RefreshToken` y `AuditLog` no llevan `updatedAt`; `RefreshToken` solo agrega `revokedAt` y `AuditLog` es append-only. `Invitation` sí incluye `updatedAt`.
 - Soft delete solo en `Organization` y `User` mediante `deletedAt`; `Membership` se desactiva con `isActive`.
 - Contraseñas con bcrypt (coste 12).
@@ -355,7 +270,7 @@ ALTER TABLE "invitations"
 - `mspId` identifica el ámbito MSP de la sesión, pero no autoriza por sí solo consultas agregadas. Una sesión con organización activa `CLIENT` no puede ejecutar endpoints agregados de MSP aunque su claim `mspId` tenga valor; las consultas agregadas requieren organización activa `MSP` y rol efectivo `MSP_ADMIN` o `MSP_TECHNICIAN`.
 - En la validación de claims, el backend carga la organización activa y recalcula `(orgId, mspId, role, ver)`. Si el par no coincide con el token, o la organización, el usuario o la MSP no están activos o están eliminados lógicamente, se rechaza la solicitud y se exige refresh o nuevo login.
 - La selección de organización solo recibe del cliente el identificador de la organización candidata; el backend deriva `orgId`, `mspId` y `role` y no acepta esos valores desde body, query o header.
-- El refresh token es una cookie `nexo_rt` de 7 días, `httpOnly`, `Secure` en producción, `SameSite=Lax`, `Path=/auth`.
+- El refresh token es una cookie `nexo_rt` de 7 días, `httpOnly`, `Secure` en producción, `SameSite=Lax`, `Path=/api/auth`.
 - Al cambiar de organización activa se revalidan usuario, membership, organización y MSP, se recalcula `(orgId, mspId, role)` con la derivación canónica y la precedencia de Membership, se reemite el access token y se rota el `RefreshToken` actual actualizando su `organizationId` en la misma transacción.
 - El refresh rota en cada uso de forma atómica; la reutilización de un token revocado revoca todos los refresh de su familia.
 - El access token vive solo en memoria del cliente. Nunca en `localStorage` ni `sessionStorage`.
@@ -413,9 +328,9 @@ ALTER TABLE "invitations"
 - `PLATFORM_ADMIN` no necesita ni obtiene `Membership` operativa por su rol de plataforma.
 - Si una organización MSP está `SUSPENDED`, se bloquea automáticamente el acceso operativo a esa MSP y a todas sus organizaciones CLIENT asociadas, aunque estas últimas estén individualmente `ACTIVE`.
 - Todo recurso fuera del ámbito del usuario responde `404`, no `403`, para evitar enumeración.
-- Toda consulta Prisma filtra por `organizationId` del contexto. Las consultas agregadas filtran por el `mspId` derivado y solo se permiten con organización activa `MSP` y rol efectivo `MSP_ADMIN` o `MSP_TECHNICIAN`; una sesión `CLIENT` no puede usar su claim `mspId` para ampliar el ámbito.
-- Prohibido `findMany`/`findUnique` sin filtro de tenant fuera de `platform/` y `audit/`.
-- Los errores no exponen detalles de Prisma ni datos de otras organizaciones.
+- Toda consulta a repositorios TypeORM / QueryBuilder filtra por `organizationId` del contexto. Las consultas agregadas filtran por el `mspId` derivado y solo se permiten con organización activa `MSP` y rol efectivo `MSP_ADMIN` o `MSP_TECHNICIAN`; una sesión `CLIENT` no puede usar su claim `mspId` para ampliar el ámbito.
+- Prohibido usar repositorios o `QueryBuilder` sin filtro de tenant fuera de `platform/` y `audit/`.
+- Los errores no exponen detalles de TypeORM, de la base de datos ni datos de otras organizaciones.
 
 **Matriz de roles (detalle fino por módulo en su propia spec):**
 
@@ -474,15 +389,15 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 
 - [x] La spec define los dos niveles de tenancy y la relación `mspId`.
 - [x] `Organization.type` admite solo `MSP` y `CLIENT`, con el `CHECK` SQL de `mspId` documentado explícitamente.
-- [x] El modelo Prisma lista los 6 modelos, 3 enums, índices y restricciones únicas, incluyendo `User.sessionVersion`, `Invitation.updatedAt` y los índices de `RefreshToken`.
+- [x] El modelo de datos ORM-agnóstico lista las 6 entidades lógicas, 3 enums, atributos, relaciones, índices y restricciones únicas, incluyendo `User.sessionVersion`, `Invitation.updatedAt` y los índices de `RefreshToken`.
 - [x] `Invitation` incluye `revokedAt` y las condiciones de aceptación (no vencida, no revocada, no aceptada) están escritas.
-- [x] `RefreshToken` incluye `familyId`, los índices `@@index([userId, revokedAt])`, `@@index([familyId, revokedAt])` y `@@index([organizationId, revokedAt])`, y las reglas de rotación atómica y revocación de familia.
+- [x] `RefreshToken` incluye `familyId`, los índices `(userId, revokedAt)`, `(familyId, revokedAt)` y `(organizationId, revokedAt)`, y las reglas de rotación atómica y revocación de familia.
 - [x] Los invariantes de `Membership.role`, `Invitation.role`, `User.platformRole`, normalización de emails y `AuditLog` están escritos.
 - [x] `AuditLog` es append-only y su `metadata` prohíbe contraseñas, hashes, tokens y secretos.
-- [x] Todos los campos escalares compuestos de los 6 modelos usan `@map` a `snake_case`; las relaciones y campos de una palabra no llevan `@map`.
-- [x] `Organization.mspId` usa `@map("msp_id")` y coincide con el `CHECK` SQL.
+- [x] Todos los atributos lógicos de las 6 entidades tienen su mapeo explícito a columnas `snake_case` en el Apéndice A.
+- [x] `Organization.mspId` se mapea a `msp_id` y coincide con el `CHECK` SQL.
 - [x] `Invitation` prohíbe `PLATFORM_ADMIN` y valida la correspondencia rol ↔ tipo de organización de forma transaccional al crear y aceptar.
-- [x] `AuditLog` usa `onDelete: Restrict` en sus relaciones con `User` y `Organization`, y sus reglas de anulabilidad y append-only están documentadas.
+- [x] `AuditLog` usa `ON DELETE RESTRICT` en sus relaciones con `User` y `Organization`, y sus reglas de anulabilidad y append-only están documentadas.
 - [x] El ciclo de vida de `RefreshToken` define familia por login, rotación atómica, cambio de organización, detección de reuso, logout y revocaciones masivas.
 - [x] Los claims del access token, incluido `ver` vinculado a `User.sessionVersion`, y las propiedades de la cookie de refresh están definidos.
 - [x] Los claims distinguen MSP, CLIENT y `PLATFORM_ADMIN` con sus valores de `orgId`/`mspId`.
@@ -500,7 +415,7 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 - [x] Los 9 módulos del MVP están listados con su límite, incluido `Dashboard operativo`.
 - [x] El roadmap de specs 02–10 está definido, con `dashboard-operativo` entre mantenimiento y auditoría.
 - [x] La spec no contiene código de aplicación, dependencias instaladas ni archivos de migración; solo define el SQL de los `CHECK` para que la Spec 02 lo materialice.
-- [x] No se creó `backend/`, `frontend/` ni `backend/prisma/schema.prisma`.
+- [x] No se creó `backend/`, `frontend/`, `backend/src/database/entities/` ni `backend/src/database/migrations/`.
 - [x] La spec es coherente con `AGENTS.md` en stack y reglas de arquitectura.
 - [x] La derivación de `mspId` está escrita como regla única y se aplica en emisión de JWT, refresh, selección, validación de claims y consultas agregadas.
 - [x] Se prohíbe copiar `Organization.mspId` para una MSP y se documenta que para `MSP` ese campo es `NULL`.
@@ -516,12 +431,18 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 - [x] La reactivación de una organización no revive familias revocadas.
 - [x] La precedencia de Membership incluye los cuatro ejemplos y se aplica en selección, JWT, guards y autorización de base de datos.
 - [x] `Organization.type` y `Organization.mspId` son inmutables en operaciones ordinarias.
-- [x] Los cuatro `CHECK` SQL están definidos, son compatibles con los enums Prisma y se crean en migraciones versionadas, no con `prisma db push`.
+- [x] Los cuatro `CHECK` SQL están definidos, son compatibles con los enums nativos de PostgreSQL y se crean en migraciones SQL versionadas, no con sincronización automática de esquema.
 - [x] `AuditLog.organizationId` admite `NULL` para sesiones pendientes o eventos de identidad sin organización activa.
 - [x] `User.sessionVersion` y el claim `ver` invalidan de inmediato el access token tras cambio de contraseña o baja de usuario.
 - [x] `Invitation` incluye `updatedAt` y la excepción de `updatedAt` para `RefreshToken` y `AuditLog` está documentada.
-- [x] Se mantienen exclusivamente los 6 modelos y 3 enums canónicos (incluyendo `User.sessionVersion` e `Invitation.updatedAt`), sin agregar tablas adicionales como `RefreshTokenFamily`.
-- [x] El estado permanece en `Borrador` hasta aprobación explícita.
+- [x] Se mantienen exclusivamente las 6 entidades y 3 enums canónicos (incluyendo `User.sessionVersion` e `Invitation.updatedAt`), sin agregar tablas adicionales como `RefreshTokenFamily`.
+- [x] El Apéndice A fija nomenclatura `snake_case` con `name` explícito, `text` para cadenas, `timestamptz(3)` para timestamps, UUID v4 con `gen_random_uuid()` y `enumName` en enums nativos.
+- [x] `User` y `Organization` usan `@DeleteDateColumn` y se exigen pruebas estrictas de que las consultas omiten registros con baja lógica por defecto.
+- [x] `password_hash` y `token_hash` usan `select: false` y requieren `addSelect` explícito en el módulo de auth.
+- [x] Los `@Check` y `@Index` son documentales; la única fuente de verdad y aplicación de restricciones es la migración SQL pura, versionada e inmutable.
+- [x] Se especifica que los controladores nunca inyectan `DataSource`, `EntityManager` ni repositorios.
+- [x] La cookie de refresh usa `Path=/api/auth`.
+- [x] El estado pasa a `Aprobado` con la aprobación explícita del usuario.
 
 ## Decisiones tomadas y descartadas
 
@@ -564,15 +485,23 @@ Esta spec no produce código. Su materialización es documental y de aprobación
 - **No:** lógica de negocio, validaciones autoritativas o acceso a datos en el cliente. La fuente de verdad y la autorización viven en el backend.
 - **No:** datos simulados o integraciones de Lovable (por ejemplo, conexiones directas a servicios de datos) en la versión integrada. Todo consumo pasa por la API REST.
 - **Sí:** documentos y specs en español; código, tablas y columnas en inglés.
-- **Sí:** esquema Prisma canónico dentro de la spec, sin crear archivos.
+- **Sí:** modelo de datos ORM-agnóstico dentro de la spec, sin crear archivos.
+- **Sí:** TypeORM (`@nestjs/typeorm`, `pg`) como única capa de persistencia; los controladores nunca inyectan `DataSource`, `EntityManager` ni repositorios.
+- **Sí:** mapeo explícito con `name` en `snake_case`, `text`, `timestamptz(3)` y UUID v4 generado con `gen_random_uuid()`.
+- **Sí:** migraciones SQL puras, versionadas e inmutables como única fuente de verdad de los `CHECK` e índices; `@Check`/`@Index` son solo documentales.
+- **No:** Supabase, Drizzle, Sequelize, Mongoose y Prisma. Se sustituyen por TypeORM.
+- **No:** sincronización automática de esquema (`synchronize: true`). Las migraciones versionadas son el único mecanismo de evolución.
 - **Sí:** esta spec entrega solo el documento; no crea README ni `docs/`.
-- **No:** scaffolding del monorepo en esta spec. Contradice “no implementar código ni instalar dependencias”. Se traslada a la spec `infraestructura-y-base-datos`.
+- **No:** scaffolding del monorepo en esta spec. El backend se traslada a la spec `infraestructura-y-base-de-datos`; el frontend tendrá su propia spec dedicada en el futuro. Contradice “no implementar código ni instalar dependencias”.
 
 ## Riesgos
 
 | Riesgo | Mitigación |
 | --- | --- |
 | Fuga entre tenants por una consulta sin filtro | Guard de tenant, repositorios con scoping obligatorio, `404` fuera de ámbito y tests de aislamiento por módulo. |
+| Filtración de `password_hash` o `token_hash` en respuestas o logs | `select: false` en la entidad, `addSelect` explícito solo en el módulo de auth y prohibición de serializar o registrar estos campos. |
+| Consultas que devuelven registros con baja lógica | `@DeleteDateColumn` en `User` y `Organization`, `withDeleted: false` por defecto y pruebas estrictas de repositorios y `QueryBuilder`. |
+| Restricciones `CHECK` o índices divergentes entre entidad y base de datos | Migración SQL pura, versionada e inmutable como única fuente de verdad; `@Check`/`@Index` solo documentales y verificación contra `pg_constraint`. |
 | Privilegios obsoletos en el token | Autorización con el rol de base de datos; refresh con rotación y validación de membership en cada request. |
 | Duplicación de tipos entre `backend/` y `frontend/` | OpenAPI como contrato; generación de tipos evaluable en una spec futura. |
 | Código de Lovable con datos simulados o integraciones no previstas | Revisión obligatoria al integrar: eliminar mocks, conexiones directas a datos y sustituirlas por hooks de TanStack Query sobre `@/lib/api`. |
@@ -591,7 +520,7 @@ Cada una se redacta y aprueba por separado con `/spec`.
 
 | Spec | Slug | Objetivo |
 | --- | --- | --- |
-| 02 | `infraestructura-y-base-datos` | Scaffolding de `backend/` y `frontend/`, integración de la interfaz base generada con Lovable con alias de `shadcn/ui`, cliente Axios (`withCredentials: true`) y TanStack Query, `docker-compose.yml` para PostgreSQL, configuración de Prisma con migración inicial del modelo canónico, los cuatro `CHECK` SQL versionados y su verificación, `ValidationPipe` global y Swagger. |
+| 02 | `infraestructura-y-base-de-datos` | Infraestructura Backend y Base de Datos (TypeORM): scaffolding de `backend/`, `docker-compose.yml` para PostgreSQL, configuración de TypeORM (`@nestjs/typeorm`, `pg`) con `DataSource`, migración SQL inicial del modelo canónico, los cuatro `CHECK` SQL versionados y su verificación, `ValidationPipe` global y Swagger. |
 | 03 | `auth-y-sesion` | Login, refresh, logout, selección de organización activa, derivación de `mspId`, precedencia de Membership, sesiones pendientes, serialización de refresh y revocaciones, recuperación de contraseña, CORS, orígenes permitidos y protección CSRF. |
 | 04 | `organizaciones` | CRUD de MSPs y empresas cliente, estados, administración de `CLIENT` suspendida, inmutabilidad de `type` y `mspId`, y provisión de MSPs por `PLATFORM_ADMIN` y de empresas cliente por su MSP. |
 | 05 | `usuarios-y-memberships` | Gestión de usuarios, flujo completo de invitaciones, roles, precedencia de Membership y bajas dentro de cada ámbito. |
@@ -600,6 +529,28 @@ Cada una se redacta y aprueba por separado con `/spec`.
 | 08 | `mantenimiento` | Tareas preventivas programadas por empresa cliente. |
 | 09 | `dashboard-operativo` | KPIs básicos de tickets abiertos, activos e intervenciones de mantenimiento en el ámbito activo, sin reportes avanzados; los agregados MSP solo se permiten desde contexto MSP con rol `MSP_*`. |
 | 10 | `auditoria` | Consulta de `AuditLog`, filtros y política de retención. |
+
+El Frontend (React 19, Vite, Tailwind CSS v4 y `shadcn/ui`) no forma parte de la Spec 02. Tendrá su propia spec dedicada en el futuro, que cubrirá su scaffolding, tooling, alias de `shadcn/ui`, cliente Axios (`withCredentials: true`), TanStack Query y la integración de la interfaz base generada con Lovable.
+
+## Apéndice A — Mapeo a TypeORM
+
+Este apéndice fija las reglas de mapeo del modelo lógico a TypeORM. No implementa código; obliga a toda implementación futura. La configuración de TypeORM usa `synchronize: false` y las migraciones SQL versionadas son el único mecanismo de creación y evolución del esquema.
+
+1. **Nomenclatura.** Las entidades usan `PascalCase` y las propiedades `camelCase`. Toda columna física se declara en `snake_case` mediante `name` explícito en el decorador: por ejemplo, `@Column({ name: 'msp_id', type: 'uuid' })`. Prohibido delegar la convención a una estrategia global de nombres: cada columna compuesta declara su `name`. Los nombres de tabla también se fijan explícitamente (`users`, `organizations`, `memberships`, `invitations`, `refresh_tokens`, `audit_logs`).
+
+2. **Tipos base.** Las cadenas de texto se mapean a `text`. Los timestamps `created_at`, `updated_at` y `deleted_at` se mapean a `timestamptz(3)` (`timestamp with time zone` con precisión de milisegundos). No se usan tipos implícitos ni `varchar` sin longitud explícita cuando la spec exige `text`.
+
+3. **Identificadores.** Claves primarias de tipo `uuid` (UUID v4). La generación se delega a la base de datos mediante `default: () => 'gen_random_uuid()'`. Las claves no primarias que también son UUID, como `family_id`, usan `@Column({ name: 'family_id', type: 'uuid', default: () => 'gen_random_uuid()' })` cuando corresponda. El backend no genera UUIDs en memoria.
+
+4. **Enums.** Se usan enums nativos de PostgreSQL (`OrganizationType`, `OrganizationStatus`, `Role`). Cada columna de enum declara `type: 'enum'`, el `enum` correspondiente y un `enumName` explícito que coincide con el tipo creado por la migración SQL: `@Column({ name: 'role', type: 'enum', enum: Role, enumName: 'role' })`. Los valores del enum no se renombran ni se usan alias.
+
+5. **Soft Delete.** `User` y `Organization` usan `@DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', precision: 3 })`. Las consultas deben omitir los registros eliminados por defecto (`withDeleted: false`); `withDeleted: true` solo se permite en flujos administrativos o de auditoría explícitamente justificados. Se exigen pruebas estrictas que demuestren que los repositorios y `QueryBuilder` omiten `deleted_at IS NOT NULL` por defecto y que ningún endpoint operativo devuelve registros con baja lógica.
+
+6. **Seguridad de datos.** `password_hash` y `token_hash` se declaran con `select: false` en la entidad para que no se incluyan en consultas por defecto. Su lectura requiere `addSelect` explícito en el módulo de auth (repositorio o `QueryBuilder`), nunca en controladores. Se prohíbe serializar estos campos en respuestas HTTP y registrarlos en logs o auditoría.
+
+7. **CHECKs e índices.** Los decoradores `@Check` y `@Index` de la entidad son solo documentales. La única fuente de verdad y la que aplica las restricciones es la migración SQL pura, versionada e inmutable. Ningún `@Check`/`@Index` sustituye al SQL versionado ni se usa `schema:sync` para crear o evolucionar el esquema. Las pruebas de infraestructura verifican las restricciones contra `pg_constraint`.
+
+8. **Acceso a datos.** Los controladores nunca inyectan `DataSource`, `EntityManager` ni repositorios. Los servicios reciben repositorios TypeORM inyectados con `@InjectRepository(Entity)`. Las transacciones se gestionan en la capa de servicio mediante `DataSource`/`QueryRunner` encapsulados, nunca expuestos al controlador.
 
 ## Lo que **no** está en esta spec
 
