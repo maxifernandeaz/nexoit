@@ -1,12 +1,13 @@
 # SPEC 02 — Infraestructura backend y base de datos
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-11-15
 > **Objetivo:** Dejar operable el backend NestJS sobre PostgreSQL en Docker Compose, con TypeORM configurado de forma estricta, las entidades del modelo canónico, `DataSource` y módulo de base de datos, migración inicial con los cuatro `CHECK` SQL verificados, `ValidationPipe` global, Swagger y un endpoint de salud.
 
 ## Historial de cambios
 
+- **v3 (2026-11-20):** Corrección de contrato Health, eliminación de scaffold residual y resolución de problemas de encoding.
 - **v2 (2026-11-15):** Transición a TypeORM, exclusión del alcance frontend y fijación de tooling estricto (ESLint 10).
 - **v1 (2026-11-15):** Versión inicial.
 
@@ -243,8 +244,11 @@ No se requieren pasos de generación de cliente ni hooks `prebuild`/`pretest`.
 
 - `GET /api/health` es público, sin guards ni autenticación.
 - `HealthService` inyecta el `DataSource` directamente, no repositorios, y ejecuta `SELECT 1` mediante `dataSource.query('SELECT 1')`.
-- Devuelve `{ status: 'ok', database: 'up' }`.
-- Si la consulta falla, registra el error con `Logger` y lanza `ServiceUnavailableException` con un mensaje genérico; nunca expone detalles de TypeORM ni de la conexión.
+- Contrato de respuesta:
+  - `200 OK`: `{ "status": "ok", "database": "connected", "timestamp": "ISOString" }`.
+  - `503 Service Unavailable`: `{ "status": "error", "database": "disconnected", "timestamp": "ISOString" }`.
+- `timestamp` es un `ISOString` generado en el momento de la comprobación.
+- Si la consulta falla, registra el error con `Logger` y lanza `ServiceUnavailableException` con el cuerpo del contrato `503`; nunca expone detalles de TypeORM ni de la conexión.
 - `HealthController` documenta la operación en Swagger con `@ApiTags('health')`, `@ApiOperation` y el DTO `HealthResponseDto` anotado con `@ApiProperty`.
 - El controlador solo delega en el servicio; no inyecta `DataSource`, `EntityManager` ni repositorios.
 
@@ -340,7 +344,7 @@ Comprueba:
 6. Crear `src/database/data-source.ts` con `dotenv/config`, `schema: 'public'`, listas explícitas de entidades y migraciones, `synchronize: false`, `migrationsRun: false` y `logging: false`. Verificación: el CLI carga el `DataSource` contra PostgreSQL sin errores.
 7. Crear `src/database/database.module.ts` con `TypeOrmModule.forRootAsync` inyectando `ConfigService`, con lista de migraciones vacía hasta que exista la inicial, e importarlo en `AppModule`. Verificación: el backend conecta y el logging de TypeORM está desactivado por defecto.
 8. Generar la migración inicial con `npm run migration:generate -- src/database/migrations/Init`, auditar el SQL generado, agregar los cuatro `CHECK` a mano, registrar la clase `Init<timestamp>` en las listas explícitas de `data-source.ts` y `forRootAsync` y aplicar con `npm run migration:run`. Verificación: `npm run migration:show` sin pendientes; las 6 tablas y 3 enums existen; la tabla `migrations` registra la migración aplicada.
-9. Crear el módulo `health` con controlador, servicio y DTO, inyectando `DataSource` en el servicio; registrar `GET /api/health`. Verificación: con PostgreSQL arriba responde `200` con `database: "up"`; con PostgreSQL detenido responde `503` sin detalles internos.
+9. Crear el módulo `health` con controlador, servicio y DTO, inyectando `DataSource` en el servicio; registrar `GET /api/health`. Verificación: con PostgreSQL arriba responde `200` con `database: "connected"` y `timestamp` ISO; con PostgreSQL detenido responde `503` con `database: "disconnected"` y `timestamp` ISO, sin detalles internos.
 10. Agregar `backend/test/database-constraints.e2e-spec.ts` y el script `test:e2e`; ejecutar `npm run lint`, `npx tsc --noEmit`, `npm test` y `npm run test:e2e`. Verificación: los cuatro `CHECK` y los cinco casos negativos con SQLSTATE `23514` y rollback pasan.
 11. Crear `README.md` raíz con requisitos, setup, variables, comandos de migración, URLs y verificación de los `CHECK`; ejecutar la verificación completa desde un entorno limpio. Verificación: un clon limpio sigue el README y termina con backend, migraciones y tests operativos.
 
@@ -371,8 +375,8 @@ Comprueba:
 - [ ] `npm run test:e2e` verifica los cuatro `CHECK` en `pg_constraint`.
 - [ ] `npm run test:e2e` confirma que los cinco casos negativos de inserción son rechazados por TypeORM con `driverError.code` igual a `23514` y el nombre del constraint, no por errores de sintaxis, FK o enum inválido.
 - [ ] El test de restricciones usa transacciones con `rollback` y no deja datos persistidos.
-- [ ] `GET /api/health` responde `200` con `{ "status": "ok", "database": "up" }` cuando PostgreSQL está disponible.
-- [ ] `GET /api/health` responde `503` con un mensaje genérico cuando PostgreSQL no está disponible.
+- [ ] `GET /api/health` responde `200` con `{ "status": "ok", "database": "connected", "timestamp": "ISOString" }` cuando PostgreSQL está disponible.
+- [ ] `GET /api/health` responde `503` con `{ "status": "error", "database": "disconnected", "timestamp": "ISOString" }` cuando PostgreSQL no está disponible.
 - [ ] `GET /api/health` es público; su controlador no inyecta `DataSource`, `EntityManager` ni repositorios, y su servicio inyecta `DataSource` y ejecuta `SELECT 1`.
 - [ ] No existe carpeta alguna de aplicación cliente ni configuración de su tooling.
 - [ ] No existe ningún `.env` versionado; solo `.env.example` en raíz y backend.

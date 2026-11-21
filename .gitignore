@@ -19,11 +19,6 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
-# Prisma
-*.db
-*.db-journal
-backend/src/generated/
-
 # Docker
 *.pid
 
