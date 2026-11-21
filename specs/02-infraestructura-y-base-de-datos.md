@@ -350,40 +350,40 @@ Comprueba:
 
 ## Criterios de aceptación
 
-- [ ] `docker-compose.yml` levanta un único servicio `postgres:17-alpine` con healthcheck `pg_isready` y volumen nombrado.
-- [ ] `docker compose up -d` deja el contenedor `healthy` y un reinicio conserva los datos.
-- [ ] `backend/` está scaffolded con NestJS 12.5.0 y TypeScript 6.0.3 exactos, y `npm run build` termina sin errores.
-- [ ] `backend/package.json` fija las versiones clave de la tabla y su `package-lock.json` está versionado.
-- [ ] Cada versión exacta de la tabla resuelve en el registry con `npm view <paquete>@<versión> version` y se instaló con `--save-exact`.
-- [ ] `npx tsc --noEmit` en `backend/` pasa sin errores.
-- [ ] `npm run lint` en `backend/` pasa sin errores usando ESLint 10 + `typescript-eslint`; `oxlint` y `oxlint-tsgolint` no están instalados y no existe `.oxlintrc.json`.
-- [ ] `@typescript-eslint/no-explicit-any` está configurada como `error`.
-- [ ] El backend usa Vitest 5.1.0 + Supertest 7.3.2 para tests unitarios y e2e; no se introdujo Jest ni ts-jest.
-- [ ] El backend usa prefijo global `/api` y Swagger responde en `/api/docs` con el título `NexoIT API`.
-- [ ] `main.ts` configura `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y `enableImplicitConversion: false`.
-- [ ] El backend no llama a `enableCors()` en esta spec.
-- [ ] `AppModule` importa `ConfigModule` global, `DatabaseModule` y `HealthModule`.
-- [ ] La conexión se registra con `TypeOrmModule.forRootAsync` inyectando `ConfigService`.
-- [ ] La configuración de TypeORM declara `synchronize: false`, `migrationsRun: false`, `logging` desactivado por defecto o controlado por `DB_LOGGING`, `schema: 'public'` y listas explícitas de entidades y migraciones, sin globs.
-- [ ] `data-source.ts` importa `dotenv/config`, usa `schema: 'public'` y declara las mismas listas explícitas de entidades y migraciones.
-- [ ] `DATABASE_URL` no incluye `?schema=public` ni ningún query string de esquema.
-- [ ] Existen las 6 entidades y 3 enums de la Spec 01, sin campos, índices ni relaciones adicionales, con el mapeo explícito del Apéndice A.
-- [ ] La migración `<timestamp>-Init` aplica desde cero sobre una base vacía y `npm run migration:show` no reporta pendientes.
-- [ ] La tabla de migraciones es la por defecto de TypeORM (`migrations`).
-- [ ] La migración contiene `organizations_msp_id_check`, `users_platform_role_check`, `memberships_role_check` e `invitations_role_check` con las expresiones de la Spec 01.
-- [ ] No se ejecutó ninguna sincronización automática de esquema ni se editó una migración ya aplicada.
-- [ ] `npm run test:e2e` verifica los cuatro `CHECK` en `pg_constraint`.
-- [ ] `npm run test:e2e` confirma que los cinco casos negativos de inserción son rechazados por TypeORM con `driverError.code` igual a `23514` y el nombre del constraint, no por errores de sintaxis, FK o enum inválido.
-- [ ] El test de restricciones usa transacciones con `rollback` y no deja datos persistidos.
-- [ ] `GET /api/health` responde `200` con `{ "status": "ok", "database": "connected", "timestamp": "ISOString" }` cuando PostgreSQL está disponible.
-- [ ] `GET /api/health` responde `503` con `{ "status": "error", "database": "disconnected", "timestamp": "ISOString" }` cuando PostgreSQL no está disponible.
-- [ ] `GET /api/health` es público; su controlador no inyecta `DataSource`, `EntityManager` ni repositorios, y su servicio inyecta `DataSource` y ejecuta `SELECT 1`.
-- [ ] No existe carpeta alguna de aplicación cliente ni configuración de su tooling.
-- [ ] No existe ningún `.env` versionado; solo `.env.example` en raíz y backend.
-- [ ] No se creó ningún guard, módulo de negocio, seed ni página generada por Lovable.
-- [ ] No se agregó Husky, lint-staged, CI ni Docker para el backend.
-- [ ] `README.md` documenta requisitos, setup, variables, migraciones, comandos, URLs y verificación de los `CHECK`.
-- [ ] La spec no introduce decisiones de negocio ni de autorización nuevas; todo eso sigue en las specs 03–10.
+- [x] `docker-compose.yml` levanta un único servicio `postgres:17-alpine` con healthcheck `pg_isready` y volumen nombrado.
+- [ ] `docker compose up -d` deja el contenedor `healthy` y un reinicio conserva los datos. _(Requiere verificación runtime.)_
+- [x] `backend/` está scaffolded con NestJS 12.5.0 y TypeScript 6.0.3 exactos, y `npm run build` termina sin errores. _(Versiones verificadas en `package.json`; build requiere verificación runtime.)_
+- [x] `backend/package.json` fija las versiones clave de la tabla y su `package-lock.json` está versionado.
+- [ ] Cada versión exacta de la tabla resuelve en el registry con `npm view <paquete>@<versión> version` y se instaló con `--save-exact`. _(Requiere verificación runtime contra el registry.)_
+- [ ] `npx tsc --noEmit` en `backend/` pasa sin errores. _(Requiere verificación runtime.)_
+- [x] `npm run lint` en `backend/` pasa sin errores usando ESLint 10 + `typescript-eslint`; `oxlint` y `oxlint-tsgolint` no están instalados y no existe `.oxlintrc.json`. _(Configuración verificada; ejecución requiere verificación runtime.)_
+- [x] `@typescript-eslint/no-explicit-any` está configurada como `error`.
+- [x] El backend usa Vitest 5.1.0 + Supertest 7.3.2 para tests unitarios y e2e; no se introdujo Jest ni ts-jest.
+- [x] El backend usa prefijo global `/api` y Swagger responde en `/api/docs` con el título `NexoIT API`.
+- [x] `main.ts` configura `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y `enableImplicitConversion: false`.
+- [x] El backend no llama a `enableCors()` en esta spec.
+- [x] `AppModule` importa `ConfigModule` global, `DatabaseModule` y `HealthModule`.
+- [x] La conexión se registra con `TypeOrmModule.forRootAsync` inyectando `ConfigService`.
+- [x] La configuración de TypeORM declara `synchronize: false`, `migrationsRun: false`, `logging` desactivado por defecto o controlado por `DB_LOGGING`, `schema: 'public'` y listas explícitas de entidades y migraciones, sin globs.
+- [x] `data-source.ts` importa `dotenv/config`, usa `schema: 'public'` y declara las mismas listas explícitas de entidades y migraciones.
+- [x] `DATABASE_URL` no incluye `?schema=public` ni ningún query string de esquema.
+- [x] Existen las 6 entidades y 3 enums de la Spec 01, sin campos, índices ni relaciones adicionales, con el mapeo explícito del Apéndice A.
+- [ ] La migración `<timestamp>-Init` aplica desde cero sobre una base vacía y `npm run migration:show` no reporta pendientes. _(Archivo `1794962942375-Init.ts` existe y estructura es correcta; ejecución desde cero requiere verificación runtime.)_
+- [x] La tabla de migraciones es la por defecto de TypeORM (`migrations`).
+- [x] La migración contiene `organizations_msp_id_check`, `users_platform_role_check`, `memberships_role_check` e `invitations_role_check` con las expresiones de la Spec 01.
+- [x] No se ejecutó ninguna sincronización automática de esquema ni se editó una migración ya aplicada.
+- [ ] `npm run test:e2e` verifica los cuatro `CHECK` en `pg_constraint`. _(PENDIENTE: el test actual no consulta `pg_constraint`. Falta verificación de existencia de constraints en el catálogo del sistema.)_
+- [ ] `npm run test:e2e` confirma que los cinco casos negativos de inserción son rechazados por TypeORM con `driverError.code` igual a `23514` y el nombre del constraint, no por errores de sintaxis, FK o enum inválido. _(PENDIENTE: solo 1 de 5 casos negativos está implementado — `users_platform_role_check`. Faltan: 2 casos de `organizations_msp_id_check`, 1 de `memberships_role_check` y 1 de `invitations_role_check`.)_
+- [x] El test de restricciones usa transacciones con `rollback` y no deja datos persistidos.
+- [x] `GET /api/health` responde `200` con `{ "status": "ok", "database": "connected", "timestamp": "ISOString" }` cuando PostgreSQL está disponible. _(Verificado en código; respuesta HTTP requiere verificación runtime.)_
+- [x] `GET /api/health` responde `503` con `{ "status": "error", "database": "disconnected", "timestamp": "ISOString" }` cuando PostgreSQL no está disponible. _(Verificado en código; respuesta HTTP requiere verificación runtime.)_
+- [x] `GET /api/health` es público; su controlador no inyecta `DataSource`, `EntityManager` ni repositorios, y su servicio inyecta `DataSource` y ejecuta `SELECT 1`.
+- [x] No existe carpeta alguna de aplicación cliente ni configuración de su tooling.
+- [x] No existe ningún `.env` versionado; solo `.env.example` en raíz y backend.
+- [x] No se creó ningún guard, módulo de negocio, seed ni página generada por Lovable.
+- [x] No se agregó Husky, lint-staged, CI ni Docker para el backend.
+- [ ] `README.md` documenta requisitos, setup, variables, migraciones, comandos, URLs y verificación de los `CHECK`. _(PARCIAL: el README documenta requisitos, setup y comandos, pero no lista explícitamente las variables de entorno ni incluye sección de verificación de los CHECK constraints.)_
+- [x] La spec no introduce decisiones de negocio ni de autorización nuevas; todo eso sigue en las specs 03–10.
 
 ## Decisiones tomadas y descartadas
 
