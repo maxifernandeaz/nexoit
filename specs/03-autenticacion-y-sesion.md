@@ -1,6 +1,6 @@
 # SPEC 03 — Autenticación, sesión y aislamiento multi-tenant del backend
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** SPEC 01, SPEC 02
 > **Fecha:** 2026-11-21
 > **Objetivo:** Implementar en el backend NestJS el login, refresh rotatorio en cookie, logout, selección de organización activa, los guards de sesión, RBAC y aislamiento multi-tenant, y los controles de CORS, CSRF, rate limiting y concurrencia diferidos por la Spec 01.
