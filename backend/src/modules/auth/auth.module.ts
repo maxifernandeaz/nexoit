@@ -1,8 +1,14 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Membership } from '../../database/entities/membership.entity.js';
+import { Organization } from '../../database/entities/organization.entity.js';
+import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
+import { User } from '../../database/entities/user.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { PasswordPolicyService } from './password-policy.service.js';
+import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 
@@ -10,9 +16,16 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({}),
+    TypeOrmModule.forFeature([User, Organization, Membership, RefreshToken]),
     AuditModule,
   ],
-  providers: [TokenService, JwtStrategy, PasswordPolicyService],
-  exports: [TokenService, PassportModule, JwtModule, PasswordPolicyService],
+  providers: [TokenService, JwtStrategy, PasswordPolicyService, SessionService],
+  exports: [
+    TokenService,
+    PassportModule,
+    JwtModule,
+    PasswordPolicyService,
+    SessionService,
+  ],
 })
 export class AuthModule {}
