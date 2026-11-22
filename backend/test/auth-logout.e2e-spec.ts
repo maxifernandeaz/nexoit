@@ -17,10 +17,19 @@ import { Organization } from '../src/database/entities/organization.entity.js';
 import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
 import { truncateAll } from './helpers/test-db.js';
+import { CSRF_HEADERS } from './helpers/csrf.js';
 
 describe('POST /api/auth/logout (e2e)', () => {
   let app: NestExpressApplication;
   let dataSource: DataSource;
+
+  function http() {
+    const server = app.getHttpServer();
+    return {
+      post: (path: string) => request(server).post(path).set(CSRF_HEADERS),
+      get: (path: string) => request(server).get(path).set(CSRF_HEADERS),
+    };
+  }
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -151,7 +160,7 @@ describe('POST /api/auth/logout (e2e)', () => {
         organizationId: null,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(204);
@@ -174,7 +183,7 @@ describe('POST /api/auth/logout (e2e)', () => {
       expect(auditLogs[0].organizationId).toBeNull();
       expect(auditLogs[0].metadata).toEqual({ familyId: refreshToken.familyId });
 
-      await request(app.getHttpServer())
+      await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -205,7 +214,7 @@ describe('POST /api/auth/logout (e2e)', () => {
         organizationId: null,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(204);
@@ -228,7 +237,7 @@ describe('POST /api/auth/logout (e2e)', () => {
       expect(auditLogs[0].organizationId).toBeNull();
       expect(auditLogs[0].metadata).toEqual({ familyId });
 
-      await request(app.getHttpServer())
+      await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -252,7 +261,7 @@ describe('POST /api/auth/logout (e2e)', () => {
         organizationId: mspOrg.id,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(204);
@@ -272,7 +281,7 @@ describe('POST /api/auth/logout (e2e)', () => {
       expect(auditLogs[0].organizationId).toBe(mspOrg.id);
       expect(auditLogs[0].metadata).toEqual({ familyId: refreshToken.familyId });
 
-      await request(app.getHttpServer())
+      await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -286,7 +295,7 @@ describe('POST /api/auth/logout (e2e)', () => {
         userId: user.id,
       });
 
-      const first = await request(app.getHttpServer())
+      const first = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(204);
@@ -297,7 +306,7 @@ describe('POST /api/auth/logout (e2e)', () => {
         .findBy({ action: 'auth.logout' });
       expect(auditAfterFirst).toHaveLength(1);
 
-      const second = await request(app.getHttpServer())
+      const second = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(204);
@@ -317,7 +326,7 @@ describe('POST /api/auth/logout (e2e)', () => {
 
   describe('Cookie ausente, inexistente o expirada', () => {
     it('sin cookie nexo_rt responde 204, limpia la cookie y no audita', async () => {
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/logout')
         .expect(204);
 
@@ -332,7 +341,7 @@ describe('POST /api/auth/logout (e2e)', () => {
     it('con una cookie inexistente o corrupta responde 204, limpia la cookie y no audita', async () => {
       const fakeToken = randomBytes(32).toString('base64url');
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${fakeToken}`])
         .expect(204);
@@ -352,7 +361,7 @@ describe('POST /api/auth/logout (e2e)', () => {
         expiresAt: new Date(Date.now() - 1000 * 60),
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/logout')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(204);

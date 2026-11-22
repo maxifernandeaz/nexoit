@@ -8,10 +8,13 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiCookieAuth,
+  ApiForbiddenResponse,
+  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -22,6 +25,8 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator.js';
+import { CsrfGuard } from '../../common/guards/csrf.guard.js';
+import { SessionCookieGuard } from '../../common/guards/session-cookie.guard.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { OrganizationsResponseDto } from './dto/organization-option.dto.js';
@@ -79,6 +84,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(CsrfGuard, SessionCookieGuard)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -87,12 +93,27 @@ export class AuthController {
       'Valida el refresh token opaco recibido en la cookie nexo_rt, lo rota emitiendo una nueva cookie y retorna la sesión renovada.',
   })
   @ApiCookieAuth('cookieAuth')
+  @ApiHeader({
+    name: 'X-CSRF-Protection',
+    required: true,
+    description: 'Cabecera anti-CSRF obligatoria con el valor "1"',
+    example: '1',
+  })
+  @ApiHeader({
+    name: 'Origin',
+    required: false,
+    description:
+      'Origen de la petición. Si está presente debe coincidir con la allowlist de CORS_ORIGIN.',
+  })
   @ApiOkResponse({
     description: 'Sesión renovada exitosamente y token rotado',
     type: SessionResponseDto,
   })
   @ApiUnauthorizedResponse({
     description: 'Sesión inválida o expirada',
+  })
+  @ApiForbiddenResponse({
+    description: 'Origen no permitido',
   })
   @ApiTooManyRequestsResponse({
     description: 'Demasiadas solicitudes',
@@ -125,6 +146,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(SessionCookieGuard)
   @Get('me')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -157,6 +179,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(SessionCookieGuard)
   @Get('organizations')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -189,6 +212,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(CsrfGuard, SessionCookieGuard)
   @Post('organizations/select')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -197,6 +221,18 @@ export class AuthController {
       'Valida la cookie nexo_rt, comprueba el acceso al ámbito de la organización destino, rota el refresh token y emite un access token con el contexto efectivo.',
   })
   @ApiCookieAuth('cookieAuth')
+  @ApiHeader({
+    name: 'X-CSRF-Protection',
+    required: true,
+    description: 'Cabecera anti-CSRF obligatoria con el valor "1"',
+    example: '1',
+  })
+  @ApiHeader({
+    name: 'Origin',
+    required: false,
+    description:
+      'Origen de la petición. Si está presente debe coincidir con la allowlist de CORS_ORIGIN.',
+  })
   @ApiOkResponse({
     description: 'Organización seleccionada exitosamente y token rotado',
     type: SessionResponseDto,
@@ -206,6 +242,9 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({
     description: 'Sesión inválida o expirada',
+  })
+  @ApiForbiddenResponse({
+    description: 'Origen no permitido',
   })
   @ApiNotFoundResponse({
     description: 'Organización no encontrada',
@@ -247,6 +286,7 @@ export class AuthController {
   }
 
   @Public()
+  @UseGuards(CsrfGuard)
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
@@ -255,9 +295,24 @@ export class AuthController {
       'Revoca la familia del refresh token recibido en la cookie nexo_rt y limpia la cookie. Es idempotente y responde 204 aunque la cookie no exista, esté expirada o ya haya sido revocada.',
   })
   @ApiCookieAuth('cookieAuth')
+  @ApiHeader({
+    name: 'X-CSRF-Protection',
+    required: true,
+    description: 'Cabecera anti-CSRF obligatoria con el valor "1"',
+    example: '1',
+  })
+  @ApiHeader({
+    name: 'Origin',
+    required: false,
+    description:
+      'Origen de la petición. Si está presente debe coincidir con la allowlist de CORS_ORIGIN.',
+  })
   @ApiResponse({
     status: HttpStatus.NO_CONTENT,
     description: 'Sesión cerrada exitosamente',
+  })
+  @ApiForbiddenResponse({
+    description: 'Origen no permitido',
   })
   @ApiTooManyRequestsResponse({
     description: 'Demasiadas solicitudes',

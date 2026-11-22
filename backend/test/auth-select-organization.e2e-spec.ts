@@ -18,11 +18,20 @@ import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { truncateAll } from './helpers/test-db.js';
+import { CSRF_HEADERS } from './helpers/csrf.js';
 
 describe('POST /api/auth/organizations/select (e2e)', () => {
   let app: NestExpressApplication;
   let dataSource: DataSource;
   let tokenService: TokenService;
+
+  function http() {
+    const server = app.getHttpServer();
+    return {
+      post: (path: string) => request(server).post(path).set(CSRF_HEADERS),
+      get: (path: string) => request(server).get(path).set(CSRF_HEADERS),
+    };
+  }
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -171,7 +180,7 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
   }
 
   function select(orgId: string, rawToken?: string) {
-    const req = request(app.getHttpServer()).post(
+    const req = http().post(
       '/api/auth/organizations/select',
     );
     if (rawToken !== undefined) {
@@ -470,7 +479,7 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
       const user = await createDbUser();
       const { rawToken } = await createDbRefreshToken({ userId: user.id });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/organizations/select')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .send({ organizationId: randomUUID(), extra: 'forbidden' })
@@ -482,7 +491,7 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
 
   describe('401 sesión inválida', () => {
     it('responde 401 y limpia cookie si no hay cookie nexo_rt', async () => {
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/organizations/select')
         .send({ organizationId: randomUUID() })
         .expect(401);

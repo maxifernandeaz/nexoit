@@ -20,11 +20,20 @@ import { AuditLog } from '../src/database/entities/audit-log.entity.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { truncateAll } from './helpers/test-db.js';
+import { CSRF_HEADERS } from './helpers/csrf.js';
 
 describe('POST /api/auth/refresh (e2e)', () => {
   let app: NestExpressApplication;
   let dataSource: DataSource;
   let tokenService: TokenService;
+
+  function http() {
+    const server = app.getHttpServer();
+    return {
+      post: (path: string) => request(server).post(path).set(CSRF_HEADERS),
+      get: (path: string) => request(server).get(path).set(CSRF_HEADERS),
+    };
+  }
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -121,7 +130,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         organizationId: null,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(200);
@@ -218,7 +227,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         organizationId: null,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(200);
@@ -286,7 +295,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         organizationId: mspOrg.id,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(200);
@@ -365,7 +374,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         });
 
       // Primer refresh con token1 (éxito)
-      const res1 = await request(app.getHttpServer())
+      const res1 = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${token1}`])
         .expect(200);
@@ -374,7 +383,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
       expect(token2).toBeDefined();
 
       // Segundo refresh con token1 (reúso ilegal del token ya rotado)
-      const resReuse = await request(app.getHttpServer())
+      const resReuse = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${token1}`])
         .expect(401);
@@ -405,7 +414,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
       expect(auditLogs[0].metadata).toEqual({ familyId: dbToken1.familyId });
 
       // Verificar que el token nuevo (token2) de esa familia tampoco funciona (401)
-      const resToken2 = await request(app.getHttpServer())
+      const resToken2 = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${token2}`])
         .expect(401);
@@ -439,7 +448,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         expiresAt: pastDate,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -459,7 +468,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
 
   describe('Cookie ausente o token inexistente', () => {
     it('responde 401 si no se envía la cookie nexo_rt', async () => {
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .expect(401);
 
@@ -472,7 +481,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
 
     it('responde 401 y limpia cookie si el token no existe en DB', async () => {
       const fakeToken = randomBytes(32).toString('base64url');
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${fakeToken}`])
         .expect(401);
@@ -504,7 +513,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         userId: user.id,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -565,7 +574,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         organizationId: org.id,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -624,7 +633,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         organizationId: org.id,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -663,7 +672,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
         organizationId: null,
       });
 
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${rawToken}`])
         .expect(401);
@@ -706,7 +715,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
       );
 
       const fakeToken = randomBytes(32).toString('base64url');
-      const res = await request(app.getHttpServer())
+      const res = await http()
         .post('/api/auth/refresh')
         .set('Cookie', [`nexo_rt=${fakeToken}`])
         .expect(503);
