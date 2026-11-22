@@ -23,6 +23,7 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
@@ -42,6 +43,11 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @SkipThrottle({ default: true, refresh: true })
+  @Throttle({
+    loginEmail: { limit: 5, ttl: 60000 },
+    loginIp: { limit: 20, ttl: 60000 },
+  })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -85,6 +91,10 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfGuard, SessionCookieGuard)
+  @SkipThrottle({ default: true, loginEmail: true, loginIp: true })
+  @Throttle({
+    refresh: { limit: 30, ttl: 60000 },
+  })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -147,6 +157,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(SessionCookieGuard)
+  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Get('me')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -180,6 +191,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(SessionCookieGuard)
+  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Get('organizations')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -213,6 +225,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfGuard, SessionCookieGuard)
+  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Post('organizations/select')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -287,6 +300,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfGuard)
+  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
