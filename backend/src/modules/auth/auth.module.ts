@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { PasswordPolicyService } from './password-policy.service.js';
 import { TokenService } from './token.service.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
 
@@ -9,7 +10,7 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({}),
   ],
-  providers: [TokenService, JwtStrategy],
-  exports: [TokenService, PassportModule, JwtModule],
+  providers: [TokenService, JwtStrategy, PasswordPolicyService],
+  exports: [TokenService, PassportModule, JwtModule, PasswordPolicyService],
 })
 export class AuthModule {}
