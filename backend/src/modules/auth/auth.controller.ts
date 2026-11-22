@@ -1,0 +1,79 @@
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { Public } from '../../common/decorators/public.decorator.js';
+import { AuthService } from './auth.service.js';
+import { LoginDto } from './dto/login.dto.js';
+import { SessionResponseDto } from './dto/session-response.dto.js';
+
+const REFRESH_TOKEN_COOKIE_NAME = 'nexo_rt';
+const REFRESH_TOKEN_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 días
+
+@ApiTags('Auth')
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly authService: AuthService) {}
+
+  @Public()
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Iniciar sesión',
+    description:
+      'Autentica un usuario mediante email y contraseña. Emite la cookie nexo_rt y retorna la sesión inicial o de plataforma.',
+  })
+  @ApiOkResponse({
+    description: 'Sesión iniciada exitosamente',
+    type: SessionResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Cuerpo de la petición inválido o campos no permitidos',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Credenciales inválidas',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Demasiadas solicitudes',
+  })
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionResponseDto> {
+    const ipAddress = req.ip ?? null;
+    const userAgent = req.get('user-agent') ?? null;
+
+    const { session, rawRefreshToken } = await this.authService.login(
+      dto,
+      ipAddress,
+      userAgent,
+    );
+
+    if (rawRefreshToken) {
+      res.cookie(REFRESH_TOKEN_COOKIE_NAME, rawRefreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/api/auth',
+        maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
+      });
+    }
+
+    return session;
+  }
+}

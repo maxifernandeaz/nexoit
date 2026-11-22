@@ -826,4 +826,286 @@ describe('SessionService', () => {
       expect(clientMatches[0].mspId).toBe(mspOrg.id);
     });
   });
+
+  describe('Corrección 1 y 2 — Validación de rol directo CLIENT y relación CLIENT-MSP', () => {
+    it('1. Una membresía directa CLIENT con rol MSP o PLATFORM_ADMIN no habilita la organización cuando no existe membresía MSP válida', async () => {
+      const invalidRoles = [
+        Role.MSP_ADMIN,
+        Role.MSP_TECHNICIAN,
+        Role.PLATFORM_ADMIN,
+      ];
+
+      for (const invalidRole of invalidRoles) {
+        const membership: Membership = {
+          id: `m-${invalidRole}`,
+          userId: normalUser.id,
+          organizationId: clientOrg.id,
+          role: invalidRole,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          user: normalUser,
+          organization: clientOrg,
+        };
+
+        const userRepo = createMockUserRepo(normalUser);
+        const orgRepo = createMockOrgRepo(clientOrg);
+        const membershipRepo = createMockMembershipRepo([membership]);
+
+        const service = new SessionService(userRepo, orgRepo, membershipRepo);
+
+        const options = await service.getSelectableOrganizations(normalUser);
+        expect(options).toEqual([]);
+
+        const context = await service.resolveEffectiveContext(
+          normalUser.id,
+          clientOrg.id,
+        );
+        expect(context).toBeNull();
+      }
+    });
+
+    it('2. Una organización CLIENT con mspId nulo es excluida en getSelectableOrganizations', async () => {
+      const clientWithNullMspId: Organization = {
+        ...clientOrg,
+        id: 'client-null-msp-id',
+        mspId: null,
+      };
+
+      // Caso A: membresía directa
+      const directMembership: Membership = {
+        id: 'm-direct',
+        userId: normalUser.id,
+        organizationId: clientWithNullMspId.id,
+        role: Role.CLIENT_ADMIN,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: clientWithNullMspId,
+      };
+
+      const userRepo = createMockUserRepo(normalUser);
+      const orgRepo = createMockOrgRepo(clientWithNullMspId);
+      const membershipRepo = createMockMembershipRepo([directMembership]);
+
+      const service = new SessionService(userRepo, orgRepo, membershipRepo);
+
+      const options = await service.getSelectableOrganizations(normalUser);
+      expect(options).toEqual([]);
+
+      // Caso B: bloque de CLIENT hijas (si find devolviera una con mspId null)
+      const mspMembership: Membership = {
+        id: 'm-msp',
+        userId: normalUser.id,
+        organizationId: mspOrg.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: mspOrg,
+      };
+
+      const orgRepoWithNullChild = createMockOrgRepo(null, [
+        clientWithNullMspId,
+      ]);
+      const membershipRepoMsp = createMockMembershipRepo([mspMembership]);
+
+      const serviceChild = new SessionService(
+        userRepo,
+        orgRepoWithNullChild,
+        membershipRepoMsp,
+      );
+
+      const optionsChild =
+        await serviceChild.getSelectableOrganizations(normalUser);
+      // Solo debe aparecer la MSP, la CLIENT con mspId null debe ser excluida
+      expect(optionsChild).toHaveLength(1);
+      expect(optionsChild[0].id).toBe(mspOrg.id);
+    });
+
+    it('3. Una organización CLIENT cuyo msp.id no coincide con mspId es excluida en getSelectableOrganizations', async () => {
+      const mismatchedMspOrg: Organization = {
+        ...mspOrg,
+        id: 'msp-different-id',
+      };
+
+      const clientWithMismatchedMsp: Organization = {
+        ...clientOrg,
+        id: 'client-mismatched',
+        mspId: 'msp-org-1',
+        msp: mismatchedMspOrg, // msp.id ('msp-different-id') !== mspId ('msp-org-1')
+      };
+
+      const directMembership: Membership = {
+        id: 'm-direct',
+        userId: normalUser.id,
+        organizationId: clientWithMismatchedMsp.id,
+        role: Role.CLIENT_ADMIN,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: clientWithMismatchedMsp,
+      };
+
+      const userRepo = createMockUserRepo(normalUser);
+      const orgRepo = createMockOrgRepo(clientWithMismatchedMsp);
+      const membershipRepo = createMockMembershipRepo([directMembership]);
+
+      const service = new SessionService(userRepo, orgRepo, membershipRepo);
+
+      const options = await service.getSelectableOrganizations(normalUser);
+      expect(options).toEqual([]);
+    });
+
+    it('4. resolveEffectiveContext() devuelve null cuando mspId es nulo o msp.id no coincide con mspId', async () => {
+      const clientWithNullMspId: Organization = {
+        ...clientOrg,
+        id: 'client-null-msp-id',
+        mspId: null,
+      };
+
+      const mismatchedMspOrg: Organization = {
+        ...mspOrg,
+        id: 'msp-different-id',
+      };
+
+      const clientWithMismatchedMsp: Organization = {
+        ...clientOrg,
+        id: 'client-mismatched',
+        mspId: 'msp-org-1',
+        msp: mismatchedMspOrg,
+      };
+
+      const membershipNullMsp: Membership = {
+        id: 'm-1',
+        userId: normalUser.id,
+        organizationId: clientWithNullMspId.id,
+        role: Role.CLIENT_ADMIN,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: clientWithNullMspId,
+      };
+
+      const membershipMismatched: Membership = {
+        id: 'm-2',
+        userId: normalUser.id,
+        organizationId: clientWithMismatchedMsp.id,
+        role: Role.CLIENT_ADMIN,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: clientWithMismatchedMsp,
+      };
+
+      // Test mspId === null
+      const serviceNullMsp = new SessionService(
+        createMockUserRepo(normalUser),
+        createMockOrgRepo(clientWithNullMspId),
+        createMockMembershipRepo([membershipNullMsp]),
+      );
+      const resNull = await serviceNullMsp.resolveEffectiveContext(
+        normalUser.id,
+        clientWithNullMspId.id,
+      );
+      expect(resNull).toBeNull();
+
+      // Test msp.id !== mspId
+      const serviceMismatched = new SessionService(
+        createMockUserRepo(normalUser),
+        createMockOrgRepo(clientWithMismatchedMsp),
+        createMockMembershipRepo([membershipMismatched]),
+      );
+      const resMismatched = await serviceMismatched.resolveEffectiveContext(
+        normalUser.id,
+        clientWithMismatchedMsp.id,
+      );
+      expect(resMismatched).toBeNull();
+    });
+
+    it('5. Confirmar que la precedencia MSP y la inclusión de CLIENT hijas siguen funcionando', async () => {
+      const membershipMsp: Membership = {
+        id: 'm-msp',
+        userId: normalUser.id,
+        organizationId: mspOrg.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: mspOrg,
+      };
+
+      // Caso A: inclusión de CLIENT hija sin membresía directa
+      const serviceInclusion = new SessionService(
+        createMockUserRepo(normalUser),
+        createMockOrgRepo(clientOrg, [clientOrg]),
+        createMockMembershipRepo([membershipMsp]),
+      );
+
+      const optionsInclusion =
+        await serviceInclusion.getSelectableOrganizations(normalUser);
+      expect(optionsInclusion).toHaveLength(2);
+      const childInclusion = optionsInclusion.find(
+        (o) => o.id === clientOrg.id,
+      );
+      expect(childInclusion).toBeDefined();
+      expect(childInclusion?.role).toBe(Role.MSP_ADMIN);
+      expect(childInclusion?.mspId).toBe(mspOrg.id);
+
+      const contextInclusion =
+        await serviceInclusion.resolveEffectiveContext(
+          normalUser.id,
+          clientOrg.id,
+        );
+      expect(contextInclusion).toEqual({
+        orgId: clientOrg.id,
+        mspId: mspOrg.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      // Caso B: precedencia MSP prevalece sobre membresía directa CLIENT_USER
+      const membershipClientDirect: Membership = {
+        id: 'm-client-direct',
+        userId: normalUser.id,
+        organizationId: clientOrg.id,
+        role: Role.CLIENT_USER,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        user: normalUser,
+        organization: clientOrg,
+      };
+
+      const servicePrecedence = new SessionService(
+        createMockUserRepo(normalUser),
+        createMockOrgRepo(clientOrg, [clientOrg]),
+        createMockMembershipRepo([membershipMsp, membershipClientDirect]),
+      );
+
+      const optionsPrecedence =
+        await servicePrecedence.getSelectableOrganizations(normalUser);
+      const clientPrecedence = optionsPrecedence.filter(
+        (o) => o.id === clientOrg.id,
+      );
+      expect(clientPrecedence).toHaveLength(1);
+      expect(clientPrecedence[0].role).toBe(Role.MSP_ADMIN);
+
+      const contextPrecedence =
+        await servicePrecedence.resolveEffectiveContext(
+          normalUser.id,
+          clientOrg.id,
+        );
+      expect(contextPrecedence).toEqual({
+        orgId: clientOrg.id,
+        mspId: mspOrg.id,
+        role: Role.MSP_ADMIN,
+      });
+    });
+  });
 });

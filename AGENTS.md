@@ -42,6 +42,7 @@ El producto debe ser profesional, seguro, escalable y mantenible.
 - Frontend y backend ejecutados localmente.
 - Git para control de versiones.
 
+
 ## 3. Reglas de arquitectura y código
 
 ### 3.1 Separación de responsabilidades
@@ -49,6 +50,9 @@ El producto debe ser profesional, seguro, escalable y mantenible.
 - La lógica de negocio pertenece a los servicios.
 - Los controladores no deben inyectar ni utilizar DataSource, EntityManager ni repositorios de TypeORM (@InjectRepository) directamente.
 - El backend debe organizarse en módulos por dominio funcional.
+- Escribir todos los identificadores de código (archivos, clases, funciones, variables, tipos, enums y métodos) en inglés.
+- Mantener en español los mensajes de error HTTP, la documentación Swagger y cualquier texto visible para el usuario, respetando exactamente lo definido en `specs/`.
+- Aplicar código limpio y legible sin refactorizar código fuera del alcance de la tarea actual.
 
 ### 3.2 Validación
 - Todos los DTOs de entrada deben utilizar class-validator y class-transformer.
@@ -114,10 +118,11 @@ Al finalizar una implementación:
 
 ## 5. Documentación y Context7
 
-Context7 se utilizará para consultar documentación actualizada de las tecnologías y dependencias del proyecto.
+Context7 se utilizará de forma selectiva para consultar documentación actualizada de las tecnologías y dependencias del proyecto.
 
-- Consultar documentación cuando se implementen, modifiquen o verifiquen APIs de bibliotecas y frameworks.
-- Priorizar la documentación correspondiente a las versiones instaladas.
+- NO invocar Context7 en tareas rutinarias, refactors o lógica de dominio ya definida en `specs/`.
+- Usar Context7 ÚNICAMENTE cuando exista una duda concreta sobre APIs o versiones específicas instaladas (ej. NestJS 12, TypeORM, Vitest, React 19, Tailwind v4) o cuando el usuario lo solicite explícitamente ("usá context7").
+- Cuando se consulte, priorizar la documentación correspondiente a las versiones instaladas.
 - No inventar métodos, propiedades, configuraciones ni APIs.
 - No reemplazar las especificaciones del proyecto por documentación externa.
 

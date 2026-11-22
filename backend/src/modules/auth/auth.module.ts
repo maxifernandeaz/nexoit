@@ -7,6 +7,8 @@ import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
+import { AuthController } from './auth.controller.js';
+import { AuthService } from './auth.service.js';
 import { PasswordPolicyService } from './password-policy.service.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
@@ -19,8 +21,16 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     TypeOrmModule.forFeature([User, Organization, Membership, RefreshToken]),
     AuditModule,
   ],
-  providers: [TokenService, JwtStrategy, PasswordPolicyService, SessionService],
+  controllers: [AuthController],
+  providers: [
+    AuthService,
+    TokenService,
+    JwtStrategy,
+    PasswordPolicyService,
+    SessionService,
+  ],
   exports: [
+    AuthService,
     TokenService,
     PassportModule,
     JwtModule,

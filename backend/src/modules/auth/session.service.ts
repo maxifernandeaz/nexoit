@@ -130,12 +130,13 @@ export class SessionService {
       for (const clientOrg of clientOrgs) {
         if (
           clientOrg.deletedAt !== null ||
-          clientOrg.status !== OrganizationStatus.ACTIVE
+          clientOrg.status !== OrganizationStatus.ACTIVE ||
+          clientOrg.mspId === null
         ) {
           continue;
         }
 
-        const parentMspMembership = mspMembershipsByMspId.get(clientOrg.mspId!);
+        const parentMspMembership = mspMembershipsByMspId.get(clientOrg.mspId);
         if (parentMspMembership) {
           selectableMap.set(clientOrg.id, {
             id: clientOrg.id,
@@ -166,19 +167,35 @@ export class SessionService {
         continue;
       }
 
-      // La MSP padre debe existir, no estar eliminada y estar activa
+      // Validar explícitamente que mspId !== null
+      if (org.mspId === null) {
+        continue;
+      }
+
+      // La MSP padre debe existir, no estar eliminada y estar activa, y coincidir con org.mspId
       const msp = org.msp;
       if (
         !msp ||
         msp.deletedAt !== null ||
         msp.status !== OrganizationStatus.ACTIVE ||
-        msp.type !== OrganizationType.MSP
+        msp.type !== OrganizationType.MSP ||
+        msp.id !== org.mspId
       ) {
         continue;
       }
 
       // Precedencia de Membership: si el usuario tiene membresía en la MSP dueña, prevalece su rol MSP
-      const parentMspMembership = mspMembershipsByMspId.get(org.mspId!);
+      const parentMspMembership = mspMembershipsByMspId.get(org.mspId);
+      if (!parentMspMembership) {
+        // Si no existe una membresía MSP válida para la MSP propietaria, aceptar únicamente Role.CLIENT_ADMIN o Role.CLIENT_USER como rol directo
+        if (
+          m.role !== Role.CLIENT_ADMIN &&
+          m.role !== Role.CLIENT_USER
+        ) {
+          continue;
+        }
+      }
+
       const effectiveRole = parentMspMembership
         ? parentMspMembership.role
         : m.role;
@@ -193,7 +210,10 @@ export class SessionService {
       });
     }
 
-    return Array.from(selectableMap.values());
+    return Array.from(selectableMap.values()).sort((a, b) => {
+      const cmp = a.name.localeCompare(b.name);
+      return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
+    });
   }
 
   async resolveEffectiveContext(
@@ -263,12 +283,17 @@ export class SessionService {
     }
 
     if (targetOrg.type === OrganizationType.CLIENT) {
+      if (targetOrg.mspId === null) {
+        return null;
+      }
+
       const msp = targetOrg.msp;
       if (
         !msp ||
         msp.deletedAt !== null ||
         msp.status !== OrganizationStatus.ACTIVE ||
-        msp.type !== OrganizationType.MSP
+        msp.type !== OrganizationType.MSP ||
+        msp.id !== targetOrg.mspId
       ) {
         return null;
       }
@@ -284,7 +309,7 @@ export class SessionService {
       const mspMembership = await membershipRepo.findOne({
         where: {
           userId,
-          organizationId: targetOrg.mspId!,
+          organizationId: targetOrg.mspId,
           isActive: true,
         },
       });
@@ -297,7 +322,7 @@ export class SessionService {
       ) {
         return {
           orgId: targetOrg.id,
-          mspId: targetOrg.mspId!,
+          mspId: targetOrg.mspId,
           role: mspMembership.role,
         };
       }
@@ -310,7 +335,7 @@ export class SessionService {
       ) {
         return {
           orgId: targetOrg.id,
-          mspId: targetOrg.mspId!,
+          mspId: targetOrg.mspId,
           role: directMembership.role,
         };
       }
