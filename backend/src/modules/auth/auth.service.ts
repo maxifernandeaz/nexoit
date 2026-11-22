@@ -2,8 +2,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
+import { acquireFamilyAdvisoryLock } from '../../common/utils/advisory-lock.util.js';
+import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import { Role } from '../../database/entities/enums.js';
+import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -22,6 +25,11 @@ export type LoginResult = {
   rawRefreshToken: string | null;
 };
 
+export type RefreshResult = {
+  session: SessionResponseDto;
+  rawRefreshToken: string;
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -29,6 +37,7 @@ export class AuthService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(RefreshToken)
     private readonly refreshTokenRepository: Repository<RefreshToken>,
+    private readonly dataSource: DataSource,
     private readonly sessionService: SessionService,
     private readonly tokenService: TokenService,
     private readonly auditService: AuditService,
@@ -264,6 +273,326 @@ export class AuthService {
         activeOrganization: null,
         organizations,
       },
+    };
+  }
+
+  async refresh(
+    rawRefreshToken: string | undefined,
+    ipAddress: string | null = null,
+    userAgent: string | null = null,
+  ): Promise<RefreshResult> {
+    if (
+      !rawRefreshToken ||
+      typeof rawRefreshToken !== 'string' ||
+      rawRefreshToken.trim() === ''
+    ) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const tokenHash = createHash('sha256')
+      .update(rawRefreshToken)
+      .digest('hex');
+
+    const initialToken = await this.refreshTokenRepository.findOne({
+      where: { tokenHash },
+    });
+
+    if (!initialToken) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const result = await runWithTransactionRetry(async () => {
+      return await this.dataSource.transaction(async (manager) => {
+        await acquireFamilyAdvisoryLock(manager, initialToken.familyId);
+
+        const token = await manager.getRepository(RefreshToken).findOne({
+          where: { id: initialToken.id },
+        });
+
+        if (!token) {
+          return { status: 'unauthorized' as const };
+        }
+
+        const now = new Date();
+
+        // 1. Detección de reúso: si el token ya está revocado
+        if (token.revokedAt !== null) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+
+          await this.auditService.record(
+            {
+              action: 'auth.refresh_reused',
+              entityType: 'RefreshToken',
+              entityId: token.id,
+              actorUserId: token.userId,
+              userId: token.userId,
+              organizationId: token.organizationId,
+              metadata: {
+                familyId: token.familyId,
+              },
+              ipAddress,
+              userAgent,
+            },
+            manager,
+          );
+
+          return { status: 'unauthorized' as const };
+        }
+
+        // 2. Expiración: si expiresAt <= now
+        if (token.expiresAt.getTime() <= now.getTime()) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+
+          return { status: 'unauthorized' as const };
+        }
+
+        // 3. Revalidar User activo y no eliminado
+        const user = await manager.getRepository(User).findOne({
+          where: { id: token.userId },
+          withDeleted: true,
+        });
+
+        if (!user || !user.isActive || user.deletedAt !== null) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+
+          return { status: 'unauthorized' as const };
+        }
+
+        // 4. Rotación válida: generar nuevo refresh token opaco de 32 bytes
+        const newRawRefreshToken = randomBytes(32).toString('base64url');
+        const newTokenHash = createHash('sha256')
+          .update(newRawRefreshToken)
+          .digest('hex');
+        const newExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
+
+        // Caso A: PLATFORM_ADMIN
+        if (user.platformRole === Role.PLATFORM_ADMIN) {
+          const newRefreshToken = manager.getRepository(RefreshToken).create({
+            userId: user.id,
+            familyId: token.familyId,
+            tokenHash: newTokenHash,
+            organizationId: null,
+            expiresAt: newExpiresAt,
+            revokedAt: null,
+          });
+          await manager.getRepository(RefreshToken).save(newRefreshToken);
+
+          token.revokedAt = now;
+          await manager.getRepository(RefreshToken).save(token);
+
+          const accessToken = this.tokenService.generateAccessToken({
+            userId: user.id,
+            orgId: null,
+            mspId: null,
+            role: null,
+            platformRole: Role.PLATFORM_ADMIN,
+            sessionVersion: user.sessionVersion,
+          });
+          const expiresIn = this.tokenService.getTtlSeconds();
+
+          return {
+            status: 'success' as const,
+            rawRefreshToken: newRawRefreshToken,
+            session: {
+              accessToken,
+              expiresIn,
+              tokenType: 'Bearer' as const,
+              requiresOrganizationSelection: false,
+              user: {
+                id: user.id,
+                email: user.email,
+                fullName: user.fullName,
+                platformRole: Role.PLATFORM_ADMIN,
+              },
+              activeOrganization: null,
+              organizations: [],
+            },
+          };
+        }
+
+        // Caso B: Sesión pendiente (organizationId === null)
+        if (token.organizationId === null) {
+          const organizations =
+            await this.sessionService.getSelectableOrganizations(user, manager);
+
+          if (organizations.length === 0) {
+            await manager.getRepository(RefreshToken).update(
+              {
+                familyId: token.familyId,
+                revokedAt: IsNull(),
+              },
+              {
+                revokedAt: now,
+              },
+            );
+            return { status: 'unauthorized' as const };
+          }
+
+          const newRefreshToken = manager.getRepository(RefreshToken).create({
+            userId: user.id,
+            familyId: token.familyId,
+            tokenHash: newTokenHash,
+            organizationId: null,
+            expiresAt: newExpiresAt,
+            revokedAt: null,
+          });
+          await manager.getRepository(RefreshToken).save(newRefreshToken);
+
+          token.revokedAt = now;
+          await manager.getRepository(RefreshToken).save(token);
+
+          return {
+            status: 'success' as const,
+            rawRefreshToken: newRawRefreshToken,
+            session: {
+              accessToken: null,
+              expiresIn: null,
+              tokenType: null,
+              requiresOrganizationSelection: true,
+              user: {
+                id: user.id,
+                email: user.email,
+                fullName: user.fullName,
+                platformRole: null,
+              },
+              activeOrganization: null,
+              organizations,
+            },
+          };
+        }
+
+        // Caso C: Sesión con organización activa (organizationId !== null)
+        const effectiveContext =
+          await this.sessionService.resolveEffectiveContext(
+            user.id,
+            token.organizationId,
+            manager,
+          );
+
+        if (!effectiveContext) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+          return { status: 'unauthorized' as const };
+        }
+
+        const activeOrg = await manager.getRepository(Organization).findOne({
+          where: { id: effectiveContext.orgId },
+        });
+
+        if (!activeOrg) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+          return { status: 'unauthorized' as const };
+        }
+
+        const organizations =
+          await this.sessionService.getSelectableOrganizations(user, manager);
+
+        const newRefreshToken = manager.getRepository(RefreshToken).create({
+          userId: user.id,
+          familyId: token.familyId,
+          tokenHash: newTokenHash,
+          organizationId: token.organizationId,
+          expiresAt: newExpiresAt,
+          revokedAt: null,
+        });
+        await manager.getRepository(RefreshToken).save(newRefreshToken);
+
+        token.revokedAt = now;
+        await manager.getRepository(RefreshToken).save(token);
+
+        const accessToken = this.tokenService.generateAccessToken({
+          userId: user.id,
+          orgId: effectiveContext.orgId,
+          mspId: effectiveContext.mspId,
+          role: effectiveContext.role,
+          platformRole: null,
+          sessionVersion: user.sessionVersion,
+        });
+        const expiresIn = this.tokenService.getTtlSeconds();
+
+        return {
+          status: 'success' as const,
+          rawRefreshToken: newRawRefreshToken,
+          session: {
+            accessToken,
+            expiresIn,
+            tokenType: 'Bearer' as const,
+            requiresOrganizationSelection: false,
+            user: {
+              id: user.id,
+              email: user.email,
+              fullName: user.fullName,
+              platformRole: null,
+            },
+            activeOrganization: {
+              id: activeOrg.id,
+              name: activeOrg.name,
+              slug: activeOrg.slug,
+              type: activeOrg.type,
+              mspId: effectiveContext.mspId,
+              role: effectiveContext.role,
+            },
+            organizations,
+          },
+        };
+      });
+    });
+
+    if (result.status === 'unauthorized') {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    return {
+      session: result.session,
+      rawRefreshToken: result.rawRefreshToken,
     };
   }
 }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcrypt';
-import type { Repository } from 'typeorm';
+import type { DataSource, Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   OrganizationType,
@@ -65,9 +65,14 @@ describe('AuthService', () => {
       record: vi.fn().mockResolvedValue({ id: 'audit-id' }),
     };
 
+    const dataSourceMock = {
+      transaction: vi.fn(),
+    };
+
     authService = new AuthService(
       userRepoMock as unknown as Repository<User>,
       refreshTokenRepoMock as unknown as Repository<RefreshToken>,
+      dataSourceMock as unknown as DataSource,
       sessionServiceMock as unknown as SessionService,
       tokenServiceMock as unknown as TokenService,
       auditServiceMock as unknown as AuditService,

@@ -9,8 +9,10 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiCookieAuth,
   ApiOkResponse,
   ApiOperation,
+  ApiResponse,
   ApiTags,
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
@@ -75,5 +77,57 @@ export class AuthController {
     }
 
     return session;
+  }
+
+  @Public()
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Rotar refresh token y renovar sesión',
+    description:
+      'Valida el refresh token opaco recibido en la cookie nexo_rt, lo rota emitiendo una nueva cookie y retorna la sesión renovada.',
+  })
+  @ApiCookieAuth('cookieAuth')
+  @ApiOkResponse({
+    description: 'Sesión renovada exitosamente y token rotado',
+    type: SessionResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Sesión inválida o expirada',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Demasiadas solicitudes',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'Servicio no disponible',
+  })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionResponseDto> {
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    const ipAddress = req.ip ?? null;
+    const userAgent = req.get('user-agent') ?? null;
+
+    try {
+      const { session, rawRefreshToken: newRawToken } =
+        await this.authService.refresh(rawRefreshToken, ipAddress, userAgent);
+
+      res.cookie(REFRESH_TOKEN_COOKIE_NAME, newRawToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/api/auth',
+        maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
+      });
+
+      return session;
+    } catch (error: unknown) {
+      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
+        path: '/api/auth',
+      });
+      throw error;
+    }
   }
 }
