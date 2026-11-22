@@ -113,12 +113,19 @@ export function configureApp(app: NestExpressApplication): void {
       'API REST multi-tenant para proveedores de servicios gestionados (MSP).',
     )
     .setVersion('0.1.0')
-    .addBearerAuth()
-    .addCookieAuth('nexo_rt', {
-      type: 'apiKey',
-      in: 'cookie',
-      description: 'Refresh token de sesión',
-    })
+    .addBearerAuth(
+      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      'bearerAuth',
+    )
+    .addCookieAuth(
+      'nexo_rt',
+      {
+        type: 'apiKey',
+        in: 'cookie',
+        description: 'Refresh token de sesión',
+      },
+      'cookieAuth',
+    )
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
