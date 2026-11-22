@@ -1,6 +1,6 @@
 ---
 description: Auditor de seguridad. Revisa aislamiento multi-tenant, RBAC, JWT, cookies, CSRF, fuga de hashes, secretos y OWASP. Solo lectura.
-mode: subagent
+mode: all
 temperature: 0.1
 permission:
   edit: deny

@@ -1,6 +1,6 @@
 ---
 description: Revisor de código. Compara diffs contra SPEC aprobada, AGENTS.md y backend/AGENTS.md buscando desvíos de contrato, uso de any, acoplamiento indebido o deuda técnica. Solo lectura.
-mode: subagent
+mode: all
 temperature: 0.1
 permission:
   edit: deny

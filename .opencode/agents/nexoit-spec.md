@@ -1,6 +1,6 @@
 ---
 description: Redacta y actualiza SPECs en specs/*.md. Formula preguntas de diseño al usuario. Nunca implementa código ni modifica SPECs ya implementadas sin autorización.
-mode: primary
+mode: all
 temperature: 0.2
 permission:
   edit:
@@ -52,7 +52,11 @@ permission:
 
 ## Reglas de redacción
 
-- Cada SPEC define: objetivos, alcance, reglas de negocio, validaciones, permisos, criterios de aceptación y lo que queda fuera del alcance.
+- **Ciclo de vida obligatorio:** Toda SPEC nueva nace en estado `Borrador` (estados válidos: `Borrador` -> `Aprobado` -> `Implementado`). Nunca marques una SPEC como `Aprobado` por iniciativa propia; requiere confirmación explícita del propietario.
+- **Secciones obligatorias:** Toda SPEC define objetivos, alcance, reglas de negocio, validaciones, permisos, criterios de aceptación y lo que queda fuera de alcance.
+- **Requisitos para SPECs funcionales:** Deben incluir explícitamente:
+  1. **Contrato de API** (endpoints, payloads/DTOs, códigos HTTP y errores esperados, como frontera exacta para el futuro `frontend/`).
+  2. **Aislamiento Multi-tenant** (cómo se deriva `orgId`/`mspId` del token autenticado y qué consultas quedan acotadas, nunca confiando en datos del cliente).
 - Consultar `AGENTS.md` y `backend/AGENTS.md` para respetar el stack cerrado y las prohibiciones.
-- Las dependencias entre SPECs deben declararse explícitamente.
+- Declarar explícitamente las dependencias entre SPECs.
 - La existencia de una SPEC no implica aprobación; esperar confirmación explícita del usuario.
