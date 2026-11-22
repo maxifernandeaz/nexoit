@@ -246,6 +246,39 @@ export class AuthController {
     }
   }
 
+  @Public()
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Cerrar sesión',
+    description:
+      'Revoca la familia del refresh token recibido en la cookie nexo_rt y limpia la cookie. Es idempotente y responde 204 aunque la cookie no exista, esté expirada o ya haya sido revocada.',
+  })
+  @ApiCookieAuth('cookieAuth')
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description: 'Sesión cerrada exitosamente',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Demasiadas solicitudes',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'Servicio no disponible',
+  })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    const ipAddress = req.ip ?? null;
+    const userAgent = req.get('user-agent') ?? null;
+
+    await this.authService.logout(rawRefreshToken, ipAddress, userAgent);
+
+    this.clearSessionCookie(res);
+  }
+
   private setSessionCookie(res: Response, rawToken: string): void {
     res.cookie(REFRESH_TOKEN_COOKIE_NAME, rawToken, {
       httpOnly: true,

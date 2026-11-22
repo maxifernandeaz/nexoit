@@ -1337,4 +1337,121 @@ describe('AuthService', () => {
       );
     });
   });
+
+  describe('logout', () => {
+    const rawToken = 'valid-raw-refresh-token-base64url';
+    const familyId = 'family-logout-uuid';
+    const userId = 'user-logout';
+    const sessionId = 'rt-logout-current';
+
+    function buildToken(
+      overrides: Partial<RefreshToken> = {},
+    ): RefreshToken {
+      return {
+        id: sessionId,
+        userId,
+        familyId,
+        tokenHash: 'dummy-hash',
+        organizationId: null,
+        expiresAt: new Date(Date.now() + 1000000),
+        revokedAt: null,
+        ...overrides,
+      } as RefreshToken;
+    }
+
+    function setupTransaction(params: {
+      token: RefreshToken | null;
+      affected?: number;
+    }) {
+      const refreshUpdate = vi
+        .fn()
+        .mockResolvedValue({ affected: params.affected ?? 1 });
+      const refreshFindOne = vi.fn().mockResolvedValue(params.token);
+
+      const managerMock = {
+        query: vi.fn().mockResolvedValue([]),
+        getRepository: vi.fn().mockImplementation((entity: unknown) => {
+          if (
+            entity === RefreshToken ||
+            (typeof entity === 'function' && entity.name === 'RefreshToken')
+          ) {
+            return {
+              findOne: refreshFindOne,
+              update: refreshUpdate,
+            };
+          }
+          return {};
+        }),
+      };
+
+      dataSourceMock.transaction.mockImplementation(
+        async (cb: (m: unknown) => Promise<unknown>) => cb(managerMock),
+      );
+
+      return { managerMock, refreshUpdate, refreshFindOne };
+    }
+
+    it('sin cookie no abre transacción, no consulta tokens ni audita', async () => {
+      await expect(authService.logout(undefined)).resolves.toBeUndefined();
+      await expect(authService.logout('')).resolves.toBeUndefined();
+      await expect(authService.logout('   ')).resolves.toBeUndefined();
+
+      expect(refreshTokenRepoMock.findOne).not.toHaveBeenCalled();
+      expect(dataSourceMock.transaction).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
+
+    it('con token inexistente retorna sin error, sin transacción ni auditoría', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue(null);
+
+      await expect(authService.logout(rawToken)).resolves.toBeUndefined();
+
+      expect(dataSourceMock.transaction).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
+
+    it('revoca todos los tokens activos de la familia y audita auth.logout en la transacción', async () => {
+      const initialToken = buildToken();
+      refreshTokenRepoMock.findOne.mockResolvedValue(initialToken);
+      const { refreshUpdate } = setupTransaction({
+        token: initialToken,
+        affected: 2,
+      });
+
+      await expect(
+        authService.logout(rawToken, '127.0.0.1', 'Vitest-Agent'),
+      ).resolves.toBeUndefined();
+
+      expect(refreshUpdate).toHaveBeenCalledWith(
+        { familyId, revokedAt: expect.anything() },
+        { revokedAt: expect.any(Date) },
+      );
+      expect(auditServiceMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'auth.logout',
+          entityType: 'RefreshToken',
+          entityId: sessionId,
+          organizationId: null,
+          metadata: { familyId },
+          ipAddress: '127.0.0.1',
+          userAgent: 'Vitest-Agent',
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('sobre una familia ya revocada no falla y no duplica la auditoría', async () => {
+      const initialToken = buildToken({ revokedAt: new Date() });
+      refreshTokenRepoMock.findOne.mockResolvedValue(initialToken);
+      const { refreshUpdate } = setupTransaction({
+        token: initialToken,
+        affected: 0,
+      });
+
+      await expect(authService.logout(rawToken)).resolves.toBeUndefined();
+
+      expect(refreshUpdate).toHaveBeenCalled();
+      expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
+  });
 });

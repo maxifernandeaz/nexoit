@@ -1054,6 +1054,79 @@ export class AuthService {
     return { organizations };
   }
 
+  async logout(
+    rawRefreshToken: string | undefined,
+    ipAddress: string | null = null,
+    userAgent: string | null = null,
+  ): Promise<void> {
+    if (
+      !rawRefreshToken ||
+      typeof rawRefreshToken !== 'string' ||
+      rawRefreshToken.trim() === ''
+    ) {
+      return;
+    }
+
+    const tokenHash = createHash('sha256')
+      .update(rawRefreshToken)
+      .digest('hex');
+
+    const initialToken = await this.refreshTokenRepository.findOne({
+      where: { tokenHash },
+    });
+
+    if (!initialToken) {
+      return;
+    }
+
+    await runWithTransactionRetry(async () => {
+      await this.dataSource.transaction(async (manager) => {
+        await acquireFamilyAdvisoryLock(manager, initialToken.familyId);
+
+        const token = await manager.getRepository(RefreshToken).findOne({
+          where: { id: initialToken.id },
+        });
+
+        if (!token) {
+          return;
+        }
+
+        const now = new Date();
+
+        const result = await manager.getRepository(RefreshToken).update(
+          {
+            familyId: token.familyId,
+            revokedAt: IsNull(),
+          },
+          {
+            revokedAt: now,
+          },
+        );
+
+        if (!result.affected || result.affected === 0) {
+          return;
+        }
+
+        await this.auditService.record(
+          {
+            action: 'auth.logout',
+            entityType: 'RefreshToken',
+            entityId: token.id,
+            actorUserId: token.userId,
+            userId: token.userId,
+            organizationId: token.organizationId,
+            metadata: {
+              familyId: token.familyId,
+            },
+            ipAddress,
+            userAgent,
+          },
+          manager,
+        );
+      });
+    });
+  }
+
   private async validateSessionToken(
     rawRefreshToken: string | undefined,
   ): Promise<RefreshToken> {
