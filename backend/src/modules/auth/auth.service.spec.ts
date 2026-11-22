@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 import type { DataSource, Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -948,6 +948,392 @@ describe('AuthService', () => {
 
       await expect(authService.getOrganizations(rawToken)).rejects.toThrow(
         UnauthorizedException,
+      );
+    });
+  });
+
+  describe('selectOrganization', () => {
+    const rawToken = 'valid-raw-refresh-token-base64url';
+    const familyId = 'family-select-uuid';
+    const userId = 'user-select';
+    const targetOrgId = 'org-dest';
+    const validExpiresAt = new Date(Date.now() + 1000000);
+
+    function buildToken(
+      overrides: Partial<RefreshToken> = {},
+    ): RefreshToken {
+      return {
+        id: 'rt-current',
+        userId,
+        familyId,
+        tokenHash: 'dummy-hash',
+        organizationId: null,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+        ...overrides,
+      } as RefreshToken;
+    }
+
+    function buildUser(overrides: Partial<User> = {}): User {
+      return {
+        id: userId,
+        email: 'select@example.com',
+        fullName: 'Select User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 2,
+        ...overrides,
+      } as User;
+    }
+
+    function buildTargetOrg(
+      overrides: Partial<Organization> = {},
+    ): Organization {
+      return {
+        id: targetOrgId,
+        name: 'Target MSP',
+        slug: 'target-msp',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+        mspId: null,
+        deletedAt: null,
+        ...overrides,
+      } as Organization;
+    }
+
+    function setupTransaction(params: {
+      token: RefreshToken;
+      user: User;
+      targetOrg?: Organization | null;
+    }) {
+      const refreshUpdate = vi
+        .fn()
+        .mockResolvedValue({ affected: 1 });
+      const refreshCreate = vi
+        .fn()
+        .mockImplementation((dto: unknown) => ({
+          id: 'new-rt-id',
+          ...(typeof dto === 'object' && dto !== null ? dto : {}),
+        }));
+      const refreshSave = vi
+        .fn()
+        .mockImplementation(async (entity: unknown) => entity);
+
+      const managerMock = {
+        query: vi.fn().mockResolvedValue([]),
+        getRepository: vi.fn().mockImplementation((entity: unknown) => {
+          if (
+            entity === RefreshToken ||
+            (typeof entity === 'function' && entity.name === 'RefreshToken')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(params.token),
+              update: refreshUpdate,
+              create: refreshCreate,
+              save: refreshSave,
+            };
+          }
+          if (
+            entity === User ||
+            (typeof entity === 'function' && entity.name === 'User')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(params.user),
+            };
+          }
+          if (
+            entity === Organization ||
+            (typeof entity === 'function' && entity.name === 'Organization')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(params.targetOrg ?? null),
+            };
+          }
+          return {};
+        }),
+      };
+
+      dataSourceMock.transaction.mockImplementation(
+        async (cb: (m: unknown) => Promise<unknown>) => cb(managerMock),
+      );
+
+      return { managerMock, refreshUpdate, refreshCreate, refreshSave };
+    }
+
+    it('rechaza con 401 si la cookie está ausente o vacía sin abrir transacción', async () => {
+      await expect(
+        authService.selectOrganization(undefined, { organizationId: targetOrgId }),
+      ).rejects.toThrow(UnauthorizedException);
+      await expect(
+        authService.selectOrganization('', { organizationId: targetOrgId }),
+      ).rejects.toThrow(UnauthorizedException);
+      await expect(
+        authService.selectOrganization('   ', { organizationId: targetOrgId }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(dataSourceMock.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con 401 si el token no existe en base de datos', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue(null);
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(dataSourceMock.transaction).not.toHaveBeenCalled();
+    });
+
+    it('ante reúso revoca la familia, audita auth.refresh_reused y responde 401', async () => {
+      const token = buildToken({ revokedAt: new Date() });
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshUpdate, refreshCreate, refreshSave } = setupTransaction({
+        token,
+        user: buildUser(),
+      });
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(refreshUpdate).toHaveBeenCalledWith(
+        { familyId, revokedAt: expect.anything() },
+        { revokedAt: expect.any(Date) },
+      );
+      expect(refreshCreate).not.toHaveBeenCalled();
+      expect(refreshSave).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'auth.refresh_reused',
+          entityType: 'RefreshToken',
+          entityId: token.id,
+          metadata: { familyId },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('ante token expirado revoca la familia y responde 401 sin auditar', async () => {
+      const token = buildToken({
+        expiresAt: new Date(Date.now() - 1000),
+      });
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshUpdate, refreshCreate } = setupTransaction({
+        token,
+        user: buildUser(),
+      });
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(refreshUpdate).toHaveBeenCalledWith(
+        { familyId, revokedAt: expect.anything() },
+        { revokedAt: expect.any(Date) },
+      );
+      expect(refreshCreate).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
+
+    it('ante usuario inactivo revoca la familia y responde 401', async () => {
+      const token = buildToken();
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshUpdate, refreshCreate } = setupTransaction({
+        token,
+        user: buildUser({ isActive: false }),
+      });
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(refreshUpdate).toHaveBeenCalled();
+      expect(refreshCreate).not.toHaveBeenCalled();
+    });
+
+    it('para PLATFORM_ADMIN responde 404, audita cross_tenant_denied y no rota ni revoca', async () => {
+      const token = buildToken();
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshUpdate, refreshCreate, refreshSave } = setupTransaction({
+        token,
+        user: buildUser({ platformRole: Role.PLATFORM_ADMIN }),
+      });
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(refreshUpdate).not.toHaveBeenCalled();
+      expect(refreshCreate).not.toHaveBeenCalled();
+      expect(refreshSave).not.toHaveBeenCalled();
+      expect(sessionServiceMock.resolveEffectiveContext).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'auth.cross_tenant_denied',
+          entityType: 'Organization',
+          entityId: targetOrgId,
+          organizationId: null,
+          metadata: { attemptedOrganizationId: targetOrgId },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('responde 404, audita cross_tenant_denied y no rota si no tiene acceso a la organización', async () => {
+      const token = buildToken();
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshUpdate, refreshCreate, refreshSave } = setupTransaction({
+        token,
+        user: buildUser(),
+      });
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue(null);
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(refreshUpdate).not.toHaveBeenCalled();
+      expect(refreshCreate).not.toHaveBeenCalled();
+      expect(refreshSave).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'auth.cross_tenant_denied',
+          entityId: targetOrgId,
+          metadata: { attemptedOrganizationId: targetOrgId },
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('responde 404 si la organización destino está suspendida, sin rotar ni revocar', async () => {
+      const token = buildToken();
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshUpdate, refreshCreate } = setupTransaction({
+        token,
+        user: buildUser(),
+        targetOrg: buildTargetOrg({ status: OrganizationStatus.SUSPENDED }),
+      });
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue({
+        orgId: targetOrgId,
+        mspId: targetOrgId,
+        role: Role.MSP_ADMIN,
+      });
+
+      await expect(
+        authService.selectOrganization(rawToken, {
+          organizationId: targetOrgId,
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(refreshUpdate).not.toHaveBeenCalled();
+      expect(refreshCreate).not.toHaveBeenCalled();
+      expect(auditServiceMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'auth.cross_tenant_denied' }),
+        expect.anything(),
+      );
+    });
+
+    it('selecciona la organización: rota el token, emite access token y audita organization_selected', async () => {
+      const token = buildToken();
+      const user = buildUser();
+      const targetOrg = buildTargetOrg();
+      refreshTokenRepoMock.findOne.mockResolvedValue(token);
+      const { refreshCreate, refreshSave } = setupTransaction({
+        token,
+        user,
+        targetOrg,
+      });
+
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue({
+        orgId: targetOrgId,
+        mspId: targetOrgId,
+        role: Role.MSP_ADMIN,
+      });
+      const organizations = [
+        {
+          id: targetOrgId,
+          name: targetOrg.name,
+          slug: targetOrg.slug,
+          type: OrganizationType.MSP,
+          mspId: targetOrgId,
+          role: Role.MSP_ADMIN,
+        },
+      ];
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(
+        organizations,
+      );
+
+      const result = await authService.selectOrganization(
+        rawToken,
+        { organizationId: targetOrgId },
+        '127.0.0.1',
+        'Vitest-Agent',
+      );
+
+      expect(result.rawRefreshToken).toBeDefined();
+      expect(result.rawRefreshToken.length).toBe(43);
+      expect(refreshCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          familyId,
+          organizationId: targetOrgId,
+          revokedAt: null,
+        }),
+      );
+      expect(refreshSave).toHaveBeenCalledTimes(2);
+      expect(tokenServiceMock.generateAccessToken).toHaveBeenCalledWith({
+        userId,
+        orgId: targetOrgId,
+        mspId: targetOrgId,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+        sessionVersion: user.sessionVersion,
+      });
+
+      expect(result.session).toEqual({
+        accessToken: 'mocked.jwt.token',
+        expiresIn: 900,
+        tokenType: 'Bearer',
+        requiresOrganizationSelection: false,
+        user: {
+          id: userId,
+          email: user.email,
+          fullName: user.fullName,
+          platformRole: null,
+        },
+        activeOrganization: {
+          id: targetOrgId,
+          name: targetOrg.name,
+          slug: targetOrg.slug,
+          type: OrganizationType.MSP,
+          mspId: targetOrgId,
+          role: Role.MSP_ADMIN,
+        },
+        organizations,
+      });
+
+      expect(auditServiceMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'auth.organization_selected',
+          entityType: 'Organization',
+          entityId: targetOrgId,
+          organizationId: targetOrgId,
+          metadata: { fromOrganizationId: null },
+        }),
+        expect.anything(),
       );
     });
   });

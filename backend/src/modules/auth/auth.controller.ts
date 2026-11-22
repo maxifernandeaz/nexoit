@@ -12,6 +12,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiCookieAuth,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiResponse,
@@ -24,6 +25,7 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { OrganizationsResponseDto } from './dto/organization-option.dto.js';
+import { SelectOrganizationDto } from './dto/select-organization.dto.js';
 import { SessionResponseDto } from './dto/session-response.dto.js';
 
 const REFRESH_TOKEN_COOKIE_NAME = 'nexo_rt';
@@ -70,13 +72,7 @@ export class AuthController {
     );
 
     if (rawRefreshToken) {
-      res.cookie(REFRESH_TOKEN_COOKIE_NAME, rawRefreshToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/api/auth',
-        maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
-      });
+      this.setSessionCookie(res, rawRefreshToken);
     }
 
     return session;
@@ -117,13 +113,7 @@ export class AuthController {
       const { session, rawRefreshToken: newRawToken } =
         await this.authService.refresh(rawRefreshToken, ipAddress, userAgent);
 
-      res.cookie(REFRESH_TOKEN_COOKIE_NAME, newRawToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/api/auth',
-        maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
-      });
+      this.setSessionCookie(res, newRawToken);
 
       return session;
     } catch (error: unknown) {
@@ -196,6 +186,74 @@ export class AuthController {
       }
       throw error;
     }
+  }
+
+  @Public()
+  @Post('organizations/select')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Seleccionar organización activa',
+    description:
+      'Valida la cookie nexo_rt, comprueba el acceso al ámbito de la organización destino, rota el refresh token y emite un access token con el contexto efectivo.',
+  })
+  @ApiCookieAuth('cookieAuth')
+  @ApiOkResponse({
+    description: 'Organización seleccionada exitosamente y token rotado',
+    type: SessionResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Cuerpo de la petición inválido o campos no permitidos',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Sesión inválida o expirada',
+  })
+  @ApiNotFoundResponse({
+    description: 'Organización no encontrada',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Demasiadas solicitudes',
+  })
+  @ApiResponse({
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    description: 'Servicio no disponible',
+  })
+  async selectOrganization(
+    @Body() dto: SelectOrganizationDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionResponseDto> {
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    const ipAddress = req.ip ?? null;
+    const userAgent = req.get('user-agent') ?? null;
+
+    try {
+      const { session, rawRefreshToken: newRawToken } =
+        await this.authService.selectOrganization(
+          rawRefreshToken,
+          dto,
+          ipAddress,
+          userAgent,
+        );
+
+      this.setSessionCookie(res, newRawToken);
+
+      return session;
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedException) {
+        this.clearSessionCookie(res);
+      }
+      throw error;
+    }
+  }
+
+  private setSessionCookie(res: Response, rawToken: string): void {
+    res.cookie(REFRESH_TOKEN_COOKIE_NAME, rawToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/api/auth',
+      maxAge: REFRESH_TOKEN_COOKIE_MAX_AGE_MS,
+    });
   }
 
   private clearSessionCookie(res: Response): void {

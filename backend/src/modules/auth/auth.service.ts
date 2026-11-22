@@ -1,5 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
 import { DataSource, IsNull, Repository } from 'typeorm';
@@ -12,6 +16,7 @@ import { User } from '../../database/entities/user.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { OrganizationsResponseDto } from './dto/organization-option.dto.js';
+import { SelectOrganizationDto } from './dto/select-organization.dto.js';
 import { SessionResponseDto } from './dto/session-response.dto.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
@@ -27,6 +32,11 @@ export type LoginResult = {
 };
 
 export type RefreshResult = {
+  session: SessionResponseDto;
+  rawRefreshToken: string;
+};
+
+export type SelectOrganizationResult = {
   session: SessionResponseDto;
   rawRefreshToken: string;
 };
@@ -590,6 +600,281 @@ export class AuthService {
       throw new UnauthorizedException({
         statusCode: 401,
         message: 'Sesión inválida o expirada',
+      });
+    }
+
+    return {
+      session: result.session,
+      rawRefreshToken: result.rawRefreshToken,
+    };
+  }
+
+  async selectOrganization(
+    rawRefreshToken: string | undefined,
+    dto: SelectOrganizationDto,
+    ipAddress: string | null = null,
+    userAgent: string | null = null,
+  ): Promise<SelectOrganizationResult> {
+    if (
+      !rawRefreshToken ||
+      typeof rawRefreshToken !== 'string' ||
+      rawRefreshToken.trim() === ''
+    ) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const tokenHash = createHash('sha256')
+      .update(rawRefreshToken)
+      .digest('hex');
+
+    const initialToken = await this.refreshTokenRepository.findOne({
+      where: { tokenHash },
+    });
+
+    if (!initialToken) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const result = await runWithTransactionRetry(async () => {
+      return await this.dataSource.transaction(async (manager) => {
+        await acquireFamilyAdvisoryLock(manager, initialToken.familyId);
+
+        const token = await manager.getRepository(RefreshToken).findOne({
+          where: { id: initialToken.id },
+        });
+
+        if (!token) {
+          return { status: 'unauthorized' as const };
+        }
+
+        const now = new Date();
+
+        // 1. Detección de reúso: el token presentado ya fue revocado
+        if (token.revokedAt !== null) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+
+          await this.auditService.record(
+            {
+              action: 'auth.refresh_reused',
+              entityType: 'RefreshToken',
+              entityId: token.id,
+              actorUserId: token.userId,
+              userId: token.userId,
+              organizationId: token.organizationId,
+              metadata: {
+                familyId: token.familyId,
+              },
+              ipAddress,
+              userAgent,
+            },
+            manager,
+          );
+
+          return { status: 'unauthorized' as const };
+        }
+
+        // 2. Expiración del token presentado
+        if (token.expiresAt.getTime() <= now.getTime()) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+
+          return { status: 'unauthorized' as const };
+        }
+
+        // 3. Revalidar User activo y no eliminado
+        const user = await manager.getRepository(User).findOne({
+          where: { id: token.userId },
+          withDeleted: true,
+        });
+
+        if (!user || !user.isActive || user.deletedAt !== null) {
+          await manager.getRepository(RefreshToken).update(
+            {
+              familyId: token.familyId,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: now,
+            },
+          );
+
+          return { status: 'unauthorized' as const };
+        }
+
+        // 4. PLATFORM_ADMIN no accede a datos de tenant: 404 sin rotar ni revocar
+        if (user.platformRole === Role.PLATFORM_ADMIN) {
+          await this.auditService.record(
+            {
+              action: 'auth.cross_tenant_denied',
+              entityType: 'Organization',
+              entityId: dto.organizationId,
+              actorUserId: user.id,
+              userId: user.id,
+              organizationId: null,
+              metadata: {
+                attemptedOrganizationId: dto.organizationId,
+              },
+              ipAddress,
+              userAgent,
+            },
+            manager,
+          );
+
+          return { status: 'not_found' as const };
+        }
+
+        // 5. Validar acceso al ámbito destino con precedencia de Membership
+        const effectiveContext =
+          await this.sessionService.resolveEffectiveContext(
+            user.id,
+            dto.organizationId,
+            manager,
+          );
+
+        const targetOrg = effectiveContext
+          ? await manager.getRepository(Organization).findOne({
+              where: { id: dto.organizationId },
+              withDeleted: false,
+            })
+          : null;
+
+        if (
+          !effectiveContext ||
+          !targetOrg ||
+          targetOrg.status !== OrganizationStatus.ACTIVE ||
+          targetOrg.deletedAt !== null
+        ) {
+          await this.auditService.record(
+            {
+              action: 'auth.cross_tenant_denied',
+              entityType: 'Organization',
+              entityId: dto.organizationId,
+              actorUserId: user.id,
+              userId: user.id,
+              organizationId: null,
+              metadata: {
+                attemptedOrganizationId: dto.organizationId,
+              },
+              ipAddress,
+              userAgent,
+            },
+            manager,
+          );
+
+          return { status: 'not_found' as const };
+        }
+
+        // 6. Rotación válida: nuevo refresh token en la misma familia y destino
+        const newRawRefreshToken = randomBytes(32).toString('base64url');
+        const newTokenHash = createHash('sha256')
+          .update(newRawRefreshToken)
+          .digest('hex');
+        const newExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_MS);
+
+        const newRefreshToken = manager.getRepository(RefreshToken).create({
+          userId: user.id,
+          familyId: token.familyId,
+          tokenHash: newTokenHash,
+          organizationId: dto.organizationId,
+          expiresAt: newExpiresAt,
+          revokedAt: null,
+        });
+        await manager.getRepository(RefreshToken).save(newRefreshToken);
+
+        token.revokedAt = now;
+        await manager.getRepository(RefreshToken).save(token);
+
+        const organizations =
+          await this.sessionService.getSelectableOrganizations(user, manager);
+
+        const accessToken = this.tokenService.generateAccessToken({
+          userId: user.id,
+          orgId: effectiveContext.orgId,
+          mspId: effectiveContext.mspId,
+          role: effectiveContext.role,
+          platformRole: null,
+          sessionVersion: user.sessionVersion,
+        });
+        const expiresIn = this.tokenService.getTtlSeconds();
+
+        // 7. Auditoría del cambio de organización en la misma transacción
+        await this.auditService.record(
+          {
+            action: 'auth.organization_selected',
+            entityType: 'Organization',
+            entityId: targetOrg.id,
+            actorUserId: user.id,
+            userId: user.id,
+            organizationId: targetOrg.id,
+            metadata: {
+              fromOrganizationId: token.organizationId,
+            },
+            ipAddress,
+            userAgent,
+          },
+          manager,
+        );
+
+        return {
+          status: 'success' as const,
+          rawRefreshToken: newRawRefreshToken,
+          session: {
+            accessToken,
+            expiresIn,
+            tokenType: 'Bearer' as const,
+            requiresOrganizationSelection: false,
+            user: {
+              id: user.id,
+              email: user.email,
+              fullName: user.fullName,
+              platformRole: null,
+            },
+            activeOrganization: {
+              id: targetOrg.id,
+              name: targetOrg.name,
+              slug: targetOrg.slug,
+              type: targetOrg.type,
+              mspId: effectiveContext.mspId,
+              role: effectiveContext.role,
+            },
+            organizations,
+          },
+        };
+      });
+    });
+
+    if (result.status === 'unauthorized') {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    if (result.status === 'not_found') {
+      throw new NotFoundException({
+        statusCode: 404,
+        message: 'Organización no encontrada',
       });
     }
 
