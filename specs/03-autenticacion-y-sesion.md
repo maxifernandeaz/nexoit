@@ -49,7 +49,7 @@ También cierra los puntos que la Spec 01 delegó explícitamente: mecanismo de 
 - bcrypt con coste 12; tokens de refresh de 256 bits almacenados como SHA-256.
 - Access token de 15 minutos con los claims `sub`, `orgId`, `mspId`, `role`, `platformRole`, `ver`, `jti`, `typ`, `iat`, `exp`.
 - Cookie `nexo_rt` de 7 días, `httpOnly`, `Secure` en producción, `SameSite=Lax`, `Path=/api/auth`.
-- Un login sin organización fijada crea familia con `organizationId = NULL` y no emite access token operativo.
+- Un login con organizaciones pendientes de selección crea familia con `organizationId = NULL` y no emite access token operativo (un usuario normal sin organizaciones seleccionables no crea familia, no establece sesión y responde `401` genérico).
 - La reutilización de un refresh revocado revoca toda la familia y audita `auth.refresh_reused`.
 - `logout` revoca todos los tokens activos de la familia.
 - El rol del token es informativo; la autorización usa el rol efectivo vigente en base de datos.
@@ -191,19 +191,29 @@ Request:
 { "email": "user@example.com", "password": "..." }
 ```
 
-Validaciones del DTO: `email` con `@IsEmail()` y normalización `trim().toLowerCase()`; `password` con `@IsString()`, `@IsNotEmpty()` y longitud máxima de 512 caracteres antes de aplicar la política.
+Validaciones del DTO: `email` con `@IsEmail()` y normalización `trim().toLowerCase()`; `password` con `@IsString()`, `@IsNotEmpty()` y `@MaxLength(512)`.
+
+Reglas sobre la contraseña en login:
+- Se aclara explícitamente que `POST /api/auth/login` **NO** ejecuta `PasswordPolicyService`; el DTO de login solo valida `@IsString()`, `@IsNotEmpty()` y `@MaxLength(512)`. `PasswordPolicyService` se aplica únicamente en futuras altas y cambios de contraseña.
+- No se debe aplicar `trim()` ni ninguna normalización sobre la contraseña recibida; se evalúa exactamente la secuencia de caracteres/bytes provista por el cliente.
+- Límite técnico de bcrypt: aunque el DTO admite hasta 512 caracteres, el servicio de autenticación debe rechazar contraseñas que superen los 72 bytes UTF-8 antes de ejecutar bcrypt (o su comparación ficticia), respondiendo el mismo `401` genérico (`{ "statusCode": 401, "message": "Credenciales inválidas" }`) y registrando `auth.login_failed` con `reason: 'invalid_credentials'`. Esta validación es exclusivamente técnica (debido al límite de truncado de bcrypt a 72 bytes) y no debe aplicar reglas de complejidad.
 
 Comportamiento:
 
 1. Aplica el rate limiting de login.
-2. Busca el usuario por email normalizado, con `passwordHash` mediante `addSelect` explícito y `withDeleted: false`.
-3. Si el usuario no existe, ejecuta una comparación bcrypt ficticia contra un hash constante para igualar el tiempo de respuesta.
-4. Si el usuario existe pero está inactivo, eliminado lógicamente o la contraseña no coincide, responde el mismo `401`.
-5. Registra `auth.login_failed` con `reason: 'invalid_credentials'` en los tres casos.
-6. Si la contraseña es correcta y `platformRole = PLATFORM_ADMIN`, crea una familia con `organizationId = NULL`, emite access token de plataforma y responde `200`.
-7. Si no, calcula las organizaciones seleccionables con la precedencia de Membership.
-8. Si no hay ninguna, responde `200` con `organizations: []`, `accessToken: null` y **sin** `Set-Cookie`.
-9. Si hay al menos una, crea la familia pendiente, registra `auth.login_succeeded`, emite la cookie y responde `200` con `requiresOrganizationSelection: true` y `accessToken: null`.
+2. Si la contraseña supera los 72 bytes UTF-8 (`Buffer.byteLength(password, 'utf8') > 72`), rechaza de inmediato antes de cualquier cómputo de bcrypt, registra `auth.login_failed` con `reason: 'invalid_credentials'` y responde `401`.
+3. Busca el usuario por email normalizado, con `passwordHash` mediante `addSelect` explícito y `withDeleted: false`.
+4. Si el usuario no existe, ejecuta una comparación bcrypt ficticia contra un hash constante para igualar el tiempo de respuesta.
+5. Si el usuario existe pero está inactivo, eliminado lógicamente o la contraseña no coincide, responde el mismo `401`.
+6. Registra `auth.login_failed` con `reason: 'invalid_credentials'` en los casos anteriores.
+7. Si la contraseña es correcta y `platformRole = PLATFORM_ADMIN`, crea una familia con `organizationId = NULL`, emite access token de plataforma y responde `200` (excepción de plataforma: su flujo de autenticación es independiente del tenant y no requiere organizaciones).
+8. Si no, calcula las organizaciones seleccionables con la precedencia de Membership.
+9. Si no hay ninguna organización seleccionable:
+   - Regla de dominio: un usuario normal necesita al menos una organización seleccionable para poder establecer una sesión; tener credenciales válidas no es suficiente si no dispone de una organización habilitada.
+   - En este escenario no se debe crear familia de refresh tokens, no se persiste sesión y no se emite `Set-Cookie`.
+   - Se registra auditoría interna `auth.login_failed` con `entityId: userId` y `metadata: { reason: 'no_selectable_organizations', emailHash }`.
+   - Responde `401` con exactamente el mismo cuerpo genérico utilizado para credenciales inválidas: `{ "statusCode": 401, "message": "Credenciales inválidas" }`. La respuesta externa es indistinguible de credenciales incorrectas (sin revelar si la cuenta existe o si tiene organizaciones asociadas).
+10. Si hay al menos una, crea la familia pendiente, registra `auth.login_succeeded`, emite la cookie y responde `200` con `requiresOrganizationSelection: true` y `accessToken: null`.
 
 Respuesta `200`:
 
@@ -310,7 +320,7 @@ Errores: `400`, `401`, `403` CSRF, `404`, `429`, `503`.
 | Código | Mensaje | Cuándo |
 | --- | --- | --- |
 | `400` | Detalle de `class-validator` | DTO inválido o propiedad no declarada |
-| `401` | `Credenciales inválidas` | Login fallido, usuario inexistente, inactivo o eliminado |
+| `401` | `Credenciales inválidas` | Login fallido: usuario inexistente, inactivo, eliminado, contraseña incorrecta o usuario normal sin organizaciones seleccionables |
 | `401` | `Sesión inválida o expirada` | Cookie ausente, token desconocido, revocado, expirado o estado inválido |
 | `403` | `Origen no permitido` | Origin no permitido o falta `X-CSRF-Protection` |
 | `404` | `Organización no encontrada` | Organización no seleccionable o fuera de ámbito |
@@ -324,7 +334,8 @@ Ningún error expone mensajes de TypeORM, nombres de constraints, SQL, tokens, h
 ### CORS
 
 - `CORS_ORIGIN` admite una lista separada por comas. Cada elemento se compara de forma exacta, sin comodines ni subdominios implícitos.
-- `credentials: true`, `methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']`, `allowedHeaders: ['Content-Type', 'X-CSRF-Protection']`, `maxAge: 600`.
+- `credentials: true`, `methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']`, `allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Protection']`, `maxAge: 600`.
+- Se agrega `'Authorization'` a `allowedHeaders` para no bloquear el preflight `OPTIONS` de los endpoints operativos con Bearer JWT desde el futuro `frontend/`.
 - Las peticiones sin cabecera `Origin` (curl, tests, clientes no navegador) se permiten.
 - Si `CORS_ORIGIN` falta en producción, el arranque falla. En desarrollo el valor por defecto es `http://localhost:5173`.
 - CORS no sustituye al control CSRF: el navegador puede bloquear la respuesta y aun así enviar la petición.
@@ -343,23 +354,27 @@ Ningún error expone mensajes de TypeORM, nombres de constraints, SQL, tokens, h
 
 | Nombre | Límite | Ventana | Clave |
 | --- | --- | --- | --- |
-| `default` | 100 | 60 s | `ip` o `ip\|email` en login |
-| `loginEmail` | 5 | 60 s | `ip\|email` normalizado |
+| `default` | 100 | 60 s | `ip` |
+| `loginEmail` | 5 | 60 s | `email` normalizado (o `ip` si no hay email) |
 | `loginIp` | 20 | 60 s | `ip` |
 | `refresh` | 30 | 60 s | `ip` |
 
-- `AuthThrottlerGuard` extiende `ThrottlerGuard`, sobrescribe `getTracker(req)` y devuelve `ip|email` cuando la request es `POST /api/auth/login` con email en el body; en el resto devuelve `ip`.
-- La función `generateKey` del módulo recibe el nombre del throttler: para `loginIp` descarta la parte del email y usa solo la IP.
-- `ip` es `req.ip`, respetando `trust proxy`.
+- `AuthThrottlerGuard` extiende `ThrottlerGuard` y sobrescribe `getTracker(req)`: dado que `AuthThrottlerGuard` se ejecuta como `APP_GUARD` global antes de que `ValidationPipe` procese la petición, `getTracker(req)` debe validar defensivamente `typeof req.body?.email === 'string'` antes de aplicar `.trim().toLowerCase()`. Si la petición es `POST /api/auth/login` y `email` es un string válido, devuelve `ip|${email.trim().toLowerCase()}`; si el campo falta o no es string, cae defensivamente a solo `ip` (`req.ip`), evitando excepciones no controladas o errores `500` ante payloads malformados. En el resto de rutas devuelve siempre `ip`.
+- La función `generateKey` del módulo recibe el tracker y el nombre del throttler:
+  - Para `loginIp`: descarta la parte del email y usa únicamente la IP de origen (`req.ip`), limitando a un máximo de 20 peticiones por minuto por IP (evitando que rotar o alternar emails permita evadir los límites de la IP).
+  - Para `loginEmail`: descarta la IP y usa únicamente el email normalizado (si existe en el tracker devuelto por `getTracker`; si no hay email válido, usa la IP), limitando a un máximo de 5 peticiones por minuto por cuenta (impidiendo que rotar IPs permita evadir los límites acumulados por cuenta).
+  - Para `default` y `refresh`: usa únicamente la IP.
+- La resolución de IP respeta `TRUST_PROXY` y los proxies de confianza definidos (`app.set('trust proxy', TRUST_PROXY)`), garantizando que `req.ip` provenga únicamente de proxies autorizados.
 - `@Throttle` declara explícitamente los límites de `login` y `refresh`.
 - La respuesta `429` usa `{ "statusCode": 429, "message": "Demasiadas solicitudes" }` e incluye `Retry-After`.
 - `THROTTLING_ENABLED=false` desactiva el guard con `skipIf`. En `NODE_ENV=test` se desactiva por defecto; la suite de rate limiting arranca una instancia con límites explícitos.
-- El rate limiting se aplica antes de cualquier consulta a base de datos y antes de bcrypt.
+- Al registrarse como primer `APP_GUARD` en `AppModule`, el rate limiting se aplica antes de cualquier consulta a PostgreSQL y antes de `bcrypt`. Protege efectivamente `POST /api/auth/login` y rutas `@Public()`, ejecutándose de forma determinista sin depender de un usuario previamente autenticado.
 
 ### Política de contraseñas
 
 Se valida en el registro y en cualquier alta o cambio de contraseña futura, mediante `PasswordPolicyService`.
 
+- Se aclara explícitamente que `POST /api/auth/login` **NO** ejecuta `PasswordPolicyService`; el DTO de login solo valida `@IsString()`, `@IsNotEmpty()` y `@MaxLength(512)`. `PasswordPolicyService` se aplica únicamente en futuras altas y cambios de contraseña.
 - Longitud mínima de 12 caracteres contados por puntos de código.
 - Longitud máxima de 72 bytes UTF-8, límite efectivo de bcrypt.
 - Al menos 3 de 4 clases: mayúscula, minúscula, dígito y símbolo (cualquier carácter no alfanumérico).
@@ -369,15 +384,16 @@ Se valida en el registro y en cualquier alta o cambio de contraseña futura, med
 
 ### Anti-enumeración
 
-- Login responde `401` genérico para email inexistente, contraseña incorrecta, usuario inactivo y usuario eliminado.
+- Login responde `401` genérico (`{ "statusCode": 401, "message": "Credenciales inválidas" }`) para email inexistente, contraseña incorrecta, usuario inactivo, usuario eliminado y usuario normal sin organizaciones seleccionables. La respuesta externa es idéntica e indistinguible en todos los casos, protegiendo contra enumeración de cuentas o verificación de organizaciones asociadas.
 - La comparación bcrypt ficticia se ejecuta cuando el email no existe.
+- Auditoría interna: `auth.login_failed` registra en su metadata interna `reason: 'invalid_credentials'` para credenciales erróneas/inexistentes/inactivas, y `reason: 'no_selectable_organizations'` (junto con el `userId`) para el usuario normal sin organizaciones seleccionables, manteniendo siempre el `401` genérico hacia el cliente.
 - `select` responde `404` para organizaciones fuera de ámbito.
 - No se implementa `forgot-password`, por lo que no hay oráculo de existencia por email.
-- `auth.login_failed` no distingue email inexistente de contraseña incorrecta en su metadata.
 
 ### Hashing
 
 - bcrypt con coste 12.
+- Validación técnica previa: cualquier contraseña que supere los 72 bytes UTF-8 se rechaza en el servicio antes de llamar a bcrypt, evitando el truncado silencioso del algoritmo.
 - El hash se calcula y se compara fuera de la transacción de base de datos, nunca dentro de un lock.
 - `password_hash` solo se lee con `addSelect` explícito en el servicio de auth.
 
@@ -441,12 +457,17 @@ Las specs 04 y 05 aún no existen; las pruebas simulan esas revocaciones con SQL
 
 | Guard | Registro | Función |
 | --- | --- | --- |
+| `AuthThrottlerGuard` | `APP_GUARD` | Rate limiting con tracker IP y cuenta. Se ejecuta antes de cualquier consulta a base de datos o hash computacional. |
 | `JwtAuthGuard` | `APP_GUARD` | Valida el bearer, el `typ`, el algoritmo y la firma. Omite rutas `@Public()`. |
 | `TenantContextGuard` | `APP_GUARD` | Recalcula `(orgId, mspId, role, ver)` contra base de datos y rechaza discrepancias o estados inválidos. |
 | `RolesGuard` | `APP_GUARD` | Autoriza por `@Roles(...)` y `@PlatformRoles(...)` usando el contexto validado. |
-| `AuthThrottlerGuard` | `APP_GUARD` | Rate limiting con tracker IP y email. |
 
-Orden: JWT, tenant, roles y throttler. Los guards de método se ejecutan después.
+Orden de ejecución: `AuthThrottlerGuard` -> `JwtAuthGuard` -> `TenantContextGuard` -> `RolesGuard`. Los guards de método se ejecutan después.
+
+Reglas de registro y orden determinista en NestJS:
+- Se exige expresamente que los cuatro `APP_GUARD` se registren en ese orden exacto dentro del mismo array de `providers` de `AppModule` (`AuthThrottlerGuard`, `JwtAuthGuard`, `TenantContextGuard`, `RolesGuard`) para garantizar un orden determinista de ejecución en NestJS.
+- Este orden garantiza que el rate limiting se ejecute antes de cualquier consulta a PostgreSQL realizada por `TenantContextGuard` y antes de la comparación de contraseñas con `bcrypt` en el login.
+- Comportamiento efectivo de ejecución de los guards globales en NestJS: `AuthThrottlerGuard` se ejecuta también en endpoints marcados con `@Public()` (como `POST /api/auth/login` y `GET /api/health`), no depende de un usuario previamente autenticado y protege efectivamente `POST /api/auth/login` frente a ataques de fuerza bruta o abuso de recursos.
 
 ### Guards de método
 
@@ -482,7 +503,7 @@ Orden: JWT, tenant, roles y throttler. Los guards de método se ejecutan despué
 
 | Acción | `entityType` | `entityId` | `organizationId` | `metadata` |
 | --- | --- | --- | --- | --- |
-| `auth.login_failed` | `User` | `userId` o `null` | `null` | `{ reason: 'invalid_credentials', emailHash }` |
+| `auth.login_failed` | `User` | `userId` o `null` | `null` | `{ reason: 'invalid_credentials' \| 'no_selectable_organizations', emailHash }` |
 | `auth.login_succeeded` | `User` | `userId` | `null` | `{ platform: boolean }` |
 | `auth.logout` | `RefreshToken` | `sessionId` | `organizationId` del token | `{ familyId }` |
 | `auth.organization_selected` | `Organization` | `organizationId` destino | `organizationId` destino | `{ fromOrganizationId }` |
@@ -492,7 +513,8 @@ Orden: JWT, tenant, roles y throttler. Los guards de método se ejecutan despué
 Reglas:
 
 - `emailHash` es `sha256(email normalizado)` en hexadecimal; nunca el email en claro cuando el usuario no existe.
-- `ipAddress` y `userAgent` se rellenan desde la request; `userAgent` no se trunca.
+- `auth.login_failed` audita `reason: 'invalid_credentials'` ante credenciales incorrectas, usuario inexistente (`userId: null`), inactivo o eliminado; y `reason: 'no_selectable_organizations'` con su `userId` cuando un usuario normal tiene credenciales válidas pero carece de organizaciones activas seleccionables.
+- `ipAddress` y `userAgent` se rellenan desde la request; `userAgent` se trunca de forma segura a un máximo de 512 caracteres por puntos de código Unicode (sin partir pares sustitutos / surrogate pairs), garantizando compatibilidad con la longitud de la columna existente en PostgreSQL sin introducir cambios de esquema ni migraciones.
 - `metadata` nunca contiene contraseñas, hashes de credenciales, tokens ni secretos.
 - La auditoría de `auth.refresh_reused`, `auth.cross_tenant_denied` y `auth.organization_selected` se escribe en la misma transacción que su efecto.
 - Un fallo al escribir auditoría dentro de la transacción revierte la operación; no se permite un efecto sin su registro.
@@ -606,12 +628,16 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 ## Base de datos de prueba
 
 - `TEST_DATABASE_URL` apunta a `nexoit_test`, una base desechable en el mismo contenedor PostgreSQL.
+- Seguro fail-fast obligatorio:
+  - `scripts/setup-test-db.mjs` y `test/helpers/setup-env.ts` (antes de copiar `TEST_DATABASE_URL` sobre `DATABASE_URL`) deben validar de forma fail-fast que el nombre de la base de datos objetivo en `TEST_DATABASE_URL` sea exactamente `nexoit_test` y que difiera de la base configurada en el `DATABASE_URL` original (desarrollo), abortando inmediatamente con error descriptivo antes de conectar, crear la base o ejecutar migraciones.
+  - `test/helpers/test-db.ts` (`truncateAll()`), que se ejecuta en tiempo de pruebas después de que `setup-env.ts` ya sobreescribió `DATABASE_URL`, **no** debe exigir que `TEST_DATABASE_URL` difiera de `DATABASE_URL`; debe validar de forma fail-fast que `NODE_ENV === 'test'`, que la base objetivo en `DATABASE_URL` y `TEST_DATABASE_URL` sea exactamente `nexoit_test` y verificar en la conexión activa mediante consulta SQL que `current_database()` sea estrictamente `'nexoit_test'` antes de ejecutar `TRUNCATE`.
 - `scripts/setup-test-db.mjs`:
-  1. Deriva la URL de administración conectando a la base `postgres` del mismo servidor.
-  2. Crea `nexoit_test` si no existe.
-  3. Ejecuta `npm run migration:run` en un proceso hijo con `DATABASE_URL=TEST_DATABASE_URL`.
-- `test/helpers/setup-env.ts` se registra en `setupFiles` de `vitest.config.e2e.ts`, fija `NODE_ENV=test` y copia `TEST_DATABASE_URL` a `DATABASE_URL` antes de importar `AppModule`.
-- `test/helpers/test-db.ts` expone `truncateAll()`, que ejecuta `TRUNCATE TABLE audit_logs, refresh_tokens, invitations, memberships, organizations, users RESTART IDENTITY CASCADE`.
+  1. Valida el seguro fail-fast sobre `TEST_DATABASE_URL` frente al `DATABASE_URL` original.
+  2. Deriva la URL de administración conectando a la base `postgres` del mismo servidor.
+  3. Crea `nexoit_test` si no existe.
+  4. Ejecuta `npm run migration:run` en un proceso hijo con `DATABASE_URL=TEST_DATABASE_URL`.
+- `test/helpers/setup-env.ts` se registra en `setupFiles` de `vitest.config.e2e.ts`, valida de forma fail-fast que `TEST_DATABASE_URL` apunte a `nexoit_test` y difiera del `DATABASE_URL` original, fija `NODE_ENV=test` y copia `TEST_DATABASE_URL` a `DATABASE_URL` antes de importar `AppModule`.
+- `test/helpers/test-db.ts` expone `truncateAll()`, que valida `NODE_ENV === 'test'`, el nombre en las URLs y que `current_database() === 'nexoit_test'` en la conexión activa antes de ejecutar `TRUNCATE TABLE audit_logs, refresh_tokens, invitations, memberships, organizations, users RESTART IDENTITY CASCADE`.
 - Las suites de login, refresh, sesión y seguridad ejecutan `truncateAll()` en `beforeEach`.
 - La suite de concurrencia no trunca entre operaciones de un mismo caso; cada caso prepara su propio estado.
 - Los tests no usan la base de desarrollo ni datos reales.
@@ -623,18 +649,18 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 1. Instalar las dependencias exactas con `--save-exact` y actualizar `backend/.env.example` con las seis variables nuevas. Verificación: `npm view` resuelve cada versión, `npm run typecheck` y `npm run lint` pasan.
 2. Crear `app.setup.ts` con prefijo `/api`, `ValidationPipe`, `cookieParser()`, CORS desde allowlist, `trust proxy` y Swagger con `bearerAuth` y `cookieAuth`; `main.ts` pasa a usarlo. Verificación: `/api/health` y `/api/docs` responden igual que antes.
 3. Crear `AuthContext`, `@Public`, `@Roles`, `@PlatformRoles`, `@CurrentAuth`, `TokenService`, `JwtStrategy` y `JwtAuthGuard` global. Verificación: `health` sigue público y los tests unitarios de firma, `typ`, algoritmo y `ver` pasan.
-4. Implementar `PasswordPolicyService` con tests unitarios de longitud, clases, límite de 72 bytes y coincidencia con email y nombre.
+4. Implementar `PasswordPolicyService` con tests unitarios de longitud, clases, límite de 72 bytes y coincidencia con email y nombre (aplicable solo a futuras altas y cambios de contraseña, no a login).
 5. Implementar `AuditModule` y `AuditService.record()` con test unitario de mapeo de columnas y rechazo de metadatos prohibidos.
 6. Implementar en `SessionService` el cálculo de organizaciones seleccionables y la precedencia de Membership, con tests unitarios de los cuatro ejemplos de la Spec 01.
-7. Implementar `POST /api/auth/login` completo: pendiente, plataforma, sin organizaciones y anti-enumeración. Verificación: E2E de login.
+7. Implementar `POST /api/auth/login` completo: pendiente, plataforma independiente, validación técnica de 72 bytes UTF-8 antes de bcrypt sin normalización de contraseña, rechazo con `401` genérico sin sesión para usuario normal sin organizaciones seleccionables (auditando internamente `reason: 'no_selectable_organizations'`) y anti-enumeración. Verificación: E2E de login.
 8. Implementar `advisory-lock.util.ts`, `transaction-retry.util.ts` y `POST /api/auth/refresh` con rotación, reúso, expiración y revocación de familia. Verificación: E2E de refresh.
 9. Implementar `GET /api/auth/me` y `GET /api/auth/organizations`, incluidos los tres estados de sesión. Verificación: E2E de sesión.
 10. Implementar `POST /api/auth/organizations/select` con rotación y `404` fuera de ámbito. Verificación: E2E de selección.
 11. Implementar `POST /api/auth/logout` idempotente. Verificación: E2E de logout, incluido el caso sin cookie.
 12. Implementar `SessionCookieGuard` y `CsrfGuard`, y cablearlos en los endpoints de cookie. Verificación: E2E de `403` por origen y cabecera, y de `401` por cookie ausente.
-13. Configurar `ThrottlerModule` con los cuatro throttlers y `AuthThrottlerGuard` con `getTracker` y `generateKey`. Verificación: E2E de `429` y `Retry-After` en login y refresh.
+13. Configurar `ThrottlerModule` con los cuatro throttlers y registrar `AuthThrottlerGuard` como primer `APP_GUARD` en los providers de `AppModule` (orden determinista), con `getTracker` validando defensivamente `typeof req.body?.email === 'string'` y `generateKey` dividiendo `loginIp` (solo IP) y `loginEmail` (solo email normalizado) respetando `TRUST_PROXY`. Verificación: E2E de `429` y `Retry-After` en login y refresh.
 14. Implementar `TenantContextGuard` y `RolesGuard` con tests unitarios de `ver` desactualizado, rol del claim distinto al efectivo y ausencia de metadata.
-15. Crear `scripts/setup-test-db.mjs`, `test/helpers/*` y la suite `auth-concurrency.e2e-spec.ts` con los seis casos obligatorios. Verificación: `npm run db:test:setup` desde cero y `npm run test:e2e`.
+15. Crear `scripts/setup-test-db.mjs` y `test/helpers/setup-env.ts` con seguro fail-fast de `TEST_DATABASE_URL` frente a desarrollo; implementar `test/helpers/test-db.ts` (con validación de `NODE_ENV=test`, URLs a `nexoit_test` y verificación en conexión activa de `current_database() === 'nexoit_test'` antes de `TRUNCATE`); implementar la suite `auth-concurrency.e2e-spec.ts` con los seis casos obligatorios. Verificación: `npm run db:test:setup` desde cero y `npm run test:e2e`.
 16. Actualizar `README.md` con variables, endpoints, códigos de error, comandos de test y advertencias de cookie. Verificación: `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e` y `npm run migration:show` sin pendientes.
 
 ## Criterios de aceptación
@@ -642,8 +668,9 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 - [ ] Existe `backend/src/modules/auth/` con controlador, servicios, DTOs y estrategia, y `backend/src/modules/audit/` con `AuditService` de escritura.
 - [ ] `POST /api/auth/login` responde `200` con `accessToken: null` y `requiresOrganizationSelection: true` para un usuario con organizaciones.
 - [ ] `POST /api/auth/login` de un `PLATFORM_ADMIN` responde `200` con access token, `organizations: []` y `requiresOrganizationSelection: false`.
-- [ ] `POST /api/auth/login` de un usuario sin organizaciones seleccionables responde `200` con `organizations: []` y no emite `Set-Cookie`.
+- [ ] `POST /api/auth/login` de un usuario normal sin organizaciones seleccionables responde `401` con `{ "statusCode": 401, "message": "Credenciales inválidas" }`, no crea familia ni persiste sesión, no emite `Set-Cookie` y audita internamente `auth.login_failed` con `reason: 'no_selectable_organizations'`.
 - [ ] `POST /api/auth/login` con email inexistente y con contraseña incorrecta devuelve el mismo `401` y el mismo cuerpo.
+- [ ] `POST /api/auth/login` rechaza contraseñas mayores a 72 bytes UTF-8 antes de ejecutar bcrypt con `401` genérico y registra `auth.login_failed` con `reason: 'invalid_credentials'`.
 - [ ] El login ejecuta una comparación bcrypt ficticia cuando el email no existe.
 - [ ] La cookie `nexo_rt` se emite con `httpOnly`, `SameSite=Lax`, `Path=/api/auth` y `Max-Age` de 7 días.
 - [ ] La cookie se marca `Secure` solo cuando `NODE_ENV=production`.
@@ -670,15 +697,15 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 - [ ] Las peticiones sin `Origin` se permiten en los endpoints con cookie.
 - [ ] `GET /api/auth/me` y `GET /api/auth/organizations` no exigen cabecera CSRF.
 - [ ] CORS usa la allowlist exacta de `CORS_ORIGIN`, `credentials: true` y sin comodines.
-- [ ] El login se limita a 5 peticiones por minuto por IP+email y 20 por minuto por IP.
+- [ ] El login se limita a 5 peticiones por minuto por cuenta (email normalizado) y 20 por minuto por IP.
 - [ ] El refresh se limita a 30 peticiones por minuto por IP y el resto a 100 por minuto por IP.
 - [ ] Una petición limitada responde `429` con `Retry-After` y el cuerpo `Demasiadas solicitudes`.
 - [ ] `THROTTLING_ENABLED=false` desactiva el rate limiting.
-- [ ] La política de contraseñas exige 12 caracteres, 72 bytes máximo, 3 de 4 clases y rechaza el email y los tokens del nombre.
+- [ ] La política de contraseñas exige 12 caracteres, 72 bytes máximo, 3 de 4 clases y rechaza el email y los tokens del nombre (aplicable en altas y cambios, no en login).
 - [ ] Las contraseñas se almacenan y comparan con bcrypt coste 12.
 - [ ] `JWT_ACCESS_SECRET` con menos de 32 bytes impide el arranque sin imprimir el valor.
 - [ ] `app.set('trust proxy', TRUST_PROXY)` se aplica y `req.ip` alimenta el rate limiting y la auditoría.
-- [ ] `AuditService` registra los seis eventos con `ipAddress` y `userAgent` y sin contraseñas, hashes de credenciales ni tokens.
+- [ ] `AuditService` registra los seis eventos con `ipAddress` y `userAgent` (truncado de forma segura a un máximo de 512 caracteres por puntos de código Unicode sin partir pares sustitutos) y sin contraseñas, hashes de credenciales ni tokens.
 - [ ] `auth.refresh_reused`, `auth.cross_tenant_denied` y `auth.organization_selected` se escriben en la misma transacción que su efecto.
 - [ ] `TenantContextGuard` rechaza un `ver` distinto de `User.sessionVersion` con `401`.
 - [ ] `TenantContextGuard` rechaza usuario inactivo, organización suspendida y MSP suspendida.
@@ -691,8 +718,10 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 - [ ] `login` concurrente con una revocación por usuario no deja familias válidas.
 - [ ] `select` concurrente con la suspensión de la organización destino no emite access token para ella.
 - [ ] Dos `select` concurrentes dejan un único token activo con un único `organizationId`.
+- [ ] `scripts/setup-test-db.mjs` y `test/helpers/setup-env.ts` validan de forma fail-fast que `TEST_DATABASE_URL` apunte a `nexoit_test` y difiera de la base de desarrollo original antes de conectar o migrar.
+- [ ] `test/helpers/test-db.ts` valida de forma fail-fast `NODE_ENV === 'test'`, URLs a `nexoit_test` y verifica en la conexión activa que `current_database()` sea estrictamente `'nexoit_test'` antes de truncar.
 - [ ] `scripts/setup-test-db.mjs` crea `nexoit_test` desde cero y aplica las migraciones.
-- [ ] `test/helpers/test-db.ts` trunca las seis tablas entre tests.
+- [ ] `test/helpers/test-db.ts` trunca las seis tablas entre tests tras validar el seguro fail-fast.
 - [ ] `npm test` y `npm run test:e2e` pasan contra `nexoit_test`.
 - [ ] `npx tsc --noEmit` pasa sin errores y sin `any` explícito.
 - [ ] `npm run lint` pasa sin errores.
@@ -711,7 +740,8 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 - **Sí:** seis endpoints de sesión. Es el mínimo que permite al frontend operar sin adivinar estado.
 - **No:** incluir cambio de contraseña en `/api/auth`. Solapa con `usuarios-y-memberships` y con la revocación masiva de esa spec.
 - **No:** recuperación de contraseña. Requiere una entidad nueva, que modificaría la Spec 01, y email inexistente.
-- **Sí:** login sin organizaciones responde `200` con lista vacía y sin cookie. Evita confundir un login correcto con credenciales inválidas y no revela el motivo.
+- **No:** login de usuario sin organizaciones con respuesta `200` sin cookie. Creaba una inconsistencia de sesión (éxito HTTP sin capacidad de operar) y abría un vector de enumeración sobre si una cuenta tiene o no organizaciones. Se descarta.
+- **Sí:** login de usuario normal sin organizaciones seleccionables responde `401` genérico (`{ "statusCode": 401, "message": "Credenciales inválidas" }`) idéntico a credenciales erróneas. No crea familia ni emite `Set-Cookie`; audita internamente `reason: 'no_selectable_organizations'` con `userId`. La regla de dominio exige al menos una organización habilitada para establecer sesión y la respuesta externa no revela la existencia ni el estado de las organizaciones.
 - **Sí:** todos los endpoints de `/api/auth` salvo `login` usan solo la cookie. Un mecanismo por endpoint y `me` funciona en sesión pendiente.
 - **No:** aceptar bearer o cookie indistintamente en `me` y `organizations`. Duplicaba caminos de validación y el riesgo de divergencia entre ellos.
 - **Sí:** `select` rota el token y emite uno nuevo con el mismo `familyId`. Mantiene la semántica de rotación y el secreto anterior deja de servir.
@@ -719,7 +749,7 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 - **Sí:** CSRF por allowlist de Origin más cabecera `X-CSRF-Protection`. Dos capas baratas y sin estado adicional.
 - **No:** double-submit cookie. Añadía una cookie legible por JavaScript y más superficie de error sin mejorar el caso real.
 - **No:** confiar solo en `SameSite=Lax`. Una sola capa para la única credencial automática del sistema.
-- **Sí:** `@nestjs/throttler` con cuatro throttlers nombrados y tracker IP+email en login. Protege bcrypt y limita por IP y por cuenta.
+- **Sí:** `@nestjs/throttler` con cuatro throttlers nombrados; `getTracker` defensivo ante tipos no string y `generateKey` dividiendo `loginIp` (solo IP) y `loginEmail` (solo email normalizado). Protege bcrypt y limita por IP y por cuenta.
 - **No:** rate limiting propio en memoria. Reinventa almacenamiento, ventanas y cabeceras que la librería ya resuelve.
 - **Sí:** política de 12 caracteres, 72 bytes, 3 de 4 clases y rechazo de email y nombre. Equilibrio entre seguridad y fricción, con un límite explícito por bcrypt.
 - **No:** denylist de contraseñas comunes. Requiere un dataset o dependencia nueva.
@@ -734,13 +764,13 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 - **Sí:** reintento acotado a 3 ante `40P01` y `40001`. Absorbe contención puntual sin bucles infinitos.
 - **No:** reintento ilimitado o reintento de errores distintos. Riesgo de bloqueo y de enmascarar fallos reales.
 - **Sí:** sin ventana de gracia para refresh concurrente. Es el valor por defecto de la Spec 01 y el frontend usa single-flight.
-- **Sí:** guards globales con `@Public()`. Un endpoint nuevo queda protegido por defecto.
+- **Sí:** cuatro `APP_GUARD` registrados en orden determinista estricto en `AppModule` (`AuthThrottlerGuard` -> `JwtAuthGuard` -> `TenantContextGuard` -> `RolesGuard`). Garantiza que el rate limiting opere antes de cualquier consulta a PostgreSQL o hash con bcrypt, cubriendo también rutas `@Public()`.
 - **No:** guards por controlador. Un olvido deja una ruta abierta.
 - **No:** CSRF global a todo método no seguro. Complica endpoints públicos futuros sin aportar al contrato actual.
 - **Sí:** `AuditModule` mínimo de escritura. Auth necesita auditar ya; la consulta y la retención siguen en la Spec 10.
 - **Sí:** seis eventos de auditoría, sin evento por rotación. Trazabilidad útil sin una fila por refresh.
 - **No:** auditar cada rotación. Volumen alto y poco valor operativo.
-- **Sí:** `nexoit_test` con script y truncado. Aislamiento real y compatible con pruebas de concurrencia.
+- **Sí:** `nexoit_test` con seguro fail-fast de dos fases. `setup-test-db.mjs` y `setup-env.ts` validan que `TEST_DATABASE_URL` sea `nexoit_test` y difiera del `DATABASE_URL` original; `test-db.ts` (`truncateAll()`), ejecutado tras pisar `DATABASE_URL`, valida `NODE_ENV=test`, nombre de base y `current_database() === 'nexoit_test'` en la conexión activa.
 - **No:** reutilizar la base de desarrollo con rollback. No cubre HTTP real ni transacciones concurrentes.
 - **No:** segundo servicio PostgreSQL en Compose. Más consumo sin necesidad en el MVP.
 - **Sí:** unitarias de servicios críticos más E2E completas. Diagnóstico granular y contrato verificado.
@@ -758,7 +788,7 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 | --- | --- |
 | Fuerza bruta o credential stuffing sobre `login` | Rate limiting por IP+email y por IP antes de bcrypt, `401` genérico y auditoría de cada fallo. |
 | Ataque de temporización para enumerar emails | Comparación bcrypt ficticia con hash constante cuando el email no existe y cuerpo de error idéntico. |
-| Coste de bcrypt 12 como vector de agotamiento de CPU | Límite de 5 intentos por minuto por IP+email y de 20 por IP; bcrypt se ejecuta fuera de la transacción. |
+| Coste de bcrypt 12 como vector de agotamiento de CPU | Límite de 5 intentos por minuto por cuenta y de 20 por IP; rechazo técnico previo de contraseñas mayores a 72 bytes UTF-8; bcrypt se ejecuta fuera de la transacción. |
 | `bcrypt` nativo falla al compilar en Windows | Verificar la instalación y el binario precompilado en el paso 1; si falla, detenerse y consultar antes de sustituirlo. |
 | Colisión de claves de advisory lock | Derivación con `sha256` a 64 bits y orden ascendente fijo; la colisión solo serializa de más, nunca de menos. |
 | Deadlock por orden de locks inconsistente | Util compartido que ordena siempre las claves; prohibido adquirir locks fuera de `advisory-lock.util.ts`. |
@@ -766,7 +796,7 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 | Cookie no se borra por `Path` distinto | `clearCookie` con `Path=/api/auth` y test E2E que comprueba el `Set-Cookie` de borrado. |
 | Fuga de la cookie o del refresh token en logs | Prohibido registrar cookies, tokens y `token_hash`; auditoría solo con `familyId` y `sessionId`. |
 | Reúso legítimo por refresh paralelo del frontend | Single-flight documentado en el contrato y respuesta `401` clara; sin ventana de gracia por decisión explícita. |
-| Tests E2E contra la base de desarrollo | `TEST_DATABASE_URL` obligatoria, copia a `DATABASE_URL` solo en `NODE_ENV=test` y truncado acotado. |
+| Tests E2E contra la base de desarrollo | Seguro fail-fast en dos fases: `scripts/setup-test-db.mjs` y `setup-env.ts` exigen que `TEST_DATABASE_URL` sea `nexoit_test` y difiera de la base original; `test-db.ts` comprueba `NODE_ENV=test` y `current_database() === 'nexoit_test'` antes de `TRUNCATE`. |
 | Suite E2E frágil por rate limiting | `THROTTLING_ENABLED=false` por defecto en test y suite dedicada con límites explícitos. |
 | Divergencia entre la configuración de producción y la de test | `configureApp(app)` compartido entre `main.ts` y `create-test-app.ts`. |
 | `CORS_ORIGIN` mal configurado en producción | Arranque fallido si falta; comparación exacta sin comodines y `403` en CSRF cuando el origen no coincide. |
