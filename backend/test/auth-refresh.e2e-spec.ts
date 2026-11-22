@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import {
@@ -16,6 +17,7 @@ import { Organization } from '../src/database/entities/organization.entity.js';
 import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
 import { AuditLog } from '../src/database/entities/audit-log.entity.js';
+import { AuthService } from '../src/modules/auth/auth.service.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { truncateAll } from './helpers/test-db.js';
 
@@ -95,6 +97,8 @@ describe('POST /api/auth/refresh (e2e)', () => {
       : String(cookies);
     expect(cookieHeader).toContain('nexo_rt=;');
     expect(cookieHeader.toLowerCase()).toContain('path=/api/auth');
+    expect(cookieHeader.toLowerCase()).toContain('httponly');
+    expect(cookieHeader.toLowerCase()).toContain('samesite=lax');
   }
 
   describe('Rotación exitosa', () => {
@@ -635,6 +639,95 @@ describe('POST /api/auth/refresh (e2e)', () => {
         .getRepository(RefreshToken)
         .findOneBy({ id: refreshToken.id });
       expect(tokenInDb?.revokedAt).not.toBeNull();
+    });
+  });
+
+  describe('Sesión pendiente sin organizaciones seleccionables', () => {
+    it('responde 401, limpia cookie y revoca la familia en DB cuando el usuario normal en sesión pendiente no tiene organizaciones seleccionables', async () => {
+      const userRepo = dataSource.getRepository(User);
+      const user = await userRepo.save(
+        userRepo.create({
+          id: randomUUID(),
+          email: 'sin-orgs-refresh@test.com',
+          passwordHash: 'dummy',
+          fullName: 'Sin Orgs Refresh',
+          platformRole: null,
+          isActive: true,
+          sessionVersion: 1,
+        }),
+      );
+
+      // Sesión pendiente (organizationId: null) sin ninguna membresía creada
+      const { rawToken, refreshToken } = await createDbRefreshToken({
+        userId: user.id,
+        organizationId: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set('Cookie', [`nexo_rt=${rawToken}`])
+        .expect(401);
+
+      expect(res.body).toEqual({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+      expectClearedCookie(res);
+
+      // Comprobar que la familia fue revocada en DB
+      const tokenInDb = await dataSource
+        .getRepository(RefreshToken)
+        .findOneBy({ id: refreshToken.id });
+      expect(tokenInDb?.revokedAt).not.toBeNull();
+
+      // No debe existir token nuevo en la familia
+      const familyTokens = await dataSource
+        .getRepository(RefreshToken)
+        .findBy({ familyId: refreshToken.familyId });
+      expect(familyTokens).toHaveLength(1);
+      expect(familyTokens[0].revokedAt).not.toBeNull();
+
+      // No genera registros de auditoría espurios según specs/03-autenticacion-y-sesion.md
+      const auditLogs = await dataSource
+        .getRepository(AuditLog)
+        .findBy({ actorUserId: user.id });
+      expect(auditLogs).toHaveLength(0);
+    });
+  });
+
+  describe('Manejo de errores no-401 (ej. 503 ServiceUnavailable)', () => {
+    it('ante un 503 ServiceUnavailableException NO limpia la cookie nexo_rt', async () => {
+      const authService = app.get(AuthService);
+      const refreshSpy = vi.spyOn(authService, 'refresh').mockRejectedValueOnce(
+        new ServiceUnavailableException({
+          statusCode: 503,
+          message: 'Servicio no disponible',
+        }),
+      );
+
+      const fakeToken = randomBytes(32).toString('base64url');
+      const res = await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set('Cookie', [`nexo_rt=${fakeToken}`])
+        .expect(503);
+
+      expect(res.body).toEqual({
+        statusCode: 503,
+        message: 'Servicio no disponible',
+      });
+
+      // La cookie NO debe limpiarse
+      const cookies = res.headers['set-cookie'];
+      if (cookies) {
+        const cookieHeader = Array.isArray(cookies)
+          ? cookies.join('; ')
+          : String(cookies);
+        expect(cookieHeader).not.toContain('nexo_rt=;');
+      } else {
+        expect(cookies).toBeUndefined();
+      }
+
+      refreshSpy.mockRestore();
     });
   });
 });

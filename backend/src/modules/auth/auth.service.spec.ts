@@ -7,8 +7,8 @@ import {
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
-import type { RefreshToken } from '../../database/entities/refresh-token.entity.js';
-import type { User } from '../../database/entities/user.entity.js';
+import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
+import { User } from '../../database/entities/user.entity.js';
 import type { AuditService } from '../audit/audit.service.js';
 import { AuthService } from './auth.service.js';
 import type { SessionService } from './session.service.js';
@@ -22,6 +22,7 @@ describe('AuthService', () => {
   let refreshTokenRepoMock: {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
   };
   let sessionServiceMock: {
     getSelectableOrganizations: ReturnType<typeof vi.fn>;
@@ -32,6 +33,9 @@ describe('AuthService', () => {
   };
   let auditServiceMock: {
     record: ReturnType<typeof vi.fn>;
+  };
+  let dataSourceMock: {
+    transaction: ReturnType<typeof vi.fn>;
   };
 
   const validPassword = 'SecurePassword123!';
@@ -50,6 +54,7 @@ describe('AuthService', () => {
         ...(typeof dto === 'object' && dto !== null ? dto : {}),
       })),
       save: vi.fn().mockImplementation(async (entity: unknown) => entity),
+      findOne: vi.fn(),
     };
 
     sessionServiceMock = {
@@ -65,7 +70,7 @@ describe('AuthService', () => {
       record: vi.fn().mockResolvedValue({ id: 'audit-id' }),
     };
 
-    const dataSourceMock = {
+    dataSourceMock = {
       transaction: vi.fn(),
     };
 
@@ -353,5 +358,180 @@ describe('AuthService', () => {
         },
       }),
     );
+  });
+
+  describe('refresh', () => {
+    it('responde 401, revoca la familia en DB y no emite auditoría si el usuario normal en sesión pendiente pierde todas sus organizaciones', async () => {
+      const rawToken = 'test-raw-refresh-token';
+      const familyId = 'family-test-uuid';
+      const userId = 'u-pending-test';
+
+      const initialToken = {
+        id: 'rt-1',
+        userId,
+        familyId,
+        tokenHash: 'dummy-hash',
+        organizationId: null,
+        expiresAt: new Date(Date.now() + 100000),
+        revokedAt: null,
+      } as RefreshToken;
+
+      refreshTokenRepoMock.findOne.mockResolvedValue(initialToken);
+
+      const user = {
+        id: userId,
+        email: 'pending@example.com',
+        fullName: 'Pending User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+      } as User;
+
+      const refreshTokensUpdate = vi.fn().mockResolvedValue({ affected: 1 });
+      const refreshTokenCreate = vi.fn();
+      const refreshTokenSave = vi.fn();
+
+      const managerMock = {
+        query: vi.fn().mockResolvedValue([]),
+        getRepository: vi.fn().mockImplementation((entity: unknown) => {
+          if (
+            entity === RefreshToken ||
+            (typeof entity === 'function' && entity.name === 'RefreshToken')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(initialToken),
+              update: refreshTokensUpdate,
+              create: refreshTokenCreate,
+              save: refreshTokenSave,
+            };
+          }
+          if (
+            entity === User ||
+            (typeof entity === 'function' && entity.name === 'User')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(user),
+            };
+          }
+          return {};
+        }),
+      };
+
+      dataSourceMock.transaction.mockImplementation(
+        async (cb: (m: unknown) => Promise<unknown>) => {
+          return await cb(managerMock);
+        },
+      );
+
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue([]);
+
+      await expect(
+        authService.refresh(rawToken, '127.0.0.1', 'Vitest-Agent'),
+      ).rejects.toThrow(UnauthorizedException);
+
+      // Comprobar que revoca la familia
+      expect(refreshTokensUpdate).toHaveBeenCalledWith(
+        { familyId, revokedAt: expect.anything() },
+        { revokedAt: expect.any(Date) },
+      );
+      // No rota el token
+      expect(refreshTokenCreate).not.toHaveBeenCalled();
+      expect(refreshTokenSave).not.toHaveBeenCalled();
+      // No emite eventos de auditoría espurios
+      expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
+
+    it('rotación exitosa en sesión pendiente no genera ningún evento de auditoría en la transacción', async () => {
+      const rawToken = 'test-raw-refresh-token';
+      const familyId = 'family-test-uuid';
+      const userId = 'u-pending-test';
+
+      const initialToken = {
+        id: 'rt-1',
+        userId,
+        familyId,
+        tokenHash: 'dummy-hash',
+        organizationId: null,
+        expiresAt: new Date(Date.now() + 100000),
+        revokedAt: null,
+      } as RefreshToken;
+
+      refreshTokenRepoMock.findOne.mockResolvedValue(initialToken);
+
+      const user = {
+        id: userId,
+        email: 'pending@example.com',
+        fullName: 'Pending User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+      } as User;
+
+      const orgOptions = [
+        {
+          id: 'org-1',
+          name: 'MSP Test',
+          slug: 'msp-test',
+          type: OrganizationType.MSP,
+          mspId: 'org-1',
+          role: Role.MSP_ADMIN,
+        },
+      ];
+
+      const refreshTokenCreate = vi.fn().mockImplementation((dto) => dto);
+      const refreshTokenSave = vi
+        .fn()
+        .mockImplementation(async (entity) => entity);
+
+      const managerMock = {
+        query: vi.fn().mockResolvedValue([]),
+        getRepository: vi.fn().mockImplementation((entity: unknown) => {
+          if (
+            entity === RefreshToken ||
+            (typeof entity === 'function' && entity.name === 'RefreshToken')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(initialToken),
+              create: refreshTokenCreate,
+              save: refreshTokenSave,
+            };
+          }
+          if (
+            entity === User ||
+            (typeof entity === 'function' && entity.name === 'User')
+          ) {
+            return {
+              findOne: vi.fn().mockResolvedValue(user),
+            };
+          }
+          return {};
+        }),
+      };
+
+      dataSourceMock.transaction.mockImplementation(
+        async (cb: (m: unknown) => Promise<unknown>) => {
+          return await cb(managerMock);
+        },
+      );
+
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(orgOptions);
+
+      const result = await authService.refresh(
+        rawToken,
+        '127.0.0.1',
+        'Vitest-Agent',
+      );
+
+      expect(result.rawRefreshToken).toBeDefined();
+      expect(result.session.requiresOrganizationSelection).toBe(true);
+      expect(result.session.accessToken).toBeNull();
+      expect(result.session.organizations).toEqual(orgOptions);
+      expect(refreshTokenCreate).toHaveBeenCalled();
+      expect(refreshTokenSave).toHaveBeenCalled();
+      // Sin eventos de auditoría por rotación
+      expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
   });
 });

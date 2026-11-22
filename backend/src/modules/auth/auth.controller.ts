@@ -6,6 +6,7 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -124,9 +125,14 @@ export class AuthController {
 
       return session;
     } catch (error: unknown) {
-      res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
-        path: '/api/auth',
-      });
+      if (error instanceof UnauthorizedException) {
+        res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
+          path: '/api/auth',
+        });
+      }
       throw error;
     }
   }
