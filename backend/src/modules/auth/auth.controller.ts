@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
@@ -22,6 +23,7 @@ import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
+import { OrganizationsResponseDto } from './dto/organization-option.dto.js';
 import { SessionResponseDto } from './dto/session-response.dto.js';
 
 const REFRESH_TOKEN_COOKIE_NAME = 'nexo_rt';
@@ -126,14 +128,82 @@ export class AuthController {
       return session;
     } catch (error: unknown) {
       if (error instanceof UnauthorizedException) {
-        res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          path: '/api/auth',
-        });
+        this.clearSessionCookie(res);
       }
       throw error;
     }
+  }
+
+  @Public()
+  @Get('me')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Obtener información de la sesión actual',
+    description:
+      'Valida la cookie nexo_rt y retorna los datos del usuario, el estado de selección, la organización activa y las organizaciones disponibles.',
+  })
+  @ApiCookieAuth('cookieAuth')
+  @ApiOkResponse({
+    description: 'Sesión activa o pendiente obtenida exitosamente',
+    type: SessionResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Sesión inválida o expirada',
+  })
+  async getMe(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<SessionResponseDto> {
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+
+    try {
+      return await this.authService.getMe(rawRefreshToken);
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedException) {
+        this.clearSessionCookie(res);
+      }
+      throw error;
+    }
+  }
+
+  @Public()
+  @Get('organizations')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Listar organizaciones seleccionables',
+    description:
+      'Retorna la lista de organizaciones seleccionables para el usuario autenticado según la cookie nexo_rt y la precedencia de membresías.',
+  })
+  @ApiCookieAuth('cookieAuth')
+  @ApiOkResponse({
+    description: 'Lista de organizaciones obtenida exitosamente',
+    type: OrganizationsResponseDto,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Sesión inválida o expirada',
+  })
+  async getOrganizations(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OrganizationsResponseDto> {
+    const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+
+    try {
+      return await this.authService.getOrganizations(rawRefreshToken);
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedException) {
+        this.clearSessionCookie(res);
+      }
+      throw error;
+    }
+  }
+
+  private clearSessionCookie(res: Response): void {
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/api/auth',
+    });
   }
 }

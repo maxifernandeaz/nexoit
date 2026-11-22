@@ -5,12 +5,13 @@ import bcrypt from 'bcrypt';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { acquireFamilyAdvisoryLock } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
-import { Role } from '../../database/entities/enums.js';
+import { OrganizationStatus, Role } from '../../database/entities/enums.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { LoginDto } from './dto/login.dto.js';
+import { OrganizationsResponseDto } from './dto/organization-option.dto.js';
 import { SessionResponseDto } from './dto/session-response.dto.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
@@ -35,6 +36,8 @@ export class AuthService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @InjectRepository(Organization)
+    private readonly organizationRepository: Repository<Organization>,
     @InjectRepository(RefreshToken)
     private readonly refreshTokenRepository: Repository<RefreshToken>,
     private readonly dataSource: DataSource,
@@ -594,5 +597,216 @@ export class AuthService {
       session: result.session,
       rawRefreshToken: result.rawRefreshToken,
     };
+  }
+
+  async getMe(
+    rawRefreshToken: string | undefined,
+  ): Promise<SessionResponseDto> {
+    const token = await this.validateSessionToken(rawRefreshToken);
+
+    const user = await this.userRepository.findOne({
+      where: { id: token.userId },
+      withDeleted: false,
+    });
+
+    if (!user || !user.isActive || user.deletedAt !== null) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    // Caso 1: PLATFORM_ADMIN
+    if (user.platformRole === Role.PLATFORM_ADMIN) {
+      return {
+        accessToken: null,
+        expiresIn: null,
+        tokenType: null,
+        requiresOrganizationSelection: false,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          platformRole: Role.PLATFORM_ADMIN,
+        },
+        activeOrganization: null,
+        organizations: [],
+      };
+    }
+
+    // Caso 2: Sesión pendiente (token.organizationId === null)
+    if (token.organizationId === null) {
+      const organizations =
+        await this.sessionService.getSelectableOrganizations(user);
+
+      if (organizations.length === 0) {
+        throw new UnauthorizedException({
+          statusCode: 401,
+          message: 'Sesión inválida o expirada',
+        });
+      }
+
+      return {
+        accessToken: null,
+        expiresIn: null,
+        tokenType: null,
+        requiresOrganizationSelection: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          platformRole: null,
+        },
+        activeOrganization: null,
+        organizations,
+      };
+    }
+
+    // Caso 3: Sesión con organización activa (token.organizationId !== null)
+    const effectiveContext =
+      await this.sessionService.resolveEffectiveContext(
+        user.id,
+        token.organizationId,
+      );
+
+    if (!effectiveContext) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const activeOrg = await this.organizationRepository.findOne({
+      where: { id: effectiveContext.orgId },
+      withDeleted: false,
+    });
+
+    if (
+      !activeOrg ||
+      activeOrg.status !== OrganizationStatus.ACTIVE ||
+      activeOrg.deletedAt !== null
+    ) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const organizations =
+      await this.sessionService.getSelectableOrganizations(user);
+
+    return {
+      accessToken: null,
+      expiresIn: null,
+      tokenType: null,
+      requiresOrganizationSelection: false,
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        platformRole: null,
+      },
+      activeOrganization: {
+        id: activeOrg.id,
+        name: activeOrg.name,
+        slug: activeOrg.slug,
+        type: activeOrg.type,
+        mspId: effectiveContext.mspId,
+        role: effectiveContext.role,
+      },
+      organizations,
+    };
+  }
+
+  async getOrganizations(
+    rawRefreshToken: string | undefined,
+  ): Promise<OrganizationsResponseDto> {
+    const token = await this.validateSessionToken(rawRefreshToken);
+
+    const user = await this.userRepository.findOne({
+      where: { id: token.userId },
+      withDeleted: false,
+    });
+
+    if (!user || !user.isActive || user.deletedAt !== null) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    // Caso PLATFORM_ADMIN: { organizations: [] }
+    if (user.platformRole === Role.PLATFORM_ADMIN) {
+      return { organizations: [] };
+    }
+
+    // Si tiene organización activa, revalidar que la sesión activa siga siendo válida
+    if (token.organizationId !== null) {
+      const effectiveContext =
+        await this.sessionService.resolveEffectiveContext(
+          user.id,
+          token.organizationId,
+        );
+
+      if (!effectiveContext) {
+        throw new UnauthorizedException({
+          statusCode: 401,
+          message: 'Sesión inválida o expirada',
+        });
+      }
+    }
+
+    const organizations =
+      await this.sessionService.getSelectableOrganizations(user);
+
+    if (organizations.length === 0) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    return { organizations };
+  }
+
+  private async validateSessionToken(
+    rawRefreshToken: string | undefined,
+  ): Promise<RefreshToken> {
+    if (
+      !rawRefreshToken ||
+      typeof rawRefreshToken !== 'string' ||
+      rawRefreshToken.trim() === ''
+    ) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const tokenHash = createHash('sha256')
+      .update(rawRefreshToken)
+      .digest('hex');
+
+    const token = await this.refreshTokenRepository.findOne({
+      where: { tokenHash },
+    });
+
+    if (!token) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    const now = new Date();
+
+    if (token.revokedAt !== null || token.expiresAt.getTime() <= now.getTime()) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    }
+
+    return token;
   }
 }

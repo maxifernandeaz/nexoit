@@ -4,9 +4,11 @@ import bcrypt from 'bcrypt';
 import type { DataSource, Repository } from 'typeorm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  OrganizationStatus,
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
+import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import type { AuditService } from '../audit/audit.service.js';
@@ -18,6 +20,10 @@ describe('AuthService', () => {
   let authService: AuthService;
   let userRepoMock: {
     createQueryBuilder: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+  };
+  let organizationRepoMock: {
+    findOne: ReturnType<typeof vi.fn>;
   };
   let refreshTokenRepoMock: {
     create: ReturnType<typeof vi.fn>;
@@ -26,6 +32,7 @@ describe('AuthService', () => {
   };
   let sessionServiceMock: {
     getSelectableOrganizations: ReturnType<typeof vi.fn>;
+    resolveEffectiveContext: ReturnType<typeof vi.fn>;
   };
   let tokenServiceMock: {
     generateAccessToken: ReturnType<typeof vi.fn>;
@@ -46,6 +53,11 @@ describe('AuthService', () => {
 
     userRepoMock = {
       createQueryBuilder: vi.fn(),
+      findOne: vi.fn(),
+    };
+
+    organizationRepoMock = {
+      findOne: vi.fn(),
     };
 
     refreshTokenRepoMock = {
@@ -59,6 +71,7 @@ describe('AuthService', () => {
 
     sessionServiceMock = {
       getSelectableOrganizations: vi.fn(),
+      resolveEffectiveContext: vi.fn(),
     };
 
     tokenServiceMock = {
@@ -76,6 +89,7 @@ describe('AuthService', () => {
 
     authService = new AuthService(
       userRepoMock as unknown as Repository<User>,
+      organizationRepoMock as unknown as Repository<Organization>,
       refreshTokenRepoMock as unknown as Repository<RefreshToken>,
       dataSourceMock as unknown as DataSource,
       sessionServiceMock as unknown as SessionService,
@@ -532,6 +546,409 @@ describe('AuthService', () => {
       expect(refreshTokenSave).toHaveBeenCalled();
       // Sin eventos de auditoría por rotación
       expect(auditServiceMock.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getMe', () => {
+    const rawToken = 'valid-raw-refresh-token-base64url';
+    const userId = 'user-uuid-1';
+    const validExpiresAt = new Date(Date.now() + 1000000);
+
+    it('rechaza con 401 si el refresh token está ausente o vacío', async () => {
+      await expect(authService.getMe(undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      await expect(authService.getMe('')).rejects.toThrow(
+        UnauthorizedException,
+      );
+      await expect(authService.getMe('   ')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si el refresh token no existe en base de datos', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue(null);
+
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si el refresh token está revocado', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        expiresAt: validExpiresAt,
+        revokedAt: new Date(),
+      });
+
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si el refresh token está expirado', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        expiresAt: new Date(Date.now() - 1000),
+        revokedAt: null,
+      });
+
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si el usuario no existe, está inactivo o fue eliminado', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue(null);
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        isActive: false,
+        deletedAt: null,
+      });
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        isActive: true,
+        deletedAt: new Date(),
+      });
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('retorna sesión de PLATFORM_ADMIN con organizations vacía y sin organización activa', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: null,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'admin@platform.com',
+        fullName: 'Platform Admin',
+        platformRole: Role.PLATFORM_ADMIN,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      const res = await authService.getMe(rawToken);
+
+      expect(res.accessToken).toBeNull();
+      expect(res.expiresIn).toBeNull();
+      expect(res.tokenType).toBeNull();
+      expect(res.requiresOrganizationSelection).toBe(false);
+      expect(res.activeOrganization).toBeNull();
+      expect(res.organizations).toEqual([]);
+      expect(res.user.platformRole).toBe(Role.PLATFORM_ADMIN);
+      expect(refreshTokenRepoMock.save).not.toHaveBeenCalled();
+    });
+
+    it('retorna sesión pendiente con lista viva de organizaciones seleccionables', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: null,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      const user = {
+        id: userId,
+        email: 'user@example.com',
+        fullName: 'Normal User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      };
+      userRepoMock.findOne.mockResolvedValue(user);
+
+      const orgs = [
+        {
+          id: 'org-1',
+          name: 'MSP One',
+          slug: 'msp-one',
+          type: OrganizationType.MSP,
+          mspId: 'org-1',
+          role: Role.MSP_ADMIN,
+        },
+      ];
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(orgs);
+
+      const res = await authService.getMe(rawToken);
+
+      expect(res.accessToken).toBeNull();
+      expect(res.expiresIn).toBeNull();
+      expect(res.tokenType).toBeNull();
+      expect(res.requiresOrganizationSelection).toBe(true);
+      expect(res.activeOrganization).toBeNull();
+      expect(res.organizations).toEqual(orgs);
+      expect(refreshTokenRepoMock.save).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con 401 si un usuario normal en sesión pendiente ya no tiene organizaciones seleccionables', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: null,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'user@example.com',
+        fullName: 'Normal User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue([]);
+
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si un usuario con organización activa pierde la validez de su contexto efectivo', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: 'org-1',
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'user@example.com',
+        fullName: 'Normal User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue(null);
+
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si la organización activa fue suspendida o eliminada en base de datos', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: 'org-1',
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'user@example.com',
+        fullName: 'Normal User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue({
+        orgId: 'org-1',
+        mspId: 'org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      organizationRepoMock.findOne.mockResolvedValue({
+        id: 'org-1',
+        status: OrganizationStatus.SUSPENDED,
+        deletedAt: null,
+      });
+
+      await expect(authService.getMe(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('retorna sesión con organización activa y lista viva de organizaciones seleccionables', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: 'org-1',
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'user@example.com',
+        fullName: 'Normal User',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue({
+        orgId: 'org-1',
+        mspId: 'org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      organizationRepoMock.findOne.mockResolvedValue({
+        id: 'org-1',
+        name: 'MSP Active',
+        slug: 'msp-active',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+        deletedAt: null,
+      });
+
+      const orgs = [
+        {
+          id: 'org-1',
+          name: 'MSP Active',
+          slug: 'msp-active',
+          type: OrganizationType.MSP,
+          mspId: 'org-1',
+          role: Role.MSP_ADMIN,
+        },
+      ];
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(orgs);
+
+      const res = await authService.getMe(rawToken);
+
+      expect(res.accessToken).toBeNull();
+      expect(res.expiresIn).toBeNull();
+      expect(res.tokenType).toBeNull();
+      expect(res.requiresOrganizationSelection).toBe(false);
+      expect(res.activeOrganization).toEqual({
+        id: 'org-1',
+        name: 'MSP Active',
+        slug: 'msp-active',
+        type: OrganizationType.MSP,
+        mspId: 'org-1',
+        role: Role.MSP_ADMIN,
+      });
+      expect(res.organizations).toEqual(orgs);
+      expect(refreshTokenRepoMock.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getOrganizations', () => {
+    const rawToken = 'valid-raw-refresh-token-base64url';
+    const userId = 'user-uuid-1';
+    const validExpiresAt = new Date(Date.now() + 1000000);
+
+    it('retorna lista vacía para PLATFORM_ADMIN', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: null,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'admin@platform.com',
+        platformRole: Role.PLATFORM_ADMIN,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      const res = await authService.getOrganizations(rawToken);
+      expect(res).toEqual({ organizations: [] });
+      expect(refreshTokenRepoMock.save).not.toHaveBeenCalled();
+    });
+
+    it('retorna las organizaciones seleccionables para un usuario normal', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: null,
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'user@example.com',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      const orgs = [
+        {
+          id: 'org-1',
+          name: 'MSP Test',
+          slug: 'msp-test',
+          type: OrganizationType.MSP,
+          mspId: 'org-1',
+          role: Role.MSP_ADMIN,
+        },
+      ];
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(orgs);
+
+      const res = await authService.getOrganizations(rawToken);
+      expect(res).toEqual({ organizations: orgs });
+      expect(refreshTokenRepoMock.save).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con 401 si el usuario con organización activa pierde la validez de la misma', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        organizationId: 'org-1',
+        expiresAt: validExpiresAt,
+        revokedAt: null,
+      });
+
+      userRepoMock.findOne.mockResolvedValue({
+        id: userId,
+        email: 'user@example.com',
+        platformRole: null,
+        isActive: true,
+        deletedAt: null,
+      });
+
+      sessionServiceMock.resolveEffectiveContext.mockResolvedValue(null);
+
+      await expect(authService.getOrganizations(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rechaza con 401 si no hay sesión válida o token revocado', async () => {
+      refreshTokenRepoMock.findOne.mockResolvedValue({
+        id: 'rt-1',
+        userId,
+        expiresAt: validExpiresAt,
+        revokedAt: new Date(),
+      });
+
+      await expect(authService.getOrganizations(rawToken)).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 });
