@@ -105,4 +105,5 @@ Cada dominio funcional vive en `src/modules/<modulo>/`. Los DTOs van dentro de c
 - El `tenantId` se obtiene del contexto de autenticación validado en el backend.
 - Nunca confiar en un `tenantId` enviado por el frontend sin validación.
 - Toda consulta verifica pertenencia y autorización.
-- Permisos se comprueban en el backend, no solo en el frontend.
+- Permisos se comprueban en el backend, no solo en el frontend
+
