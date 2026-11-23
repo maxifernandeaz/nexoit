@@ -83,8 +83,25 @@ describe('AuthService', () => {
       record: vi.fn().mockResolvedValue({ id: 'audit-id' }),
     };
 
+    const defaultManagerMock = {
+      query: vi.fn().mockResolvedValue([]),
+      getRepository: vi.fn((entity: unknown) => {
+        if (entity === User) return userRepoMock;
+        if (entity === Organization) return organizationRepoMock;
+        if (entity === RefreshToken) return refreshTokenRepoMock;
+        return {
+          findOne: vi.fn(),
+          save: vi.fn(),
+          create: vi.fn(),
+          update: vi.fn(),
+        };
+      }),
+    };
+
     dataSourceMock = {
-      transaction: vi.fn(),
+      transaction: vi.fn().mockImplementation(
+        async (cb: (m: unknown) => Promise<unknown>) => cb(defaultManagerMock),
+      ),
     };
 
     authService = new AuthService(
@@ -99,6 +116,7 @@ describe('AuthService', () => {
   });
 
   function mockUserQueryBuilder(userToReturn: User | null) {
+    userRepoMock.findOne.mockResolvedValue(userToReturn);
     const qb = {
       addSelect: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),

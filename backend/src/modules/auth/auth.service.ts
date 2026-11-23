@@ -7,9 +7,13 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
 import { DataSource, IsNull, Repository } from 'typeorm';
-import { acquireFamilyAdvisoryLock } from '../../common/utils/advisory-lock.util.js';
+import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
-import { OrganizationStatus, Role } from '../../database/entities/enums.js';
+import {
+  OrganizationStatus,
+  OrganizationType,
+  Role,
+} from '../../database/entities/enums.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
 import { User } from '../../database/entities/user.entity.js';
@@ -149,144 +153,191 @@ export class AuthService {
       });
     }
 
-    // 6. Caso PLATFORM_ADMIN: flujo independiente sin requerir organizaciones
-    if (user.platformRole === Role.PLATFORM_ADMIN) {
-      const rawRefreshToken = randomBytes(32).toString('base64url');
-      const tokenHash = createHash('sha256')
-        .update(rawRefreshToken)
-        .digest('hex');
-      const familyId = randomUUID();
-      const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    // 6. Transacción con advisory locks para revalidación de usuario, organizaciones y emisión de sesión
+    const result = await runWithTransactionRetry(async () => {
+      return await this.dataSource.transaction(async (manager) => {
+        await acquireAdvisoryLocks(manager, [`user:${user.id}`]);
 
-      const refreshToken = this.refreshTokenRepository.create({
-        userId: user.id,
-        familyId,
-        tokenHash,
-        organizationId: null,
-        expiresAt,
-        revokedAt: null,
-      });
-      await this.refreshTokenRepository.save(refreshToken);
+        // Revalidar usuario dentro de la transacción tras adquirir los locks
+        const txUser = await manager.getRepository(User).findOne({
+          where: { id: user.id },
+          withDeleted: true,
+        });
 
-      const accessToken = this.tokenService.generateAccessToken({
-        userId: user.id,
-        orgId: null,
-        mspId: null,
-        role: null,
-        platformRole: Role.PLATFORM_ADMIN,
-        sessionVersion: user.sessionVersion,
-      });
-      const expiresIn = this.tokenService.getTtlSeconds();
+        if (!txUser || !txUser.isActive || txUser.deletedAt !== null) {
+          await this.auditService.record({
+            action: 'auth.login_failed',
+            entityType: 'User',
+            entityId: user.id,
+            userId: user.id,
+            actorUserId: null,
+            organizationId: null,
+            metadata: {
+              reason: 'invalid_credentials',
+              emailHash,
+            },
+            ipAddress,
+            userAgent,
+          });
 
-      await this.auditService.record({
-        action: 'auth.login_succeeded',
-        entityType: 'User',
-        entityId: user.id,
-        userId: user.id,
-        actorUserId: user.id,
-        organizationId: null,
-        metadata: {
-          platform: true,
-        },
-        ipAddress,
-        userAgent,
-      });
+          return { status: 'invalid_credentials' as const };
+        }
 
-      return {
-        rawRefreshToken,
-        session: {
-          accessToken,
-          expiresIn,
-          tokenType: 'Bearer',
-          requiresOrganizationSelection: false,
-          user: {
-            id: user.id,
-            email: user.email,
-            fullName: user.fullName,
+        // Caso PLATFORM_ADMIN: flujo independiente sin requerir organizaciones
+        if (txUser.platformRole === Role.PLATFORM_ADMIN) {
+          const rawRefreshToken = randomBytes(32).toString('base64url');
+          const tokenHash = createHash('sha256')
+            .update(rawRefreshToken)
+            .digest('hex');
+          const familyId = randomUUID();
+          const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+
+          const refreshToken = manager.getRepository(RefreshToken).create({
+            userId: txUser.id,
+            familyId,
+            tokenHash,
+            organizationId: null,
+            expiresAt,
+            revokedAt: null,
+          });
+          await manager.getRepository(RefreshToken).save(refreshToken);
+
+          const accessToken = this.tokenService.generateAccessToken({
+            userId: txUser.id,
+            orgId: null,
+            mspId: null,
+            role: null,
             platformRole: Role.PLATFORM_ADMIN,
+            sessionVersion: txUser.sessionVersion,
+          });
+          const expiresIn = this.tokenService.getTtlSeconds();
+
+          await this.auditService.record({
+            action: 'auth.login_succeeded',
+            entityType: 'User',
+            entityId: txUser.id,
+            userId: txUser.id,
+            actorUserId: txUser.id,
+            organizationId: null,
+            metadata: {
+              platform: true,
+            },
+            ipAddress,
+            userAgent,
+          });
+
+          return {
+            status: 'success' as const,
+            data: {
+              rawRefreshToken,
+              session: {
+                accessToken,
+                expiresIn,
+                tokenType: 'Bearer' as const,
+                requiresOrganizationSelection: false,
+                user: {
+                  id: txUser.id,
+                  email: txUser.email,
+                  fullName: txUser.fullName,
+                  platformRole: Role.PLATFORM_ADMIN,
+                },
+                activeOrganization: null,
+                organizations: [],
+              },
+            },
+          };
+        }
+
+        // Usuario normal: calcular organizaciones seleccionables dentro de la transacción
+        const organizations =
+          await this.sessionService.getSelectableOrganizations(txUser, manager);
+
+        // Si no tiene organizaciones seleccionables -> 401 genérico sin crear sesión
+        if (organizations.length === 0) {
+          await this.auditService.record({
+            action: 'auth.login_failed',
+            entityType: 'User',
+            entityId: txUser.id,
+            userId: txUser.id,
+            actorUserId: null,
+            organizationId: null,
+            metadata: {
+              reason: 'no_selectable_organizations',
+              emailHash,
+            },
+            ipAddress,
+            userAgent,
+          });
+
+          return { status: 'no_selectable_organizations' as const };
+        }
+
+        // Si tiene 1 o más organizaciones -> crear familia pendiente
+        const rawRefreshToken = randomBytes(32).toString('base64url');
+        const tokenHash = createHash('sha256')
+          .update(rawRefreshToken)
+          .digest('hex');
+        const familyId = randomUUID();
+        const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+
+        const refreshToken = manager.getRepository(RefreshToken).create({
+          userId: txUser.id,
+          familyId,
+          tokenHash,
+          organizationId: null,
+          expiresAt,
+          revokedAt: null,
+        });
+        await manager.getRepository(RefreshToken).save(refreshToken);
+
+        await this.auditService.record({
+          action: 'auth.login_succeeded',
+          entityType: 'User',
+          entityId: txUser.id,
+          userId: txUser.id,
+          actorUserId: txUser.id,
+          organizationId: null,
+          metadata: {
+            platform: false,
           },
-          activeOrganization: null,
-          organizations: [],
-        },
-      };
-    }
+          ipAddress,
+          userAgent,
+        });
 
-    // 7. Usuario normal: calcular organizaciones seleccionables
-    const organizations =
-      await this.sessionService.getSelectableOrganizations(user);
-
-    // Si no tiene organizaciones seleccionables -> 401 genérico sin crear sesión
-    if (organizations.length === 0) {
-      await this.auditService.record({
-        action: 'auth.login_failed',
-        entityType: 'User',
-        entityId: user.id,
-        userId: user.id,
-        actorUserId: null,
-        organizationId: null,
-        metadata: {
-          reason: 'no_selectable_organizations',
-          emailHash,
-        },
-        ipAddress,
-        userAgent,
+        return {
+          status: 'success' as const,
+          data: {
+            rawRefreshToken,
+            session: {
+              accessToken: null,
+              expiresIn: null,
+              tokenType: null,
+              requiresOrganizationSelection: true,
+              user: {
+                id: txUser.id,
+                email: txUser.email,
+                fullName: txUser.fullName,
+                platformRole: null,
+              },
+              activeOrganization: null,
+              organizations,
+            },
+          },
+        };
       });
+    });
 
+    if (
+      result.status === 'invalid_credentials' ||
+      result.status === 'no_selectable_organizations'
+    ) {
       throw new UnauthorizedException({
         statusCode: 401,
         message: 'Credenciales inválidas',
       });
     }
 
-    // Si tiene 1 o más organizaciones -> crear familia pendiente
-    const rawRefreshToken = randomBytes(32).toString('base64url');
-    const tokenHash = createHash('sha256')
-      .update(rawRefreshToken)
-      .digest('hex');
-    const familyId = randomUUID();
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-
-    const refreshToken = this.refreshTokenRepository.create({
-      userId: user.id,
-      familyId,
-      tokenHash,
-      organizationId: null,
-      expiresAt,
-      revokedAt: null,
-    });
-    await this.refreshTokenRepository.save(refreshToken);
-
-    await this.auditService.record({
-      action: 'auth.login_succeeded',
-      entityType: 'User',
-      entityId: user.id,
-      userId: user.id,
-      actorUserId: user.id,
-      organizationId: null,
-      metadata: {
-        platform: false,
-      },
-      ipAddress,
-      userAgent,
-    });
-
-    return {
-      rawRefreshToken,
-      session: {
-        accessToken: null,
-        expiresIn: null,
-        tokenType: null,
-        requiresOrganizationSelection: true,
-        user: {
-          id: user.id,
-          email: user.email,
-          fullName: user.fullName,
-          platformRole: null,
-        },
-        activeOrganization: null,
-        organizations,
-      },
-    };
+    return result.data;
   }
 
   async refresh(
@@ -320,9 +371,25 @@ export class AuthService {
       });
     }
 
+    const lockResources = [
+      `family:${initialToken.familyId}`,
+      `user:${initialToken.userId}`,
+    ];
+
+    if (initialToken.organizationId) {
+      lockResources.push(`org:${initialToken.organizationId}`);
+      const currentOrg = await this.organizationRepository.findOne({
+        where: { id: initialToken.organizationId },
+        select: { id: true, type: true, mspId: true },
+      });
+      if (currentOrg?.type === OrganizationType.CLIENT && currentOrg.mspId) {
+        lockResources.push(`org:${currentOrg.mspId}`);
+      }
+    }
+
     const result = await runWithTransactionRetry(async () => {
       return await this.dataSource.transaction(async (manager) => {
-        await acquireFamilyAdvisoryLock(manager, initialToken.familyId);
+        await acquireAdvisoryLocks(manager, lockResources);
 
         const token = await manager.getRepository(RefreshToken).findOne({
           where: { id: initialToken.id },
@@ -641,9 +708,23 @@ export class AuthService {
       });
     }
 
+    const lockResources = [
+      `family:${initialToken.familyId}`,
+      `user:${initialToken.userId}`,
+      `org:${dto.organizationId}`,
+    ];
+
+    const targetOrgInfo = await this.organizationRepository.findOne({
+      where: { id: dto.organizationId },
+      select: { id: true, type: true, mspId: true },
+    });
+    if (targetOrgInfo?.type === OrganizationType.CLIENT && targetOrgInfo.mspId) {
+      lockResources.push(`org:${targetOrgInfo.mspId}`);
+    }
+
     const result = await runWithTransactionRetry(async () => {
       return await this.dataSource.transaction(async (manager) => {
-        await acquireFamilyAdvisoryLock(manager, initialToken.familyId);
+        await acquireAdvisoryLocks(manager, lockResources);
 
         const token = await manager.getRepository(RefreshToken).findOne({
           where: { id: initialToken.id },
@@ -655,8 +736,20 @@ export class AuthService {
 
         const now = new Date();
 
-        // 1. Detección de reúso: el token presentado ya fue revocado
+        // 1. Detección de reúso vs selección concurrente legítima sobre el mismo token pendiente
         if (token.revokedAt !== null) {
+          const isConcurrentSelect =
+            initialToken.revokedAt === null &&
+            token.organizationId === null;
+
+          if (isConcurrentSelect) {
+            // Carrera concurrente legítima de selección sobre el mismo token pendiente:
+            // una selección previa ya ganó e invalidó este token. Respondemos 401 al
+            // perdedor sin revocar toda la familia para preservar el token emitido por el
+            // ganador (Spec 03 líneas 449 y 720).
+            return { status: 'unauthorized' as const };
+          }
+
           await manager.getRepository(RefreshToken).update(
             {
               familyId: token.familyId,
@@ -1081,7 +1174,10 @@ export class AuthService {
 
     await runWithTransactionRetry(async () => {
       await this.dataSource.transaction(async (manager) => {
-        await acquireFamilyAdvisoryLock(manager, initialToken.familyId);
+        await acquireAdvisoryLocks(manager, [
+          `family:${initialToken.familyId}`,
+          `user:${initialToken.userId}`,
+        ]);
 
         const token = await manager.getRepository(RefreshToken).findOne({
           where: { id: initialToken.id },
