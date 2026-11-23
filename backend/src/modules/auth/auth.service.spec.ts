@@ -44,6 +44,10 @@ describe('AuthService', () => {
   let dataSourceMock: {
     transaction: ReturnType<typeof vi.fn>;
   };
+  let defaultManagerMock: {
+    query: ReturnType<typeof vi.fn>;
+    getRepository: ReturnType<typeof vi.fn>;
+  };
 
   const validPassword = 'SecurePassword123!';
   let validPasswordHash: string;
@@ -83,7 +87,7 @@ describe('AuthService', () => {
       record: vi.fn().mockResolvedValue({ id: 'audit-id' }),
     };
 
-    const defaultManagerMock = {
+    defaultManagerMock = {
       query: vi.fn().mockResolvedValue([]),
       getRepository: vi.fn((entity: unknown) => {
         if (entity === User) return userRepoMock;
@@ -295,6 +299,7 @@ describe('AuthService', () => {
           platform: true,
         },
       }),
+      defaultManagerMock,
     );
   });
 
@@ -327,6 +332,7 @@ describe('AuthService', () => {
           reason: 'no_selectable_organizations',
         }),
       }),
+      defaultManagerMock,
     );
   });
 
@@ -389,6 +395,7 @@ describe('AuthService', () => {
           platform: false,
         },
       }),
+      defaultManagerMock,
     );
   });
 

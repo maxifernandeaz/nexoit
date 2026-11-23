@@ -165,20 +165,23 @@ export class AuthService {
         });
 
         if (!txUser || !txUser.isActive || txUser.deletedAt !== null) {
-          await this.auditService.record({
-            action: 'auth.login_failed',
-            entityType: 'User',
-            entityId: user.id,
-            userId: user.id,
-            actorUserId: null,
-            organizationId: null,
-            metadata: {
-              reason: 'invalid_credentials',
-              emailHash,
+          await this.auditService.record(
+            {
+              action: 'auth.login_failed',
+              entityType: 'User',
+              entityId: user.id,
+              userId: user.id,
+              actorUserId: null,
+              organizationId: null,
+              metadata: {
+                reason: 'invalid_credentials',
+                emailHash,
+              },
+              ipAddress,
+              userAgent,
             },
-            ipAddress,
-            userAgent,
-          });
+            manager,
+          );
 
           return { status: 'invalid_credentials' as const };
         }
@@ -212,19 +215,22 @@ export class AuthService {
           });
           const expiresIn = this.tokenService.getTtlSeconds();
 
-          await this.auditService.record({
-            action: 'auth.login_succeeded',
-            entityType: 'User',
-            entityId: txUser.id,
-            userId: txUser.id,
-            actorUserId: txUser.id,
-            organizationId: null,
-            metadata: {
-              platform: true,
+          await this.auditService.record(
+            {
+              action: 'auth.login_succeeded',
+              entityType: 'User',
+              entityId: txUser.id,
+              userId: txUser.id,
+              actorUserId: txUser.id,
+              organizationId: null,
+              metadata: {
+                platform: true,
+              },
+              ipAddress,
+              userAgent,
             },
-            ipAddress,
-            userAgent,
-          });
+            manager,
+          );
 
           return {
             status: 'success' as const,
@@ -254,20 +260,23 @@ export class AuthService {
 
         // Si no tiene organizaciones seleccionables -> 401 genérico sin crear sesión
         if (organizations.length === 0) {
-          await this.auditService.record({
-            action: 'auth.login_failed',
-            entityType: 'User',
-            entityId: txUser.id,
-            userId: txUser.id,
-            actorUserId: null,
-            organizationId: null,
-            metadata: {
-              reason: 'no_selectable_organizations',
-              emailHash,
+          await this.auditService.record(
+            {
+              action: 'auth.login_failed',
+              entityType: 'User',
+              entityId: txUser.id,
+              userId: txUser.id,
+              actorUserId: null,
+              organizationId: null,
+              metadata: {
+                reason: 'no_selectable_organizations',
+                emailHash,
+              },
+              ipAddress,
+              userAgent,
             },
-            ipAddress,
-            userAgent,
-          });
+            manager,
+          );
 
           return { status: 'no_selectable_organizations' as const };
         }
@@ -290,19 +299,22 @@ export class AuthService {
         });
         await manager.getRepository(RefreshToken).save(refreshToken);
 
-        await this.auditService.record({
-          action: 'auth.login_succeeded',
-          entityType: 'User',
-          entityId: txUser.id,
-          userId: txUser.id,
-          actorUserId: txUser.id,
-          organizationId: null,
-          metadata: {
-            platform: false,
+        await this.auditService.record(
+          {
+            action: 'auth.login_succeeded',
+            entityType: 'User',
+            entityId: txUser.id,
+            userId: txUser.id,
+            actorUserId: txUser.id,
+            organizationId: null,
+            metadata: {
+              platform: false,
+            },
+            ipAddress,
+            userAgent,
           },
-          ipAddress,
-          userAgent,
-        });
+          manager,
+        );
 
         return {
           status: 'success' as const,
