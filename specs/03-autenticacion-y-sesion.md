@@ -665,70 +665,70 @@ No se crean entidades, migraciones, carpetas de frontend ni módulos de dominio 
 
 ## Criterios de aceptación
 
-- [ ] Existe `backend/src/modules/auth/` con controlador, servicios, DTOs y estrategia, y `backend/src/modules/audit/` con `AuditService` de escritura.
-- [ ] `POST /api/auth/login` responde `200` con `accessToken: null` y `requiresOrganizationSelection: true` para un usuario con organizaciones.
-- [ ] `POST /api/auth/login` de un `PLATFORM_ADMIN` responde `200` con access token, `organizations: []` y `requiresOrganizationSelection: false`.
-- [ ] `POST /api/auth/login` de un usuario normal sin organizaciones seleccionables responde `401` con `{ "statusCode": 401, "message": "Credenciales inválidas" }`, no crea familia ni persiste sesión, no emite `Set-Cookie` y audita internamente `auth.login_failed` con `reason: 'no_selectable_organizations'`.
-- [ ] `POST /api/auth/login` con email inexistente y con contraseña incorrecta devuelve el mismo `401` y el mismo cuerpo.
-- [ ] `POST /api/auth/login` rechaza contraseñas mayores a 72 bytes UTF-8 antes de ejecutar bcrypt con `401` genérico y registra `auth.login_failed` con `reason: 'invalid_credentials'`.
-- [ ] El login ejecuta una comparación bcrypt ficticia cuando el email no existe.
-- [ ] La cookie `nexo_rt` se emite con `httpOnly`, `SameSite=Lax`, `Path=/api/auth` y `Max-Age` de 7 días.
-- [ ] La cookie se marca `Secure` solo cuando `NODE_ENV=production`.
-- [ ] El access token usa HS256, incluye los nueve claims definidos, `typ: 'access'` y TTL de `JWT_ACCESS_TTL`.
-- [ ] La verificación rechaza un JWT con `alg: none`, con otro algoritmo o con `typ` distinto de `access`.
-- [ ] El refresh token tiene 32 bytes, se persiste como SHA-256 y nunca aparece en el body ni en logs.
-- [ ] `POST /api/auth/refresh` rota el token, revoca el anterior y emite cookie nueva.
-- [ ] `POST /api/auth/refresh` con un token revocado revoca toda la familia, audita `auth.refresh_reused` y responde `401`.
-- [ ] `POST /api/auth/refresh` con un token expirado revoca la familia y responde `401`.
-- [ ] `POST /api/auth/refresh` de una familia pendiente responde `200` con `accessToken: null` y la lista actualizada.
-- [ ] `POST /api/auth/refresh` de un `PLATFORM_ADMIN` reemite un access token de plataforma.
-- [ ] `POST /api/auth/refresh` sin cookie responde `401` y limpia la cookie.
-- [ ] `POST /api/auth/logout` responde `204` con y sin cookie válida y limpia la cookie con `Path=/api/auth`.
-- [ ] `POST /api/auth/logout` revoca todos los tokens activos de la familia y audita `auth.logout`.
-- [ ] `GET /api/auth/me` funciona en sesión pendiente y devuelve `activeOrganization: null` y la lista de organizaciones.
-- [ ] `GET /api/auth/me` no emite ni rota tokens.
-- [ ] `GET /api/auth/organizations` devuelve `[]` para `PLATFORM_ADMIN`.
-- [ ] `GET /api/auth/organizations` aplica la precedencia de Membership y excluye organizaciones suspendidas o eliminadas.
-- [ ] `POST /api/auth/organizations/select` revoca el token actual y emite uno nuevo con el mismo `familyId` y el `organizationId` de destino.
-- [ ] `POST /api/auth/organizations/select` sobre una organización fuera de ámbito responde `404` y audita `auth.cross_tenant_denied`.
-- [ ] `POST /api/auth/organizations/select` sobre una organización suspendida responde `404`.
-- [ ] Un `CLIENT` con `Membership` en su MSP y en la `CLIENT` recibe el rol de la MSP en `select` y en `organizations`.
-- [ ] Los endpoints con cookie exigen `Origin` permitido y `X-CSRF-Protection: 1`; sin ellos responden `403`.
-- [ ] Las peticiones sin `Origin` se permiten en los endpoints con cookie.
-- [ ] `GET /api/auth/me` y `GET /api/auth/organizations` no exigen cabecera CSRF.
-- [ ] CORS usa la allowlist exacta de `CORS_ORIGIN`, `credentials: true` y sin comodines.
-- [ ] El login se limita a 5 peticiones por minuto por cuenta (email normalizado) y 20 por minuto por IP.
-- [ ] El refresh se limita a 30 peticiones por minuto por IP y el resto a 100 por minuto por IP.
-- [ ] Una petición limitada responde `429` con `Retry-After` y el cuerpo `Demasiadas solicitudes`.
-- [ ] `THROTTLING_ENABLED=false` desactiva el rate limiting.
-- [ ] La política de contraseñas exige 12 caracteres, 72 bytes máximo, 3 de 4 clases y rechaza el email y los tokens del nombre (aplicable en altas y cambios, no en login).
-- [ ] Las contraseñas se almacenan y comparan con bcrypt coste 12.
-- [ ] `JWT_ACCESS_SECRET` con menos de 32 bytes impide el arranque sin imprimir el valor.
-- [ ] `app.set('trust proxy', TRUST_PROXY)` se aplica y `req.ip` alimenta el rate limiting y la auditoría.
-- [ ] `AuditService` registra los seis eventos con `ipAddress` y `userAgent` (truncado de forma segura a un máximo de 512 caracteres por puntos de código Unicode sin partir pares sustitutos) y sin contraseñas, hashes de credenciales ni tokens.
-- [ ] `auth.refresh_reused`, `auth.cross_tenant_denied` y `auth.organization_selected` se escriben en la misma transacción que su efecto.
-- [ ] `TenantContextGuard` rechaza un `ver` distinto de `User.sessionVersion` con `401`.
-- [ ] `TenantContextGuard` rechaza usuario inactivo, organización suspendida y MSP suspendida.
-- [ ] `RolesGuard` autoriza con el rol efectivo de base de datos y no con el claim del token.
-- [ ] `orgId` y `mspId` no se aceptan en body, query ni cabecera en ningún endpoint.
-- [ ] Las transacciones usan `READ COMMITTED` y `pg_advisory_xact_lock` con claves ordenadas ascendentemente.
-- [ ] El reintento solo cubre `40P01` y `40001`, con máximo 3 intentos, y agota con `503`.
-- [ ] Dos `refresh` concurrentes con el mismo token dejan un solo ganador, la familia revocada y un único `auth.refresh_reused`.
-- [ ] `refresh` concurrente con `logout` no deja tokens activos.
-- [ ] `login` concurrente con una revocación por usuario no deja familias válidas.
-- [ ] `select` concurrente con la suspensión de la organización destino no emite access token para ella.
-- [ ] Dos `select` concurrentes dejan un único token activo con un único `organizationId`.
-- [ ] `scripts/setup-test-db.mjs` y `test/helpers/setup-env.ts` validan de forma fail-fast que `TEST_DATABASE_URL` apunte a `nexoit_test` y difiera de la base de desarrollo original antes de conectar o migrar.
-- [ ] `test/helpers/test-db.ts` valida de forma fail-fast `NODE_ENV === 'test'`, URLs a `nexoit_test` y verifica en la conexión activa que `current_database()` sea estrictamente `'nexoit_test'` antes de truncar.
-- [ ] `scripts/setup-test-db.mjs` crea `nexoit_test` desde cero y aplica las migraciones.
-- [ ] `test/helpers/test-db.ts` trunca las seis tablas entre tests tras validar el seguro fail-fast.
-- [ ] `npm test` y `npm run test:e2e` pasan contra `nexoit_test`.
-- [ ] `npx tsc --noEmit` pasa sin errores y sin `any` explícito.
-- [ ] `npm run lint` pasa sin errores.
-- [ ] `npm run migration:show` no reporta pendientes y no se añadió ninguna migración.
-- [ ] `GET /api/health` sigue siendo público y no requiere cookie ni bearer.
-- [ ] Swagger documenta `bearerAuth`, `cookieAuth`, los seis endpoints y sus códigos de error.
-- [ ] `README.md` documenta variables, endpoints, errores, base de test y comandos de verificación.
+- [x] Existe `backend/src/modules/auth/` con controlador, servicios, DTOs y estrategia, y `backend/src/modules/audit/` con `AuditService` de escritura.
+- [x] `POST /api/auth/login` responde `200` con `accessToken: null` y `requiresOrganizationSelection: true` para un usuario con organizaciones.
+- [x] `POST /api/auth/login` de un `PLATFORM_ADMIN` responde `200` con access token, `organizations: []` y `requiresOrganizationSelection: false`.
+- [x] `POST /api/auth/login` de un usuario normal sin organizaciones seleccionables responde `401` con `{ "statusCode": 401, "message": "Credenciales inválidas" }`, no crea familia ni persiste sesión, no emite `Set-Cookie` y audita internamente `auth.login_failed` con `reason: 'no_selectable_organizations'`.
+- [x] `POST /api/auth/login` con email inexistente y con contraseña incorrecta devuelve el mismo `401` y el mismo cuerpo.
+- [x] `POST /api/auth/login` rechaza contraseñas mayores a 72 bytes UTF-8 antes de ejecutar bcrypt con `401` genérico y registra `auth.login_failed` con `reason: 'invalid_credentials'`.
+- [x] El login ejecuta una comparación bcrypt ficticia cuando el email no existe.
+- [x] La cookie `nexo_rt` se emite con `httpOnly`, `SameSite=Lax`, `Path=/api/auth` y `Max-Age` de 7 días.
+- [x] La cookie se marca `Secure` solo cuando `NODE_ENV=production`.
+- [x] El access token usa HS256, incluye los nueve claims definidos, `typ: 'access'` y TTL de `JWT_ACCESS_TTL`.
+- [x] La verificación rechaza un JWT con `alg: none`, con otro algoritmo o con `typ` distinto de `access`.
+- [x] El refresh token tiene 32 bytes, se persiste como SHA-256 y nunca aparece en el body ni en logs.
+- [x] `POST /api/auth/refresh` rota el token, revoca el anterior y emite cookie nueva.
+- [x] `POST /api/auth/refresh` con un token revocado revoca toda la familia, audita `auth.refresh_reused` y responde `401`.
+- [x] `POST /api/auth/refresh` con un token expirado revoca la familia y responde `401`.
+- [x] `POST /api/auth/refresh` de una familia pendiente responde `200` con `accessToken: null` y la lista actualizada.
+- [x] `POST /api/auth/refresh` de un `PLATFORM_ADMIN` reemite un access token de plataforma.
+- [x] `POST /api/auth/refresh` sin cookie responde `401` y limpia la cookie.
+- [x] `POST /api/auth/logout` responde `204` con y sin cookie válida y limpia la cookie con `Path=/api/auth`.
+- [x] `POST /api/auth/logout` revoca todos los tokens activos de la familia y audita `auth.logout`.
+- [x] `GET /api/auth/me` funciona en sesión pendiente y devuelve `activeOrganization: null` y la lista de organizaciones.
+- [x] `GET /api/auth/me` no emite ni rota tokens.
+- [x] `GET /api/auth/organizations` devuelve `[]` para `PLATFORM_ADMIN`.
+- [x] `GET /api/auth/organizations` aplica la precedencia de Membership y excluye organizaciones suspendidas o eliminadas.
+- [x] `POST /api/auth/organizations/select` revoca el token actual y emite uno nuevo con el mismo `familyId` y el `organizationId` de destino.
+- [x] `POST /api/auth/organizations/select` sobre una organización fuera de ámbito responde `404` y audita `auth.cross_tenant_denied`.
+- [x] `POST /api/auth/organizations/select` sobre una organización suspendida responde `404`.
+- [x] Un `CLIENT` con `Membership` en su MSP y en la `CLIENT` recibe el rol de la MSP en `select` y en `organizations`.
+- [x] Los endpoints con cookie exigen `Origin` permitido y `X-CSRF-Protection: 1`; sin ellos responden `403`.
+- [x] Las peticiones sin `Origin` se permiten en los endpoints con cookie.
+- [x] `GET /api/auth/me` y `GET /api/auth/organizations` no exigen cabecera CSRF.
+- [x] CORS usa la allowlist exacta de `CORS_ORIGIN`, `credentials: true` y sin comodines.
+- [x] El login se limita a 5 peticiones por minuto por cuenta (email normalizado) y 20 por minuto por IP.
+- [x] El refresh se limita a 30 peticiones por minuto por IP y el resto a 100 por minuto por IP.
+- [x] Una petición limitada responde `429` con `Retry-After` y el cuerpo `Demasiadas solicitudes`.
+- [x] `THROTTLING_ENABLED=false` desactiva el rate limiting.
+- [x] La política de contraseñas exige 12 caracteres, 72 bytes máximo, 3 de 4 clases y rechaza el email y los tokens del nombre (aplicable en altas y cambios, no en login).
+- [x] Las contraseñas se almacenan y comparan con bcrypt coste 12.
+- [x] `JWT_ACCESS_SECRET` con menos de 32 bytes impide el arranque sin imprimir el valor.
+- [x] `app.set('trust proxy', TRUST_PROXY)` se aplica y `req.ip` alimenta el rate limiting y la auditoría.
+- [x] `AuditService` registra los seis eventos con `ipAddress` y `userAgent` (truncado de forma segura a un máximo de 512 caracteres por puntos de código Unicode sin partir pares sustitutos) y sin contraseñas, hashes de credenciales ni tokens.
+- [x] `auth.refresh_reused`, `auth.cross_tenant_denied` y `auth.organization_selected` se escriben en la misma transacción que su efecto.
+- [x] `TenantContextGuard` rechaza un `ver` distinto de `User.sessionVersion` con `401`.
+- [x] `TenantContextGuard` rechaza usuario inactivo, organización suspendida y MSP suspendida.
+- [x] `RolesGuard` autoriza con el rol efectivo de base de datos y no con el claim del token.
+- [x] `orgId` y `mspId` no se aceptan en body, query ni cabecera en ningún endpoint.
+- [x] Las transacciones usan `READ COMMITTED` y `pg_advisory_xact_lock` con claves ordenadas ascendentemente.
+- [x] El reintento solo cubre `40P01` y `40001`, con máximo 3 intentos, y agota con `503`.
+- [x] Dos `refresh` concurrentes con el mismo token dejan un solo ganador, la familia revocada y un único `auth.refresh_reused`.
+- [x] `refresh` concurrente con `logout` no deja tokens activos.
+- [x] `login` concurrente con una revocación por usuario no deja familias válidas.
+- [x] `select` concurrente con la suspensión de la organización destino no emite access token para ella.
+- [x] Dos `select` concurrentes dejan un único token activo con un único `organizationId`.
+- [x] `scripts/setup-test-db.mjs` y `test/helpers/setup-env.ts` validan de forma fail-fast que `TEST_DATABASE_URL` apunte a `nexoit_test` y difiera de la base de desarrollo original antes de conectar o migrar.
+- [x] `test/helpers/test-db.ts` valida de forma fail-fast `NODE_ENV === 'test'`, URLs a `nexoit_test` y verifica en la conexión activa que `current_database()` sea estrictamente `'nexoit_test'` antes de truncar.
+- [x] `scripts/setup-test-db.mjs` crea `nexoit_test` desde cero y aplica las migraciones.
+- [x] `test/helpers/test-db.ts` trunca las seis tablas entre tests tras validar el seguro fail-fast.
+- [x] `npm test` y `npm run test:e2e` pasan contra `nexoit_test`.
+- [x] `npx tsc --noEmit` pasa sin errores y sin `any` explícito.
+- [x] `npm run lint` pasa sin errores.
+- [x] `npm run migration:show` no reporta pendientes y no se añadió ninguna migración.
+- [x] `GET /api/health` sigue siendo público y no requiere cookie ni bearer.
+- [x] Swagger documenta `bearerAuth`, `cookieAuth`, los seis endpoints y sus códigos de error.
+- [x] `README.md` documenta variables, endpoints, errores, base de test y comandos de verificación.
 
 ## Decisiones tomadas y descartadas
 
