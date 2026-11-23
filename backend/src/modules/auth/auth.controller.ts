@@ -43,7 +43,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
-  @SkipThrottle({ default: true, refresh: true })
+  @SkipThrottle({ default: true })
   @Throttle({
     loginEmail: { limit: 5, ttl: 60000 },
     loginIp: { limit: 20, ttl: 60000 },
@@ -91,7 +91,7 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfGuard, SessionCookieGuard)
-  @SkipThrottle({ default: true, loginEmail: true, loginIp: true })
+  @SkipThrottle({ default: true })
   @Throttle({
     refresh: { limit: 30, ttl: 60000 },
   })
@@ -157,7 +157,6 @@ export class AuthController {
 
   @Public()
   @UseGuards(SessionCookieGuard)
-  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Get('me')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -191,7 +190,6 @@ export class AuthController {
 
   @Public()
   @UseGuards(SessionCookieGuard)
-  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Get('organizations')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -225,7 +223,6 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfGuard, SessionCookieGuard)
-  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Post('organizations/select')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -300,7 +297,6 @@ export class AuthController {
 
   @Public()
   @UseGuards(CsrfGuard)
-  @SkipThrottle({ loginEmail: true, loginIp: true, refresh: true })
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({

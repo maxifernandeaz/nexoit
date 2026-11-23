@@ -4,8 +4,13 @@ import {
   ThrottlerException,
   type ThrottlerLimitDetail,
   type ThrottlerModuleOptions,
+  type ThrottlerRequest,
   type ThrottlerStorage,
 } from '@nestjs/throttler';
+import {
+  THROTTLER_LIMIT,
+  THROTTLER_SKIP,
+} from '@nestjs/throttler/dist/throttler.constants.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthThrottlerGuard } from './auth-throttler.guard.js';
 
@@ -34,6 +39,12 @@ class TestableAuthThrottlerGuard extends AuthThrottlerGuard {
   public override shouldSkip(context: ExecutionContext): Promise<boolean> {
     return super.shouldSkip(context);
   }
+
+  public override handleRequest(
+    requestProps: ThrottlerRequest,
+  ): Promise<boolean> {
+    return super.handleRequest(requestProps);
+  }
 }
 
 function createMockExecutionContext(
@@ -53,9 +64,14 @@ function createMockExecutionContext(
   }
   res.__headers = headers;
 
+  const handlerFn = function () {};
+  Object.defineProperty(handlerFn, 'name', { value: handlerName });
+  const classFn = class {};
+  Object.defineProperty(classFn, 'name', { value: className });
+
   return {
-    getClass: () => ({ name: className }),
-    getHandler: () => ({ name: handlerName }),
+    getClass: () => classFn,
+    getHandler: () => handlerFn,
     switchToHttp: () => ({
       getRequest: () => req,
       getResponse: () => res,
@@ -549,6 +565,165 @@ describe('AuthThrottlerGuard', () => {
 
       const shouldSkip = await guard.shouldSkip(context);
       expect(shouldSkip).toBe(false);
+    });
+  });
+
+  describe('Discriminación declarativa de throttlers', () => {
+    it('login ejecuta loginEmail y loginIp, y omite default y refresh', async () => {
+      const context = createMockExecutionContext('AuthController', 'login', {
+        method: 'POST',
+        url: '/api/auth/login',
+        body: { email: 'user@msp.test' },
+        ip: '198.51.100.1',
+      });
+      const handler = context.getHandler();
+      Reflect.defineMetadata(`${THROTTLER_SKIP}default`, true, handler);
+      Reflect.defineMetadata(`${THROTTLER_LIMIT}loginEmail`, 5, handler);
+      Reflect.defineMetadata(`${THROTTLER_LIMIT}loginIp`, 20, handler);
+
+      const incrementMock = vi.fn().mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 60,
+        isBlocked: false,
+        timeToBlockExpire: 0,
+      });
+      mockStorageService.increment = incrementMock;
+
+      const result = await guard.canActivate(context);
+      expect(result).toBe(true);
+
+      const calledThrottlers = incrementMock.mock.calls.map((call) => call[4]);
+      expect(calledThrottlers).toHaveLength(2);
+      expect(calledThrottlers).toContain('loginEmail');
+      expect(calledThrottlers).toContain('loginIp');
+      expect(calledThrottlers).not.toContain('default');
+      expect(calledThrottlers).not.toContain('refresh');
+    });
+
+    it('refresh ejecuta exclusivamente refresh y omite default, loginEmail y loginIp', async () => {
+      const context = createMockExecutionContext('AuthController', 'refresh', {
+        method: 'POST',
+        url: '/api/auth/refresh',
+        ip: '198.51.100.1',
+      });
+      const handler = context.getHandler();
+      Reflect.defineMetadata(`${THROTTLER_SKIP}default`, true, handler);
+      Reflect.defineMetadata(`${THROTTLER_LIMIT}refresh`, 30, handler);
+
+      const incrementMock = vi.fn().mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 60,
+        isBlocked: false,
+        timeToBlockExpire: 0,
+      });
+      mockStorageService.increment = incrementMock;
+
+      const result = await guard.canActivate(context);
+      expect(result).toBe(true);
+
+      const calledThrottlers = incrementMock.mock.calls.map((call) => call[4]);
+      expect(calledThrottlers).toEqual(['refresh']);
+    });
+
+    it('rutas sin decoradores especializados (como HealthController o un handler genérico) ejecutan solo default con límite 100', async () => {
+      const context = createMockExecutionContext('HealthController', 'check', {
+        method: 'GET',
+        url: '/api/health',
+        ip: '198.51.100.1',
+      });
+
+      const incrementMock = vi.fn().mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 60,
+        isBlocked: false,
+        timeToBlockExpire: 0,
+      });
+      mockStorageService.increment = incrementMock;
+
+      const result = await guard.canActivate(context);
+      expect(result).toBe(true);
+
+      const calledThrottlers = incrementMock.mock.calls.map((call) => call[4]);
+      expect(calledThrottlers).toEqual(['default']);
+      expect(incrementMock).toHaveBeenCalledWith(
+        expect.any(String),
+        60000,
+        100,
+        60000,
+        'default',
+      );
+    });
+
+    it('las demás rutas de auth (me, organizations, select, logout) ejecutan únicamente default', async () => {
+      for (const handlerName of ['me', 'organizations', 'select', 'logout']) {
+        const context = createMockExecutionContext(
+          'AuthController',
+          handlerName,
+          {
+            method: 'GET',
+            url: `/api/auth/${handlerName}`,
+            ip: '198.51.100.1',
+          },
+        );
+
+        const incrementMock = vi.fn().mockResolvedValue({
+          totalHits: 1,
+          timeToExpire: 60,
+          isBlocked: false,
+          timeToBlockExpire: 0,
+        });
+        mockStorageService.increment = incrementMock;
+
+        const result = await guard.canActivate(context);
+        expect(result).toBe(true);
+
+        const calledThrottlers = incrementMock.mock.calls.map((call) => call[4]);
+        expect(calledThrottlers).toEqual(['default']);
+      }
+    });
+
+    it('handleRequest omite throttlers especializados cuando no hay metadata explícita', async () => {
+      const context = createMockExecutionContext('TestController', 'testMethod');
+      const incrementMock = vi.fn().mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 60,
+        isBlocked: false,
+        timeToBlockExpire: 0,
+      });
+      mockStorageService.increment = incrementMock;
+
+      const requestProps: ThrottlerRequest = {
+        context,
+        limit: 5,
+        ttl: 60000,
+        throttler: { name: 'loginEmail', limit: 5, ttl: 60000 },
+        blockDuration: 60000,
+        getTracker: () => Promise.resolve('127.0.0.1'),
+        generateKey: () => 'test-key',
+      };
+
+      const result = await guard.handleRequest(requestProps);
+      expect(result).toBe(true);
+      expect(incrementMock).not.toHaveBeenCalled();
+    });
+
+    it('lanza ThrottlerException cuando el throttler activo alcanza isBlocked: true', async () => {
+      const context = createMockExecutionContext('HealthController', 'check', {
+        method: 'GET',
+        url: '/api/health',
+        ip: '198.51.100.1',
+      });
+
+      mockStorageService.increment = vi.fn().mockResolvedValue({
+        totalHits: 101,
+        timeToExpire: 30,
+        isBlocked: true,
+        timeToBlockExpire: 30,
+      });
+
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        ThrottlerException,
+      );
     });
   });
 });

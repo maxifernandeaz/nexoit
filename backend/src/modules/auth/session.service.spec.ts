@@ -1108,4 +1108,62 @@ describe('SessionService', () => {
       });
     });
   });
+
+  describe('findUserForSessionValidation', () => {
+    it('consulta User con withDeleted: false y el select mínimo exacto', async () => {
+      const findOneMock = vi.fn().mockResolvedValue({
+        id: 'user-123',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 2,
+        platformRole: null,
+        passwordHash: 'secret-hash',
+        email: 'user@example.com',
+      });
+      const userRepo = { findOne: findOneMock } as unknown as Repository<User>;
+      const service = new SessionService(
+        userRepo,
+        createMockOrgRepo(),
+        createMockMembershipRepo(),
+      );
+
+      const result = await service.findUserForSessionValidation('user-123');
+
+      expect(findOneMock).toHaveBeenCalledWith({
+        select: {
+          id: true,
+          isActive: true,
+          deletedAt: true,
+          sessionVersion: true,
+          platformRole: true,
+        },
+        where: { id: 'user-123' },
+        withDeleted: false,
+      });
+
+      expect(result).toEqual({
+        id: 'user-123',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 2,
+        platformRole: null,
+      });
+      expect(result).not.toHaveProperty('passwordHash');
+      expect(result).not.toHaveProperty('email');
+    });
+
+    it('retorna null cuando el usuario no existe', async () => {
+      const findOneMock = vi.fn().mockResolvedValue(null);
+      const userRepo = { findOne: findOneMock } as unknown as Repository<User>;
+      const service = new SessionService(
+        userRepo,
+        createMockOrgRepo(),
+        createMockMembershipRepo(),
+      );
+
+      const result = await service.findUserForSessionValidation('non-existent');
+
+      expect(result).toBeNull();
+    });
+  });
 });

@@ -25,6 +25,14 @@ export type EffectiveTenantContext = {
   role: Role;
 };
 
+export type SessionUserValidation = {
+  id: string;
+  isActive: boolean;
+  deletedAt: Date | null;
+  sessionVersion: number;
+  platformRole: Role | null;
+};
+
 @Injectable()
 export class SessionService {
   constructor(
@@ -35,6 +43,34 @@ export class SessionService {
     @InjectRepository(Membership)
     private readonly membershipRepository: Repository<Membership>,
   ) {}
+
+  async findUserForSessionValidation(
+    userId: string,
+  ): Promise<SessionUserValidation | null> {
+    const user = await this.userRepository.findOne({
+      select: {
+        id: true,
+        isActive: true,
+        deletedAt: true,
+        sessionVersion: true,
+        platformRole: true,
+      },
+      where: { id: userId },
+      withDeleted: false,
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return {
+      id: user.id,
+      isActive: user.isActive,
+      deletedAt: user.deletedAt,
+      sessionVersion: user.sessionVersion,
+      platformRole: user.platformRole,
+    };
+  }
 
   async getSelectableOrganizations(
     userOrUserId: User | string,

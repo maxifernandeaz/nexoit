@@ -9,8 +9,10 @@ import {
   ThrottlerGuard,
   type ThrottlerLimitDetail,
   type ThrottlerModuleOptions,
+  type ThrottlerRequest,
   type ThrottlerStorage,
 } from '@nestjs/throttler';
+import { THROTTLER_LIMIT } from '@nestjs/throttler/dist/throttler.constants.js';
 
 const MAX_EMAIL_LENGTH = 254;
 
@@ -34,6 +36,30 @@ export class AuthThrottlerGuard extends ThrottlerGuard {
       return true;
     }
     return super.shouldSkip(context);
+  }
+
+  protected override async handleRequest(
+    requestProps: ThrottlerRequest,
+  ): Promise<boolean> {
+    const { context, throttler } = requestProps;
+
+    if (throttler.name !== 'default') {
+      const handler = context.getHandler?.();
+      const classRef = context.getClass?.();
+      const hasExplicitThrottle =
+        handler || classRef
+          ? this.reflector.getAllAndOverride<number | undefined>(
+              `${THROTTLER_LIMIT}${throttler.name}`,
+              [handler, classRef],
+            )
+          : undefined;
+
+      if (hasExplicitThrottle === undefined) {
+        return true;
+      }
+    }
+
+    return super.handleRequest(requestProps);
   }
 
   protected override async getTracker(
