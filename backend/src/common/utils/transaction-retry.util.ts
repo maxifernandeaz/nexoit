@@ -5,6 +5,7 @@ export type TransactionRetryOptions = {
   minBackoffMs?: number;
   maxBackoffMs?: number;
   sleepFn?: (ms: number) => Promise<void>;
+  isRetryable?: (error: unknown) => boolean;
 };
 
 const DEFAULT_MAX_ATTEMPTS = 3;
@@ -54,12 +55,13 @@ export async function runWithTransactionRetry<T>(
   const minBackoff = options.minBackoffMs ?? DEFAULT_MIN_BACKOFF_MS;
   const maxBackoff = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
   const sleep = options.sleepFn ?? defaultSleep;
+  const isRetryable = options.isRetryable ?? isRetryablePostgresError;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await operation(attempt);
     } catch (err: unknown) {
-      if (!isRetryablePostgresError(err)) {
+      if (!isRetryable(err)) {
         throw err;
       }
 
