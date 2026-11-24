@@ -1,6 +1,6 @@
 # SPEC 04 — Organizaciones, jerarquía multi-tenant, estados y baja lógica
 
-> **Estado:** Draft
+> **Estado:** Approved
 > **Depende de:** SPEC 01, SPEC 02, SPEC 03
 > **Fecha:** 2026-11-23
 > **Objetivo:** Implementar en el backend la creación, consulta, edición, suspensión, reactivación y baja lógica de organizaciones MSP y CLIENT, con aislamiento por ámbito, jerarquía MSP/CLIENT y revocación transaccional de sesiones.
