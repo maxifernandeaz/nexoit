@@ -9,6 +9,7 @@
 
 - **v1 (2026-11-23):** Versión inicial.
 - **v2 (2026-11-23):** Precisión de validaciones, revalidación del actor, revocación de CLIENT eliminadas y reintentos por `LockSetChangedError`.
+- **v3 (2026-11-23):** Ajustes de auditoría de contratos existentes: normalización de search (?search= no produce 400), rechazo seguro de null en UpdateOrganizationDto, atomicidad explícita en POST MSP, locks de CLIENT hijas en DELETE MSP, y regla estricta de comparación de claves requeridas vs adquiridas en conjuntos dinámicos de locks.
 
 ## Por qué existe esta spec
 
@@ -116,13 +117,13 @@ class CreateOrganizationDto {
 class UpdateOrganizationDto {
   name?: string;
   slug?: string;
-} // PartialType(CreateOrganizationDto), al menos uno presente; null se rechaza en el servicio
+} // PartialType(CreateOrganizationDto), al menos uno presente; name: null y slug: null se rechazan explícitamente en el servicio
 
 class ListOrganizationsQueryDto {
   page?: number;                 // por defecto 1, mínimo 1
   limit?: number;                // por defecto 20, 1–100
   status?: OrganizationStatus;   // ACTIVE | SUSPENDED
-  search?: string;               // 1–100 tras trim; ILIKE en name y slug
+  search?: string;               // 1–100 tras trim; si tras trim es "", se normaliza a undefined; ILIKE en name y slug
 }
 ```
 
@@ -133,13 +134,13 @@ Convenciones:
 - `meta.totalPages` es `0` cuando `total` es `0`; en otro caso `Math.ceil(total / limit)`.
 - El orden del listado es `name ASC, id ASC`.
 - Los DTOs se documentan con Swagger y se validan con el `ValidationPipe` global estricto.
-- No se acepta `null` en `name` ni `slug`; un campo presente con `null` responde `400`.
-- `PartialType` añade `@IsOptional()`, que ignora `null`. Por eso el servicio rechaza explícitamente `name: null` y `slug: null` con `400` antes de normalizar.
+- `name: null` y `slug: null` deben rechazarse con `400`. `@IsOptional()` de `class-validator` (añadido por `PartialType`) no es suficiente para rechazar `null`, ya que omite validaciones tanto para `undefined` como para `null`. Por ello, el servicio debe realizar una validación explícita antes de persistir comprobando si los campos contienen `null`.
+- La transformación de los DTOs debe distinguir estrictamente entre `undefined`, `null` y valores `string`. `@Transform` no debe convertir `null` en `""` (lo que enmascararía el `null` o causaría errores de longitud engañosos). La implementación debe utilizar comprobaciones de tipos seguras (por ejemplo, `typeof value === 'string'`, `value === null`), sin `any` ni conversiones de tipos injustificadas. Los campos omitidos (`undefined`) en la petición deben seguir siendo válidos en un `PATCH`.
 - `type`, `mspId`, `status` y `deletedAt` no existen en ningún DTO de entrada.
 - `name` se normaliza con `trim()`; `slug` con `trim().toLowerCase()`. No se colapsan espacios internos ni se autogeneran guiones.
 - `name` rechaza caracteres de control Unicode (`\p{Cc}`), incluidos tabuladores y saltos de línea, después del `trim()`.
 - `slug` debe cumplir `^[a-z0-9]+(?:-[a-z0-9]+)*$`: solo ASCII minúsculo y dígitos, sin guiones consecutivos ni en los extremos.
-- `search` se normaliza con `trim()` y su longitud se valida después del `trim()`.
+- `search` se normaliza mediante `trim()`. Si el resultado de la normalización es una cadena vacía `""` (o el valor original estaba compuesto únicamente por espacios), se convierte en `undefined`. `@IsOptional()` omite la validación de longitud en ese caso, por lo que `?search=` y `?search=    ` no producen HTTP 400 y equivalen a un filtro ausente. Si el valor tras `trim()` no es vacío, debe cumplir los límites de longitud establecidos (`@MinLength(1)` y `@MaxLength(100)`).
 - Las reglas de longitud, formato y control se evalúan sobre el valor ya normalizado, no sobre el valor crudo. El DTO normaliza con `@Transform` antes de los validadores y el servicio repite la normalización y la validación de `name`/`slug` antes de persistir.
 
 ## Contrato de `/api/organizations`
@@ -174,14 +175,20 @@ Request:
 Comportamiento:
 
 1. Aplica el modo del actor.
-2. En modo plataforma, revalida el actor con `SessionService.findUserForSessionValidation(userId)` y exige `platformRole = PLATFORM_ADMIN`, `isActive = true`, `deletedAt = null` y `sessionVersion = AuthContext.sessionVersion`.
-3. `PLATFORM_ADMIN` crea una MSP con `type = MSP`, `mspId = NULL` y `status = ACTIVE`.
-4. En modo MSP, abre transacción, adquiere `org:<mspId>` y revalida el actor con `SessionService.resolveEffectiveContext(userId, mspId, manager)`; exige `orgId = mspId` y rol efectivo `MSP_ADMIN`.
-5. `MSP_ADMIN` crea una CLIENT con `type = CLIENT`, `mspId = AuthContext.orgId` y `status = ACTIVE`.
-6. Verifica la unicidad de `slug` contra `organizations` incluyendo eliminadas lógicamente.
-7. Persiste la organización.
-8. Audita `organization.created` en la misma transacción.
-9. Responde `201` con `OrganizationResponse`.
+2. En modo plataforma (`PLATFORM_ADMIN`):
+   - Revalida el actor antes de abrir la transacción con `SessionService.findUserForSessionValidation(userId)` y exige `platformRole = PLATFORM_ADMIN`, `isActive = true`, `deletedAt = null` y `sessionVersion = AuthContext.sessionVersion`. Si falla, responde `401`.
+   - Abre una transacción con `runWithTransactionRetry` (aislamiento `READ COMMITTED`). No se requieren locks de organización para crear una MSP.
+   - Verifica la unicidad de `slug` contra `organizations` incluyendo eliminadas lógicamente.
+   - Persiste la organización MSP con `type = MSP`, `mspId = NULL` y `status = ACTIVE`.
+   - Registra el evento de auditoría `organization.created` utilizando el mismo `EntityManager` de la transacción.
+   - La persistencia y la auditoría se confirman o revierten conjuntamente (garantía de atomicidad idéntica a la creación de CLIENT).
+3. En modo MSP (`MSP_ADMIN`):
+   - Abre transacción con `runWithTransactionRetry`, adquiere `org:<mspId>` y revalida el actor con `SessionService.resolveEffectiveContext(userId, mspId, manager)`; exige `orgId = mspId` y rol efectivo `MSP_ADMIN`. Si falla, responde `401`.
+   - Verifica la unicidad de `slug` contra `organizations` incluyendo eliminadas lógicamente.
+   - Persiste la organización CLIENT con `type = CLIENT`, `mspId = AuthContext.orgId` y `status = ACTIVE`.
+   - Registra el evento de auditoría `organization.created` utilizando el mismo `EntityManager` de la transacción.
+   - La persistencia y la auditoría se confirman o revierten conjuntamente.
+4. Responde `201` con `OrganizationResponse`.
 
 La creación de una MSP no crea memberships ni un administrador inicial. Esa responsabilidad pertenece a la Spec 05.
 
@@ -196,8 +203,8 @@ Query:
 ```
 
 - `page` y `limit` se convierten desde string con `@Type(() => Number)`, porque `enableImplicitConversion` está desactivado.
-- `search` se normaliza con `trim()`. Un valor vacío o solo espacios equivale a ausente.
-- `search` escapa primero `\` y luego `%` y `_` antes de construir el patrón y usa `ILIKE` con `ESCAPE '\'`.
+- `search` se normaliza mediante `trim()`. Si el resultado tras `trim()` es `""` (o compuesto únicamente por espacios), se normaliza a `undefined`, por lo que `?search=` y `?search=    ` equivalen a un filtro ausente y no producen HTTP 400.
+- Si `search` contiene un valor no vacío tras `trim()`, debe tener entre 1 y 100 caracteres; escapa primero `\` y luego `%` y `_` antes de construir el patrón y usa `ILIKE` con `ESCAPE '\'`.
 - La búsqueda es case-insensitive y sensible a acentos. No se usa `unaccent`.
 - Ámbito plataforma: organizaciones `type = MSP`, no eliminadas.
 - Ámbito MSP: la organización activa (`id = orgId`) más sus CLIENT (`type = CLIENT AND mspId = orgId`), incluidas las suspendidas y excluidas las eliminadas.
@@ -221,11 +228,11 @@ Request:
 { "name": "Acme Soporte Sur", "slug": "acme-soporte-sur" }
 ```
 
-- `name` y `slug` son opcionales, pero el body debe contener al menos uno. `{}` responde `400 { "statusCode": 400, "message": "Debe indicar al menos un campo editable" }`.
+- `name` y `slug` son opcionales, pero el body debe contener al menos uno con un valor válido. `{}` responde `400 { "statusCode": 400, "message": "Debe indicar al menos un campo editable" }`. Enviar `name: null` o `slug: null` debe ser rechazado explícitamente con `400`. Los campos omitidos (`undefined`) siguen siendo válidos en un `PATCH`.
 - `name` conserva su validación de creación. `slug` conserva normalización, formato y unicidad global.
 - Solo se actualizan los campos enviados. Un valor idéntico al actual no genera cambio ni auditoría.
 - `PLATFORM_ADMIN` edita MSPs. `MSP_ADMIN` edita su propia MSP activa y sus CLIENT, incluidas las suspendidas.
-- Abre transacción, adquiere `org:<targetId>` y, para una CLIENT, también `org:<mspId>`, y revalida actor y objetivo.
+- Abre transacción con `runWithTransactionRetry`, adquiere `org:<targetId>` y, para una CLIENT, también `org:<mspId>`, y revalida actor y objetivo.
 - Verifica el slug contra todas las organizaciones, incluidas las eliminadas, excluyendo al propio objetivo.
 - Un `23505` de `organizations.slug` se mapea a `409 El slug ya está en uso`.
 - Audita `organization.updated` en la misma transacción si cambió al menos un campo.
@@ -238,7 +245,9 @@ Errores: `400`, `401`, `403`, `404`, `409`, `429`, `503`.
 - `PLATFORM_ADMIN` puede eliminar MSPs. `MSP_ADMIN` puede eliminar CLIENT de su MSP.
 - `MSP_ADMIN` no puede eliminar su propia MSP: responde `403`.
 - Funciona desde `ACTIVE` o `SUSPENDED`; no exige suspensión previa.
-- Abre transacción, adquiere `org:<targetId>`; para una CLIENT, también `org:<mspId>`, y revalida actor y objetivo.
+- Abre transacción con `runWithTransactionRetry`:
+  - Para una CLIENT: adquiere `org:<mspId>` y `org:<clientId>`, y revalida actor y objetivo bajo locks.
+  - Para una MSP: adquiere los locks de organización necesarios para la MSP (`org:<mspId>`) y todas sus CLIENT hijas (`org:<clientId>`), incluidas las eliminadas lógicamente, mediante el mecanismo canónico (`acquireAdvisoryLocks`) y en orden numérico ascendente, para coordinar con los flujos de autenticación que operan sobre esas organizaciones y proteger la revocación de sus sesiones. Dentro de la transacción se debe volver a leer el conjunto de organizaciones bajo locks; si aparecen nuevas claves de lock requeridas que no fueron adquiridas, se lanza `LockSetChangedError` para que `runWithTransactionRetry` reintente la transacción completa, sin introducir una segunda política de reintentos. Revalida actor y objetivo bajo locks.
 - Precondiciones:
   - MSP: cero CLIENT no eliminadas, incluidas las suspendidas, y cero memberships activas en la MSP o en cualquiera de sus CLIENT, incluidas las eliminadas lógicamente.
   - CLIENT: cero memberships activas en la CLIENT.
@@ -422,18 +431,20 @@ Nunca se adquiere un lock fuera del util. Todas las claves de una operación se 
 | Reactivar CLIENT | `org:<mspId>`, `org:<clientId>` |
 | Reactivar MSP | `org:<mspId>` |
 | Eliminar CLIENT | `org:<mspId>`, `org:<clientId>` |
-| Eliminar MSP | `org:<mspId>` |
+| Eliminar MSP | `org:<mspId>`, `org:<clientId>` de cada CLIENT hija, incluidas las eliminadas lógicamente |
 
-### Conjunto dinámico de usuarios en suspensiones
+### Conjunto dinámico de locks en suspensiones y bajas de MSP
 
-El conjunto de usuarios que se bloquea al suspender depende de las memberships vigentes. Para no romper el orden ascendente de locks:
+El conjunto de organizaciones hijas (en bajas y suspensiones de MSP) y de usuarios (en suspensiones) que se bloquea depende del estado vigente en base de datos. Para no romper el orden ascendente de locks:
 
-1. Dentro de la transacción, se leen el objetivo, sus CLIENT y los usuarios con membership activa en el conjunto afectado, sin locks.
-2. Se construyen todas las claves `org:` y `user:` y se adquieren en una única llamada ordenada.
-3. Con los locks adquiridos, se releen objetivo, CLIENT, memberships y usuarios.
-4. Si el conjunto de organizaciones afectadas o de usuarios creció, se lanza un error interno `LockSetChangedError` y se hace rollback. El error llega al `isRetryable` de `runWithTransactionRetry`, que reintenta la transacción completa.
-5. El reintento por `LockSetChangedError` comparte el máximo de 3 intentos totales y el mismo backoff que los errores de PostgreSQL. Agotado, responde `503`.
-6. Si el conjunto encogió, se continúa con los locks adquiridos de más; los locks sobrantes son inofensivos.
+1. Dentro de la transacción, se leen el objetivo, sus CLIENT (incluidas las eliminadas lógicamente) y, en el caso de suspensiones, los usuarios con membership activa en el conjunto afectado, sin locks.
+2. Se construyen todas las claves `org:` y `user:` requeridas y se adquieren en una única llamada ordenada mediante `acquireAdvisoryLocks`.
+3. Con los locks adquiridos, se releen objetivo, CLIENT y (en suspensiones) memberships y usuarios.
+4. **Comparación estricta de conjuntos dinámicos:** La detección de cambios se realiza comparando el conjunto de claves requeridas releídas contra el conjunto de claves efectivamente adquiridas. No se debe utilizar únicamente la cantidad de elementos para determinar si el conjunto cambió.
+   - *Ejemplo:* Si el conjunto adquirido fue `{org:A, org:B}` y el conjunto releído es `{org:A, org:C}`, aunque ambos tengan exactamente dos elementos, `org:C` no está bloqueado.
+   - Si aparece cualquier clave nueva requerida que no esté entre las adquiridas, se lanza el error interno `LockSetChangedError` y se hace rollback. El error llega a la función `isRetryable` de `runWithTransactionRetry`, que reintenta la transacción completa desde el inicio.
+   - Si desaparecen claves que ya no son requeridas, se continúa con los locks adquiridos de más; los locks sobrantes son inofensivos y se liberan automáticamente al finalizar la transacción.
+5. El reintento por `LockSetChangedError` comparte el máximo de 3 intentos totales y la misma política de backoff con jitter que los errores de PostgreSQL en `runWithTransactionRetry`. Agotados los 3 intentos, responde `503`. No se debe introducir una segunda política de reintentos.
 
 Este procedimiento garantiza que una CLIENT creada concurrentemente, o una membership activada concurrentemente, no quede fuera de la revocación, siempre que la Spec 05 adquiera `org:<organizationId>` antes de activar una membership. Sin ese lock, una activación podría commitear después de la relectura y antes del commit de la suspensión.
 
@@ -545,19 +556,21 @@ Archivos existentes que se modifican:
 - `backend/src/common/utils/transaction-retry.util.ts`: añade la opción opcional `isRetryable` sin cambiar el comportamiento por defecto.
 - `README.md`: documenta el módulo, sus reglas y los comandos de verificación.
 
-No se modifican `backend/src/database/entities/`, `backend/src/database/migrations/`, los guards globales ni el módulo `auth`.
+No se modifican `backend/src/database/entities/`, `backend/src/database/migrations/`, los guards globales, el módulo `auth` ni el módulo `audit`.
+- `AuthModule` ya exporta `SessionService`, cuyos métodos (`findUserForSessionValidation`, `getSelectableOrganizations`, `resolveEffectiveContext`) son públicos, tipados y admiten `EntityManager`. `OrganizationsModule` importa `AuthModule` sin dependencias circulares.
+- `AuditModule` ya exporta `AuditService`, cuyo método `record` tipa `action: string`, admite `EntityManager` y sus comprobaciones de seguridad de metadata admiten todas las acciones y metadatos de esta spec.
 
 ## Plan de implementación
 
-1. Crear `OrganizationsModule`, los DTOs, `OrganizationAccessGuard`, `organizations.constants.ts`, `organizations.errors.ts` y registrar el módulo en `AppModule`; añadir la opción `isRetryable` a `runWithTransactionRetry`. Verificación: `npx tsc --noEmit` y `npm run lint` pasan; `GET /api/health` sigue público.
+1. Crear `OrganizationsModule`, los DTOs con normalización segura de `search` (`?search=` y `?search=   ` normalizados a `undefined`) y validación explícita de `null`, `OrganizationAccessGuard`, `organizations.constants.ts`, `organizations.errors.ts` y registrar el módulo en `AppModule`; añadir la opción `isRetryable` a `runWithTransactionRetry`. Verificación: `npx tsc --noEmit` y `npm run lint` pasan; `GET /api/health` sigue público.
 2. Implementar la derivación de `OrganizationActor` y la resolución de objetivo por ámbito, con tests unitarios de las combinaciones plataforma/MSP/MSP-en-contexto-CLIENT y de `404` vs `403`. Verificación: `npm test`.
 3. Implementar `GET /api/organizations` con paginación, filtros, búsqueda escapada y orden estable; y `GET /api/organizations/:id`. Verificación: E2E de listado, meta, filtros, búsqueda con `%` y detalle.
-4. Implementar `POST /api/organizations` para MSP y CLIENT con `type`/`mspId` derivados, unicidad de slug y mapeo de `23505` a `409`. Verificación: E2E de creación, duplicado y campos prohibidos.
-5. Implementar `PATCH /api/organizations/:id` con `PartialType`, rechazo de body vacío y `null`, inmutabilidad de `type`/`mspId`/`status`, mapeo de `23505` a `409` y auditoría `organization.updated`. Verificación: E2E de edición, duplicado y no-op.
+4. Implementar `POST /api/organizations` para MSP (`PLATFORM_ADMIN`, revalidación previa, transacción y auditoría atómicas) y CLIENT (`MSP_ADMIN`, locks de `org:<mspId>`, transacción y auditoría atómicas) con `type`/`mspId` derivados, unicidad de slug y mapeo de `23505` a `409`. Verificación: E2E de creación, duplicado y campos prohibidos.
+5. Implementar `PATCH /api/organizations/:id` con `PartialType`, rechazo de body vacío, rechazo explícito y seguro de `name: null` o `slug: null` en servicio sin `any`, inmutabilidad de `type`/`mspId`/`status`, mapeo de `23505` a `409` y auditoría `organization.updated`. Verificación: E2E de edición, duplicado y no-op.
 6. Implementar `POST /:id/suspend` para CLIENT: locks, cambio de estado, revocación de tokens ligados a la CLIENT y auditoría. Verificación: E2E de suspensión e idempotencia.
-7. Implementar `POST /:id/suspend` para MSP: conjunto afectado con CLIENT, locks dinámicos de usuarios, revocación condicional de familias pendientes y reintento por `LockSetChangedError`. Verificación: unitarias de revocación y E2E de suspensión de MSP.
+7. Implementar `POST /:id/suspend` para MSP: conjunto afectado con CLIENT, locks dinámicos comparando claves requeridas contra efectivamente adquiridas, revocación condicional de familias pendientes y reintento por `LockSetChangedError` sin segunda política de reintentos. Verificación: unitarias de revocación y E2E de suspensión de MSP.
 8. Implementar `POST /:id/reactivate` para MSP y CLIENT, con idempotencia, revalidación de la MSP propietaria y ausencia de revocación. Verificación: E2E de reactivación, `401` si el contexto dejó de ser válido y no cascada.
-9. Implementar `DELETE /api/organizations/:id` con precondiciones, baja lógica, revocación de tokens y auditoría `organization.deleted`. Verificación: E2E de baja permitida y bloqueada por CLIENT o memberships.
+9. Implementar `DELETE /api/organizations/:id` con precondiciones, adquisición ordenada de locks (para MSP incluye todas sus CLIENT hijas, incluidas las eliminadas lógicamente, con reintento por `LockSetChangedError`), baja lógica, revocación de tokens y auditoría `organization.deleted`. Verificación: E2E de baja permitida y bloqueada por CLIENT o memberships.
 10. Implementar la auditoría `auth.cross_tenant_denied` fuera de la transacción y cubrir la matriz completa de aislamiento. Verificación: E2E de plataforma→CLIENT, MSP→otra MSP, MSP→CLIENT ajena, objetivo inexistente y eliminado.
 11. Añadir `organizations-concurrency.e2e-spec.ts` con los siete casos obligatorios, usando `backend/test/helpers/setup-env.ts`, `backend/test/helpers/test-db.ts` y `truncateAll()`. Verificación: `npm run test:e2e`.
 12. Completar Swagger y `README.md`, y ejecutar `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e` y `npm run migration:show`. Verificación: no hay pendientes de migración ni errores.
@@ -580,12 +593,12 @@ No se modifican `backend/src/database/entities/`, `backend/src/database/migratio
 - [ ] `slug` se normaliza con `trim().toLowerCase()`, exige 3–60, cumple `^[a-z0-9]+(?:-[a-z0-9]+)*$` y unicidad global.
 - [ ] Un slug duplicado, incluida una organización eliminada, responde `409` con `El slug ya está en uso`.
 - [ ] `PATCH` con body vacío responde `400` con `Debe indicar al menos un campo editable`.
-- [ ] `PATCH` con `name: null` o `slug: null` responde `400`.
+- [ ] `PATCH` con `name: null` o `slug: null` responde `400` mediante validación explícita segura (sin `any`), distinguiendo `undefined` de `null` y sin transformar `null` en `""`.
 - [ ] `PATCH` solo actualiza los campos enviados y no genera auditoría si los valores no cambian.
 - [ ] `GET /api/organizations` usa `page`/`limit`, con defaults 1/20, máximo 100, y devuelve `items` y `meta` con `total` y `totalPages`.
 - [ ] El listado ordena por `name ASC, id ASC`.
 - [ ] El filtro `status` admite `ACTIVE` y `SUSPENDED`; un valor inválido responde `400`.
-- [ ] `search` es case-insensitive sobre `name` y `slug`, escapa `%`, `_` y `\`, y no es insensible a acentos.
+- [ ] `search` es case-insensitive sobre `name` y `slug`, escapa `%`, `_` y `\`, y no es insensible a acentos; un valor vacío o solo espacios tras `trim` se normaliza a `undefined` y no responde `400`.
 - [ ] El listado de plataforma devuelve solo MSPs no eliminadas.
 - [ ] El listado MSP devuelve su propia MSP más sus CLIENT no eliminadas, incluidas las suspendidas.
 - [ ] `GET /:id` devuelve organizaciones suspendidas dentro de ámbito y excluye las eliminadas.
@@ -605,10 +618,10 @@ No se modifican `backend/src/database/entities/`, `backend/src/database/migratio
 - [ ] Las memberships con `isActive = false` no bloquean la baja.
 - [ ] `DELETE` aplica baja lógica, responde `204` y no borra físicamente la fila.
 - [ ] El slug de una organización eliminada sigue reservado y no puede reutilizarse.
-- [ ] `DELETE` revoca los tokens activos ligados a la organización y, para una MSP, también los de sus CLIENT, incluidas las eliminadas lógicamente.
+- [ ] `DELETE` adquiere locks en orden ascendente (para MSP incluye todas sus CLIENT hijas, incluidas eliminadas) con reintento por `LockSetChangedError`, revoca tokens activos ligados a la organización y, para una MSP, también los de sus CLIENT, incluidas las eliminadas lógicamente.
 - [ ] Las mutaciones usan `READ COMMITTED`, `acquireAdvisoryLocks` y `runWithTransactionRetry` con `isRetryable` para `LockSetChangedError`.
-- [ ] Los locks de suspensión incluyen organizaciones y usuarios y se adquieren en una única llamada ordenada.
-- [ ] Un crecimiento del conjunto de locks durante la suspensión provoca rollback y reintento, con `503` tras 3 intentos.
+- [ ] Los locks dinámicos de suspensión y de baja de MSP se adquieren en una única llamada ordenada comparando estrictamente el conjunto de claves adquiridas contra las requeridas.
+- [ ] La detección de nuevas claves requeridas no bloqueadas provoca rollback y reintento con `LockSetChangedError` a través de `isRetryable`, compartiendo la misma política de reintentos y con `503` tras 3 intentos.
 - [ ] Dos `suspend` concurrentes dejan un único evento `organization.suspended`.
 - [ ] `select` concurrente con la suspensión de la CLIENT no deja tokens activos de esa CLIENT.
 - [ ] `refresh` concurrente con la suspensión de la MSP no deja tokens activos de la familia.
@@ -662,8 +675,8 @@ No se modifican `backend/src/database/entities/`, `backend/src/database/migratio
 - **Sí:** auditar los intentos cross-tenant sobre organizaciones existentes. Detecta enumeración entre tenants.
 - **No:** auditar UUID inexistentes. Genera ruido sin evidencia de un recurso real.
 - **Sí:** `auth.cross_tenant_denied` fuera de la transacción del `404`. El rollback no debe borrar la evidencia.
-- **Sí:** locks de organización y usuario en suspensiones. Serializan login, refresh, select y logout con la revocación.
-- **Sí:** conjunto dinámico de locks con reintento ante crecimiento. Mantiene el orden ascendente y evita deadlocks.
+- **Sí:** locks de organizaciones y usuarios en suspensiones y bajas de MSP. Serializan login, refresh, select y logout con la revocación de sesiones.
+- **Sí:** conjunto dinámico de locks con comparación estricta de claves requeridas vs adquiridas y reintento con `LockSetChangedError`. Mantiene el orden ascendente y evita deadlocks.
 - **No:** locks solo de organización en suspensiones. Dejaba carreras con login y refresh de familias pendientes.
 - **No:** revocar todas las familias pendientes de los usuarios afectados. Violaba la regla de conservar acceso a otras organizaciones legítimas.
 - **Sí:** reutilizar `SessionService.getSelectableOrganizations` y `resolveEffectiveContext`. Una sola definición de seleccionabilidad y rol efectivo.
@@ -689,7 +702,7 @@ No se modifican `backend/src/database/entities/`, `backend/src/database/migratio
 | Riesgo | Mitigación |
 | --- | --- |
 | Conjunto de locks grande al suspender una MSP con muchas memberships | Los locks se limitan a organizaciones afectadas y usuarios con membership activa; se documenta el coste y podrá procesarse por lotes en una spec futura. |
-| Crecimiento del conjunto de locks durante la suspensión | Relectura bajo locks y reintento acotado con `LockSetChangedError`; `503` tras 3 intentos. |
+| Detección de nuevas claves requeridas de locks durante suspensión o baja de MSP | Relectura bajo locks, detección comparando claves requeridas contra efectivamente adquiridas y reintento acotado con `LockSetChangedError`; `503` tras 3 intentos. |
 | Deadlock por orden de locks inconsistente | Todas las claves pasan por `acquireAdvisoryLocks`, que deduplica y ordena ascendentemente. |
 | Carrera entre login y suspensión | La suspensión bloquea los usuarios con membership activa; el login revalida antes de crear familia. |
 | Sesión que sobrevive a una suspensión | Revocación de tokens ligados al ámbito en la misma transacción; `TenantContextGuard` rechaza el access token restante en la siguiente request. |
