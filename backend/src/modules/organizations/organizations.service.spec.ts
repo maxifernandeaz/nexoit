@@ -15,9 +15,11 @@ import {
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
+import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { SessionService } from '../auth/session.service.js';
+import type { OrganizationSessionRevocationService } from './organization-session-revocation.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
   AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE,
@@ -43,6 +45,8 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
   let managerCreateMock: ReturnType<typeof vi.fn>;
   let managerSaveMock: ReturnType<typeof vi.fn>;
   let managerQueryMock: ReturnType<typeof vi.fn>;
+  let membershipFindMock: ReturnType<typeof vi.fn>;
+  let revokeForSuspensionMock: ReturnType<typeof vi.fn>;
   let mockManager: EntityManager;
 
   beforeEach(() => {
@@ -60,12 +64,22 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
     }));
     managerSaveMock = vi.fn(async (entity: Organization) => entity);
     managerQueryMock = vi.fn().mockResolvedValue([]);
+    membershipFindMock = vi.fn().mockResolvedValue([]);
+    revokeForSuspensionMock = vi.fn().mockResolvedValue({
+      revokedTenantSessions: 0,
+      revokedPendingSessions: 0,
+    });
 
     mockManager = {
-      getRepository: vi.fn().mockReturnValue({
-        findOne: managerFindOneMock,
-        create: managerCreateMock,
-        save: managerSaveMock,
+      getRepository: vi.fn((entity: unknown) => {
+        if (entity === Membership) {
+          return { find: membershipFindMock };
+        }
+        return {
+          findOne: managerFindOneMock,
+          create: managerCreateMock,
+          save: managerSaveMock,
+        };
       }),
       query: managerQueryMock,
     } as unknown as EntityManager;
@@ -94,11 +108,16 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       record: recordMock,
     } as unknown as AuditService;
 
+    const sessionRevocationService = {
+      revokeForSuspension: revokeForSuspensionMock,
+    } as unknown as OrganizationSessionRevocationService;
+
     service = new OrganizationsService(
       organizationRepository,
       dataSource,
       sessionService,
       auditService,
+      sessionRevocationService,
     );
   });
 
@@ -1097,6 +1116,158 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       ).rejects.toThrow(ConflictException);
 
       expect(recordMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('suspend (CLIENT)', () => {
+    const mspActor: OrganizationActor = {
+      mode: 'MSP',
+      userId: 'msp-admin-1',
+      mspId: 'msp-org-1',
+    };
+
+    function makeClient(partial: Partial<Organization> = {}): Organization {
+      return {
+        id: 'client-1',
+        name: 'Cliente Uno',
+        slug: 'cliente-uno',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.ACTIVE,
+        mspId: 'msp-org-1',
+        deletedAt: null,
+        createdAt: new Date('2026-11-23T12:00:00.000Z'),
+        updatedAt: new Date('2026-11-23T12:00:00.000Z'),
+        ...partial,
+      } as Organization;
+    }
+
+    it('MSP_ADMIN suspende CLIENT activa: adquiere locks ordenados (org:<mspId>, org:<clientId>, user:<userId>), revoca sesiones y audita', async () => {
+      membershipFindMock
+        .mockResolvedValueOnce([{ userId: 'user-a' }]) // lectura inicial
+        .mockResolvedValueOnce([{ userId: 'user-a' }]); // relectura bajo locks
+
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const activeClient = makeClient({ status: OrganizationStatus.ACTIVE });
+      managerFindOneMock.mockResolvedValueOnce(activeClient);
+      revokeForSuspensionMock.mockResolvedValueOnce({
+        revokedTenantSessions: 2,
+        revokedPendingSessions: 1,
+      });
+
+      const result = await service.suspend(mspActor, 'client-1', 1, {
+        ipAddress: '10.0.0.5',
+        userAgent: 'Vitest/1.0',
+        method: 'POST',
+      });
+
+      expect(managerQueryMock).toHaveBeenCalledTimes(3);
+      expect(resolveEffectiveContextMock).toHaveBeenCalledWith(
+        'msp-admin-1',
+        'msp-org-1',
+        mockManager,
+      );
+      expect(managerSaveMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'client-1',
+          status: OrganizationStatus.SUSPENDED,
+        }),
+      );
+      expect(revokeForSuspensionMock).toHaveBeenCalledWith(
+        mockManager,
+        ['client-1'],
+        ['user-a'],
+      );
+      expect(recordMock).toHaveBeenCalledWith(
+        {
+          action: 'organization.suspended',
+          entityType: 'Organization',
+          entityId: 'client-1',
+          actorUserId: 'msp-admin-1',
+          organizationId: 'client-1',
+          metadata: {
+            previousStatus: OrganizationStatus.ACTIVE,
+            affectedClients: 0,
+            revokedTenantSessions: 2,
+            revokedPendingSessions: 1,
+          },
+          ipAddress: '10.0.0.5',
+          userAgent: 'Vitest/1.0',
+        },
+        mockManager,
+      );
+      expect(result.status).toBe(OrganizationStatus.SUSPENDED);
+    });
+
+    it('idempotencia: si la CLIENT ya está SUSPENDED, retorna 200 sin guardar, sin revocar y sin auditar', async () => {
+      membershipFindMock.mockResolvedValue([]);
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const suspendedClient = makeClient({
+        status: OrganizationStatus.SUSPENDED,
+      });
+      managerFindOneMock.mockResolvedValueOnce(suspendedClient);
+
+      const result = await service.suspend(mspActor, 'client-1', 1);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeForSuspensionMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+      expect(result.status).toBe(OrganizationStatus.SUSPENDED);
+    });
+
+    it('MSP_ADMIN intentando suspender su propia MSP recibe ForbiddenException (403)', async () => {
+      membershipFindMock.mockResolvedValue([]);
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const ownMsp = makeClient({
+        id: 'msp-org-1',
+        type: OrganizationType.MSP,
+        mspId: null,
+      });
+      managerFindOneMock.mockResolvedValueOnce(ownMsp);
+
+      await expect(
+        service.suspend(mspActor, 'msp-org-1', 1),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('reintenta con LockSetChangedError si aparece un usuario con membership activa en la relectura bajo locks', async () => {
+      membershipFindMock
+        .mockResolvedValueOnce([]) // intento 1: lectura inicial
+        .mockResolvedValueOnce([{ userId: 'new-user-1' }]) // intento 1: relectura -> LockSetChangedError
+        .mockResolvedValueOnce([{ userId: 'new-user-1' }]) // intento 2: lectura inicial
+        .mockResolvedValueOnce([{ userId: 'new-user-1' }]); // intento 2: relectura ok
+
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      managerFindOneMock
+        .mockResolvedValueOnce(makeClient({ status: OrganizationStatus.ACTIVE }))
+        .mockResolvedValueOnce(makeClient({ status: OrganizationStatus.ACTIVE }));
+
+      const result = await service.suspend(mspActor, 'client-1', 1);
+
+      expect(transactionMock).toHaveBeenCalledTimes(2);
+      expect(result.status).toBe(OrganizationStatus.SUSPENDED);
     });
   });
 });

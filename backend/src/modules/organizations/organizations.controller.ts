@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -191,6 +193,48 @@ export class OrganizationsController {
       actor,
       id,
       dto,
+      authContext.sessionVersion,
+      context,
+    );
+  }
+
+  @Post(':id/suspend')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Suspender organización',
+    description:
+      'Suspende una organización dentro del ámbito del actor de forma idempotente y revoca sus sesiones activas.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Identificador UUID v4 de la organización',
+    type: String,
+  })
+  @ApiOkResponse({
+    description: 'Organización suspendida (o ya suspendida)',
+    type: OrganizationResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Identificador UUID malformado' })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiNotFoundResponse({ description: 'Organización no encontrada' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
+  async suspend(
+    @CurrentAuth() authContext: AuthContext,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Req() req: Request,
+  ): Promise<OrganizationResponseDto> {
+    const actor = this.organizationsService.deriveActor(authContext);
+    const context: OrganizationRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+
+    return await this.organizationsService.suspend(
+      actor,
+      id,
       authContext.sessionVersion,
       context,
     );

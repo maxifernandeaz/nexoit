@@ -13,6 +13,7 @@ import {
 } from '../src/database/entities/enums.js';
 import { Membership } from '../src/database/entities/membership.entity.js';
 import { Organization } from '../src/database/entities/organization.entity.js';
+import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { AuditLog } from '../src/database/entities/audit-log.entity.js';
@@ -1418,6 +1419,234 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
         statusCode: 409,
         message: 'El slug ya está en uso',
       });
+    });
+  });
+
+  describe('POST /api/organizations/:id/suspend (CLIENT) - Suspensión, idempotencia, 403, revocación y auditoría', () => {
+    async function createDbRefreshToken(params: {
+      userId: string;
+      organizationId: string | null;
+      revokedAt?: Date | null;
+    }): Promise<RefreshToken> {
+      const repo = dataSource.getRepository(RefreshToken);
+      return await repo.save(
+        repo.create({
+          id: randomUUID(),
+          userId: params.userId,
+          organizationId: params.organizationId,
+          familyId: randomUUID(),
+          tokenHash: `hash-${randomUUID()}`,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          revokedAt: params.revokedAt ?? null,
+        }),
+      );
+    }
+
+    it('MSP_ADMIN: suspende CLIENT activa (HTTP 200), revoca sesiones de la CLIENT y audita organization.suspended', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Suspender',
+        slug: 'msp-suspender',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client A Suspender',
+        slug: 'client-a-suspender',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+      const otherClient = await createDbOrganization({
+        name: 'Client B Activo',
+        slug: 'client-b-activo',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const clientUser = await createDbUser();
+      await createDbMembership({
+        userId: clientUser.id,
+        organizationId: client.id,
+        role: Role.CLIENT_USER,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const clientRefresh1 = await createDbRefreshToken({
+        userId: clientUser.id,
+        organizationId: client.id,
+      });
+      const clientRefresh2 = await createDbRefreshToken({
+        userId: clientUser.id,
+        organizationId: client.id,
+      });
+      const pendingToken = await createDbRefreshToken({
+        userId: clientUser.id,
+        organizationId: null,
+      });
+      const otherClientToken = await createDbRefreshToken({
+        userId: mspAdmin.id,
+        organizationId: otherClient.id,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${client.id}/suspend`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: client.id,
+        status: OrganizationStatus.SUSPENDED,
+      });
+
+      const refreshRepo = dataSource.getRepository(RefreshToken);
+      const updated1 = await refreshRepo.findOneBy({ id: clientRefresh1.id });
+      const updated2 = await refreshRepo.findOneBy({ id: clientRefresh2.id });
+      const updatedPending = await refreshRepo.findOneBy({ id: pendingToken.id });
+      const untouchedOther = await refreshRepo.findOneBy({
+        id: otherClientToken.id,
+      });
+
+      expect(updated1?.revokedAt).not.toBeNull();
+      expect(updated2?.revokedAt).not.toBeNull();
+      // clientUser no tiene otra organización seleccionable -> su token pendiente también se revoca
+      expect(updatedPending?.revokedAt).not.toBeNull();
+      expect(untouchedOther?.revokedAt).toBeNull();
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audit = await auditRepo.findOneBy({
+        action: 'organization.suspended',
+        entityId: client.id,
+      });
+
+      expect(audit).not.toBeNull();
+      expect(audit?.actorUserId).toBe(mspAdmin.id);
+      expect(audit?.organizationId).toBe(client.id);
+      expect(audit?.metadata).toEqual({
+        previousStatus: OrganizationStatus.ACTIVE,
+        affectedClients: 0,
+        revokedTenantSessions: 2,
+        revokedPendingSessions: 1,
+      });
+    });
+
+    it('idempotencia: repetir suspend sobre CLIENT ya SUSPENDED responde 200 sin auditoría adicional', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Idemp',
+        slug: 'msp-idemp',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Ya Suspendido',
+        slug: 'client-ya-suspendido',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${client.id}/suspend`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: client.id,
+        status: OrganizationStatus.SUSPENDED,
+      });
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audits = await auditRepo.findBy({
+        action: 'organization.suspended',
+        entityId: client.id,
+      });
+      expect(audits).toHaveLength(0);
+    });
+
+    it('MSP_ADMIN intentando suspender su propia MSP responde 403 Acceso denegado', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Propia',
+        slug: 'msp-propia-susp',
+        type: OrganizationType.MSP,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${msp.id}/suspend`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        statusCode: 403,
+        message: 'Acceso denegado',
+      });
+    });
+
+    it('responde 400 si el parámetro :id no es un UUID v4 válido', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP UUID',
+        slug: 'msp-uuid-susp',
+        type: OrganizationType.MSP,
+      });
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/organizations/no-uuid/suspend')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(400);
     });
   });
 });

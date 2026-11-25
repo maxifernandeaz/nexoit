@@ -8,15 +8,19 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Not, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
-import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
+import {
+  acquireAdvisoryLocks,
+  deriveAdvisoryLockKey,
+} from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import {
   OrganizationStatus,
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
+import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { SessionService } from '../auth/session.service.js';
@@ -35,7 +39,11 @@ import {
   SLUG_ALREADY_IN_USE_MESSAGE,
   SLUG_REGEX,
 } from './organizations.constants.js';
-import { isRetryableOrganizationError } from './organizations.errors.js';
+import {
+  isRetryableOrganizationError,
+  LockSetChangedError,
+} from './organizations.errors.js';
+import { OrganizationSessionRevocationService } from './organization-session-revocation.service.js';
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
 import type { OrganizationListResponseDto } from './dto/organization-list-response.dto.js';
@@ -65,6 +73,7 @@ export class OrganizationsService {
     private readonly dataSource: DataSource,
     private readonly sessionService: SessionService,
     private readonly auditService: AuditService,
+    private readonly sessionRevocationService: OrganizationSessionRevocationService,
   ) {}
 
   /**
@@ -436,6 +445,254 @@ export class OrganizationsService {
     );
 
     return this.toResponseDto(updated);
+  }
+
+  /**
+   * Suspende una organización MSP (modo PLATFORM) o CLIENT (modo MSP).
+   * - Idempotente: si ya está SUSPENDED, retorna 200 sin revocar ni auditar de nuevo.
+   * - MSP_ADMIN sobre su propia MSP recibe HTTP 403 (`assertCanManageLifecycle`).
+   * - Adquiere locks dinámicos ordenados y verifica estrictamente claves requeridas vs adquiridas
+   *   lanzando `LockSetChangedError` si aparecen nuevas organizaciones hijas o usuarios activos.
+   */
+  async suspend(
+    actor: OrganizationActor,
+    targetId: string,
+    sessionVersion: number,
+    context?: OrganizationRequestContext,
+  ): Promise<OrganizationResponseDto> {
+    if (actor.mode === 'PLATFORM') {
+      await this.revalidatePlatformActor(actor.userId, sessionVersion);
+
+      const suspendedMsp = await runWithTransactionRetry(
+        () =>
+          this.dataSource.transaction('READ COMMITTED', async (manager) => {
+            const initialClients = await this.getMspClientsIncludingDeleted(
+              manager,
+              targetId,
+            );
+            const initialOrgIds = [
+              targetId,
+              ...initialClients.map((client) => client.id),
+            ];
+            const initialUserIds =
+              await this.getActiveMembershipUserIdsForOrgs(
+                manager,
+                initialOrgIds,
+              );
+
+            const lockResources = [
+              ...initialOrgIds.map((id) => `org:${id}`),
+              ...initialUserIds.map((userId) => `user:${userId}`),
+            ];
+
+            const acquiredKeys = await acquireAdvisoryLocks(
+              manager,
+              lockResources,
+            );
+            const acquiredKeySet = new Set(acquiredKeys);
+
+            const target = await this.resolveTarget(
+              actor,
+              targetId,
+              context,
+              manager,
+            );
+
+            const reloadedClients = await this.getMspClientsIncludingDeleted(
+              manager,
+              target.id,
+            );
+            const reloadedOrgIds = [
+              target.id,
+              ...reloadedClients.map((client) => client.id),
+            ];
+            const reloadedUserIds =
+              await this.getActiveMembershipUserIdsForOrgs(
+                manager,
+                reloadedOrgIds,
+              );
+
+            const requiredLockResources = [
+              ...reloadedOrgIds.map((id) => `org:${id}`),
+              ...reloadedUserIds.map((userId) => `user:${userId}`),
+            ];
+            this.assertAllLockKeysAcquired(
+              requiredLockResources,
+              acquiredKeySet,
+            );
+
+            if (target.status === OrganizationStatus.SUSPENDED) {
+              return target;
+            }
+
+            const previousStatus = target.status;
+            target.status = OrganizationStatus.SUSPENDED;
+            const saved = await manager.getRepository(Organization).save(target);
+
+            const { revokedTenantSessions, revokedPendingSessions } =
+              await this.sessionRevocationService.revokeForSuspension(
+                manager,
+                reloadedOrgIds,
+                reloadedUserIds,
+              );
+
+            await this.auditService.record(
+              {
+                action: 'organization.suspended',
+                entityType: 'Organization',
+                entityId: saved.id,
+                actorUserId: actor.userId,
+                organizationId: saved.id,
+                metadata: {
+                  previousStatus,
+                  affectedClients: reloadedClients.length,
+                  revokedTenantSessions,
+                  revokedPendingSessions,
+                },
+                ipAddress: context?.ipAddress ?? null,
+                userAgent: context?.userAgent ?? null,
+              },
+              manager,
+            );
+
+            return saved;
+          }),
+        { isRetryable: isRetryableOrganizationError },
+      );
+
+      return this.toResponseDto(suspendedMsp);
+    }
+
+    const mspActor = actor as Extract<OrganizationActor, { mode: 'MSP' }>;
+
+    const suspended = await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction('READ COMMITTED', async (manager) => {
+          const initialUserIds = await this.getActiveMembershipUserIdsForOrgs(
+            manager,
+            [targetId],
+          );
+          const lockResources = [
+            `org:${mspActor.mspId}`,
+            `org:${targetId}`,
+            ...initialUserIds.map((userId) => `user:${userId}`),
+          ];
+
+          const acquiredKeys = await acquireAdvisoryLocks(
+            manager,
+            lockResources,
+          );
+          const acquiredKeySet = new Set(acquiredKeys);
+
+          await this.revalidateMspActor(
+            mspActor.userId,
+            mspActor.mspId,
+            manager,
+          );
+
+          const target = await this.resolveTarget(
+            mspActor,
+            targetId,
+            context,
+            manager,
+          );
+
+          this.assertCanManageLifecycle(mspActor, target);
+
+          const releadUserIds = await this.getActiveMembershipUserIdsForOrgs(
+            manager,
+            [target.id],
+          );
+          this.assertAllLockKeysAcquired(
+            releadUserIds.map((userId) => `user:${userId}`),
+            acquiredKeySet,
+          );
+
+          if (target.status === OrganizationStatus.SUSPENDED) {
+            return target;
+          }
+
+          const previousStatus = target.status;
+          target.status = OrganizationStatus.SUSPENDED;
+          const saved = await manager.getRepository(Organization).save(target);
+
+          const { revokedTenantSessions, revokedPendingSessions } =
+            await this.sessionRevocationService.revokeForSuspension(
+              manager,
+              [saved.id],
+              releadUserIds,
+            );
+
+          await this.auditService.record(
+            {
+              action: 'organization.suspended',
+              entityType: 'Organization',
+              entityId: saved.id,
+              actorUserId: mspActor.userId,
+              organizationId: saved.id,
+              metadata: {
+                previousStatus,
+                affectedClients: 0,
+                revokedTenantSessions,
+                revokedPendingSessions,
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+
+          return saved;
+        }),
+      { isRetryable: isRetryableOrganizationError },
+    );
+
+    return this.toResponseDto(suspended);
+  }
+
+  private async getMspClientsIncludingDeleted(
+    manager: EntityManager,
+    mspId: string,
+  ): Promise<Organization[]> {
+    return await manager.getRepository(Organization).find({
+      select: { id: true },
+      where: {
+        type: OrganizationType.CLIENT,
+        mspId,
+      },
+      withDeleted: true,
+    });
+  }
+
+  private async getActiveMembershipUserIdsForOrgs(
+    manager: EntityManager,
+    organizationIds: string[],
+  ): Promise<string[]> {
+    if (organizationIds.length === 0) {
+      return [];
+    }
+
+    const memberships = await manager.getRepository(Membership).find({
+      select: { userId: true },
+      where: {
+        organizationId: In(organizationIds),
+        isActive: true,
+      },
+    });
+
+    return Array.from(new Set(memberships.map((m) => m.userId)));
+  }
+
+  private assertAllLockKeysAcquired(
+    requiredResources: string[],
+    acquiredKeySet: Set<bigint>,
+  ): void {
+    for (const resource of requiredResources) {
+      const requiredKey = deriveAdvisoryLockKey(resource);
+      if (!acquiredKeySet.has(requiredKey)) {
+        throw new LockSetChangedError();
+      }
+    }
   }
 
   /**
