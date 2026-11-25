@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   Req,
   UseGuards,
@@ -10,6 +12,8 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -23,6 +27,7 @@ import {
 import type { Request } from 'express';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator.js';
 import type { AuthContext } from '../../common/types/auth-context.js';
+import { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
 import { OrganizationListResponseDto } from './dto/organization-list-response.dto.js';
 import { OrganizationResponseDto } from './dto/organization-response.dto.js';
@@ -38,6 +43,44 @@ import {
 @Controller('organizations')
 export class OrganizationsController {
   constructor(private readonly organizationsService: OrganizationsService) {}
+
+  @Post()
+  @ApiOperation({
+    summary: 'Crear organización',
+    description:
+      'Crea una organización MSP (PLATFORM_ADMIN) o una organización CLIENT asociada a la MSP activa (MSP_ADMIN).',
+  })
+  @ApiCreatedResponse({
+    description: 'Organización creada exitosamente',
+    type: OrganizationResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Datos de entrada inválidos o campos prohibidos',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiConflictResponse({ description: 'El slug ya está en uso' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
+  async create(
+    @CurrentAuth() authContext: AuthContext,
+    @Body() dto: CreateOrganizationDto,
+    @Req() req: Request,
+  ): Promise<OrganizationResponseDto> {
+    const actor = this.organizationsService.deriveActor(authContext);
+    const context: OrganizationRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+
+    return await this.organizationsService.create(
+      actor,
+      dto,
+      authContext.sessionVersion,
+      context,
+    );
+  }
 
   @Get()
   @ApiOperation({

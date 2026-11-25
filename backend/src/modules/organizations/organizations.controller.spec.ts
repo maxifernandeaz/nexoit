@@ -7,6 +7,7 @@ import {
   Role,
 } from '../../database/entities/enums.js';
 import { Organization } from '../../database/entities/organization.entity.js';
+import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
 import { OrganizationsController } from './organizations.controller.js';
 import {
@@ -21,6 +22,7 @@ describe('OrganizationsController', () => {
   beforeEach(() => {
     service = {
       deriveActor: vi.fn(),
+      create: vi.fn(),
       list: vi.fn(),
       resolveTarget: vi.fn(),
       toResponseDto: vi.fn(),
@@ -43,6 +45,51 @@ describe('OrganizationsController', () => {
     mode: 'PLATFORM',
     userId: 'admin-1',
   };
+
+  it('create debe derivar el actor y delegar en service.create con sessionVersion y context', async () => {
+    const dto: CreateOrganizationDto = {
+      name: 'Acme Soporte',
+      slug: 'acme-soporte',
+    };
+    const expectedResponse = {
+      id: '123e4567-e89b-12d3-a456-426614174000',
+      name: 'Acme Soporte',
+      slug: 'acme-soporte',
+      type: OrganizationType.MSP,
+      status: OrganizationStatus.ACTIVE,
+      mspId: null,
+      createdAt: '2026-11-23T12:00:00.000Z',
+      updatedAt: '2026-11-23T12:00:00.000Z',
+    };
+
+    (service.deriveActor as ReturnType<typeof vi.fn>).mockReturnValue(
+      mockActor,
+    );
+    (service.create as ReturnType<typeof vi.fn>).mockResolvedValue(
+      expectedResponse,
+    );
+
+    const req = {
+      ip: '127.0.0.1',
+      get: vi.fn().mockReturnValue('VitestAgent'),
+      method: 'POST',
+    } as unknown as Request;
+
+    const result = await controller.create(mockAuthContext, dto, req);
+
+    expect(service.deriveActor).toHaveBeenCalledWith(mockAuthContext);
+    expect(service.create).toHaveBeenCalledWith(
+      mockActor,
+      dto,
+      mockAuthContext.sessionVersion,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'VitestAgent',
+        method: 'POST',
+      },
+    );
+    expect(result).toEqual(expectedResponse);
+  });
 
   it('list debe derivar el actor y delegar en service.list', async () => {
     const query: ListOrganizationsQueryDto = { page: 1, limit: 20 };

@@ -931,4 +931,211 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       });
     });
   });
+
+  describe('POST /api/organizations - Creación, duplicado, campos prohibidos y auditoría', () => {
+    it('PLATFORM_ADMIN: crea MSP con type=MSP, mspId=null, status=ACTIVE y audita organization.created', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          name: '  Acme Soporte  ',
+          slug: '  ACME-Soporte  ',
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        name: 'Acme Soporte',
+        slug: 'acme-soporte',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+        mspId: null,
+      });
+      expect(typeof res.body.id).toBe('string');
+      expect(typeof res.body.createdAt).toBe('string');
+      expect(typeof res.body.updatedAt).toBe('string');
+      expect(res.body).not.toHaveProperty('deletedAt');
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audit = await auditRepo.findOneBy({
+        action: 'organization.created',
+        entityId: res.body.id as string,
+      });
+
+      expect(audit).not.toBeNull();
+      expect(audit?.entityType).toBe('Organization');
+      expect(audit?.actorUserId).toBe(admin.id);
+      expect(audit?.organizationId).toBe(res.body.id);
+      expect(audit?.metadata).toEqual({
+        type: OrganizationType.MSP,
+        mspId: null,
+      });
+    });
+
+    it('MSP_ADMIN: crea CLIENT con type=CLIENT, mspId=actor.mspId, status=ACTIVE y audita organization.created', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Propietaria',
+        slug: 'msp-propietaria',
+        type: OrganizationType.MSP,
+      });
+
+      const user = await createDbUser();
+      await createDbMembership({
+        userId: user.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: user.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          name: 'Cliente Nuevo',
+          slug: 'cliente-nuevo',
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        name: 'Cliente Nuevo',
+        slug: 'cliente-nuevo',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.ACTIVE,
+        mspId: msp.id,
+      });
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audit = await auditRepo.findOneBy({
+        action: 'organization.created',
+        entityId: res.body.id as string,
+      });
+
+      expect(audit).not.toBeNull();
+      expect(audit?.actorUserId).toBe(user.id);
+      expect(audit?.organizationId).toBe(res.body.id);
+      expect(audit?.metadata).toEqual({
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+    });
+
+    it('responde 409 si el slug ya está en uso por una organización activa o eliminada lógicamente', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      await createDbOrganization({
+        name: 'Existente Activa',
+        slug: 'slug-ocupado',
+        type: OrganizationType.MSP,
+      });
+
+      await createDbOrganization({
+        name: 'Existente Eliminada',
+        slug: 'slug-eliminado',
+        type: OrganizationType.MSP,
+        deletedAt: new Date(),
+      });
+
+      const resActive = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Nueva', slug: 'SLUG-OCUPADO' });
+
+      expect(resActive.status).toBe(409);
+      expect(resActive.body).toEqual({
+        statusCode: 409,
+        message: 'El slug ya está en uso',
+      });
+
+      const resDeleted = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Nueva', slug: 'slug-eliminado' });
+
+      expect(resDeleted.status).toBe(409);
+      expect(resDeleted.body).toEqual({
+        statusCode: 409,
+        message: 'El slug ya está en uso',
+      });
+    });
+
+    it('responde 400 si se envían campos prohibidos (type, mspId, status, deletedAt)', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const prohibitedPayloads = [
+        { name: 'Org Test', slug: 'org-test-1', type: OrganizationType.CLIENT },
+        { name: 'Org Test', slug: 'org-test-2', mspId: randomUUID() },
+        { name: 'Org Test', slug: 'org-test-3', status: OrganizationStatus.SUSPENDED },
+        { name: 'Org Test', slug: 'org-test-4', deletedAt: new Date().toISOString() },
+      ];
+
+      for (const payload of prohibitedPayloads) {
+        const res = await request(app.getHttpServer())
+          .post('/api/organizations')
+          .set('Authorization', `Bearer ${token}`)
+          .send(payload);
+
+        expect(res.status).toBe(400);
+      }
+    });
+
+    it('responde 400 ante name con caracteres de control o slug inválido', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const resCtrl = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Acme\tCorp', slug: 'acme-corp' });
+      expect(resCtrl.status).toBe(400);
+
+      const resBadSlug = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Acme Corp', slug: 'acme--corp' });
+      expect(resBadSlug.status).toBe(400);
+    });
+  });
 });

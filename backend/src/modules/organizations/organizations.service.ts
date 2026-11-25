@@ -1,25 +1,42 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
+import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
+import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import {
+  OrganizationStatus,
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { AuditService } from '../audit/audit.service.js';
+import { SessionService } from '../auth/session.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
   escapeLikePattern,
+  INVALID_SESSION_MESSAGE,
+  MAX_NAME_LENGTH,
+  MAX_SLUG_LENGTH,
+  MIN_NAME_LENGTH,
+  MIN_SLUG_LENGTH,
+  NO_CONTROL_CHARACTERS_REGEX,
   ORGANIZATION_NOT_FOUND_MESSAGE,
+  SLUG_ALREADY_IN_USE_MESSAGE,
+  SLUG_REGEX,
 } from './organizations.constants.js';
+import { isRetryableOrganizationError } from './organizations.errors.js';
+import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
 import type { OrganizationListResponseDto } from './dto/organization-list-response.dto.js';
 import type { OrganizationResponseDto } from './dto/organization-response.dto.js';
@@ -41,6 +58,8 @@ export class OrganizationsService {
   constructor(
     @InjectRepository(Organization)
     private readonly organizationRepository: Repository<Organization>,
+    private readonly dataSource: DataSource,
+    private readonly sessionService: SessionService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -228,6 +247,68 @@ export class OrganizationsService {
   }
 
   /**
+   * Crea una nueva organización MSP (en modo PLATFORM) o CLIENT (en modo MSP).
+   * `type` y `mspId` se derivan exclusivamente del actor; `status` inicia en ACTIVE.
+   * La persistencia y el evento de auditoría `organization.created` se confirman atómicamente.
+   */
+  async create(
+    actor: OrganizationActor,
+    dto: CreateOrganizationDto,
+    sessionVersion: number,
+    context?: OrganizationRequestContext,
+  ): Promise<OrganizationResponseDto> {
+    const name = this.normalizeAndValidateName(dto.name);
+    const slug = this.normalizeAndValidateSlug(dto.slug);
+
+    if (actor.mode === 'PLATFORM') {
+      await this.revalidatePlatformActor(actor.userId, sessionVersion);
+
+      const created = await runWithTransactionRetry(
+        () =>
+          this.dataSource.transaction('READ COMMITTED', async (manager) => {
+            return await this.persistOrganizationWithAudit(
+              manager,
+              actor,
+              {
+                name,
+                slug,
+                type: OrganizationType.MSP,
+                mspId: null,
+              },
+              context,
+            );
+          }),
+        { isRetryable: isRetryableOrganizationError },
+      );
+
+      return this.toResponseDto(created);
+    }
+
+    const created = await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction('READ COMMITTED', async (manager) => {
+          await acquireAdvisoryLocks(manager, [`org:${actor.mspId}`]);
+          await this.revalidateMspActor(actor.userId, actor.mspId, manager);
+
+          return await this.persistOrganizationWithAudit(
+            manager,
+            actor,
+            {
+              name,
+              slug,
+              type: OrganizationType.CLIENT,
+              mspId: actor.mspId,
+            },
+            context,
+          );
+        }),
+      { isRetryable: isRetryableOrganizationError },
+    );
+
+    return this.toResponseDto(created);
+  }
+
+  /**
    * Mapea una entidad Organization a su DTO contractual de respuesta,
    * serializando fechas a ISO 8601 y omitiendo deletedAt y relaciones internas.
    */
@@ -274,5 +355,206 @@ export class OrganizationsService {
         auditError,
       );
     }
+  }
+
+  private normalizeAndValidateName(rawName: unknown): string {
+    if (typeof rawName !== 'string') {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'El nombre debe ser una cadena de texto',
+      });
+    }
+
+    const name = rawName.trim();
+    if (name.length < MIN_NAME_LENGTH || name.length > MAX_NAME_LENGTH) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: `El nombre debe tener entre ${MIN_NAME_LENGTH} y ${MAX_NAME_LENGTH} caracteres`,
+      });
+    }
+
+    if (!NO_CONTROL_CHARACTERS_REGEX.test(name)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'El nombre no puede contener caracteres de control',
+      });
+    }
+
+    return name;
+  }
+
+  private normalizeAndValidateSlug(rawSlug: unknown): string {
+    if (typeof rawSlug !== 'string') {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: 'El slug debe ser una cadena de texto',
+      });
+    }
+
+    const slug = rawSlug.trim().toLowerCase();
+    if (slug.length < MIN_SLUG_LENGTH || slug.length > MAX_SLUG_LENGTH) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: `El slug debe tener entre ${MIN_SLUG_LENGTH} y ${MAX_SLUG_LENGTH} caracteres`,
+      });
+    }
+
+    if (!SLUG_REGEX.test(slug)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message:
+          'El slug debe contener solo letras minúsculas y dígitos separados por guiones simples',
+      });
+    }
+
+    return slug;
+  }
+
+  private async revalidatePlatformActor(
+    userId: string,
+    sessionVersion: number,
+  ): Promise<void> {
+    const user =
+      await this.sessionService.findUserForSessionValidation(userId);
+
+    if (
+      !user ||
+      user.platformRole !== Role.PLATFORM_ADMIN ||
+      !user.isActive ||
+      user.deletedAt !== null ||
+      user.sessionVersion !== sessionVersion
+    ) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: INVALID_SESSION_MESSAGE,
+      });
+    }
+  }
+
+  private async revalidateMspActor(
+    userId: string,
+    mspId: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    const effective = await this.sessionService.resolveEffectiveContext(
+      userId,
+      mspId,
+      manager,
+    );
+
+    if (
+      !effective ||
+      effective.orgId !== mspId ||
+      effective.mspId !== mspId ||
+      effective.role !== Role.MSP_ADMIN
+    ) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: INVALID_SESSION_MESSAGE,
+      });
+    }
+  }
+
+  private async persistOrganizationWithAudit(
+    manager: EntityManager,
+    actor: OrganizationActor,
+    data: {
+      name: string;
+      slug: string;
+      type: OrganizationType;
+      mspId: string | null;
+    },
+    context?: OrganizationRequestContext,
+  ): Promise<Organization> {
+    const orgRepo = manager.getRepository(Organization);
+
+    const existing = await orgRepo.findOne({
+      where: { slug: data.slug },
+      withDeleted: true,
+    });
+
+    if (existing) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: SLUG_ALREADY_IN_USE_MESSAGE,
+      });
+    }
+
+    const entity = orgRepo.create({
+      name: data.name,
+      slug: data.slug,
+      type: data.type,
+      status: OrganizationStatus.ACTIVE,
+      mspId: data.mspId,
+    });
+
+    let saved: Organization;
+    try {
+      saved = await orgRepo.save(entity);
+    } catch (error: unknown) {
+      if (this.isSlugUniqueViolation(error)) {
+        throw new ConflictException({
+          statusCode: 409,
+          message: SLUG_ALREADY_IN_USE_MESSAGE,
+        });
+      }
+      throw error;
+    }
+
+    await this.auditService.record(
+      {
+        action: 'organization.created',
+        entityType: 'Organization',
+        entityId: saved.id,
+        actorUserId: actor.userId,
+        organizationId: saved.id,
+        metadata: {
+          type: saved.type,
+          mspId: saved.mspId,
+        },
+        ipAddress: context?.ipAddress ?? null,
+        userAgent: context?.userAgent ?? null,
+      },
+      manager,
+    );
+
+    return saved;
+  }
+
+  private isSlugUniqueViolation(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+      return false;
+    }
+
+    const record = error as Record<string, unknown>;
+    const driverError =
+      record.driverError && typeof record.driverError === 'object'
+        ? (record.driverError as Record<string, unknown>)
+        : undefined;
+
+    const code =
+      typeof record.code === 'string'
+        ? record.code
+        : typeof driverError?.code === 'string'
+          ? driverError.code
+          : undefined;
+
+    if (code !== '23505') {
+      return false;
+    }
+
+    const detail =
+      typeof driverError?.detail === 'string'
+        ? driverError.detail
+        : typeof record.detail === 'string'
+          ? record.detail
+          : undefined;
+
+    if (detail && !detail.includes('(slug)')) {
+      this.logger.error('Violación de unicidad 23505 inesperada al guardar organización');
+      return false;
+    }
+
+    return true;
   }
 }

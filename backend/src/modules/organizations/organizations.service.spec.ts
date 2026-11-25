@@ -1,7 +1,14 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Repository } from 'typeorm';
+import type { DataSource, EntityManager, Repository } from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
+import { deriveAdvisoryLockKey } from '../../common/utils/advisory-lock.util.js';
 import { AuditLog } from '../../database/entities/audit-log.entity.js';
 import {
   OrganizationStatus,
@@ -10,10 +17,13 @@ import {
 } from '../../database/entities/enums.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import type { AuditService } from '../audit/audit.service.js';
+import type { SessionService } from '../auth/session.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
   escapeLikePattern,
+  INVALID_SESSION_MESSAGE,
   ORGANIZATION_NOT_FOUND_MESSAGE,
+  SLUG_ALREADY_IN_USE_MESSAGE,
 } from './organizations.constants.js';
 import {
   OrganizationActor,
@@ -24,20 +34,70 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
   let service: OrganizationsService;
   let findOneMock: ReturnType<typeof vi.fn>;
   let recordMock: ReturnType<typeof vi.fn>;
+  let findUserForSessionValidationMock: ReturnType<typeof vi.fn>;
+  let resolveEffectiveContextMock: ReturnType<typeof vi.fn>;
+  let transactionMock: ReturnType<typeof vi.fn>;
+  let managerFindOneMock: ReturnType<typeof vi.fn>;
+  let managerCreateMock: ReturnType<typeof vi.fn>;
+  let managerSaveMock: ReturnType<typeof vi.fn>;
+  let managerQueryMock: ReturnType<typeof vi.fn>;
+  let mockManager: EntityManager;
 
   beforeEach(() => {
     findOneMock = vi.fn();
     recordMock = vi.fn().mockResolvedValue({} as AuditLog);
+    findUserForSessionValidationMock = vi.fn();
+    resolveEffectiveContextMock = vi.fn();
+    managerFindOneMock = vi.fn();
+    managerCreateMock = vi.fn((data: Partial<Organization>) => ({
+      id: 'new-org-id',
+      createdAt: new Date('2026-11-24T00:00:00.000Z'),
+      updatedAt: new Date('2026-11-24T00:00:00.000Z'),
+      deletedAt: null,
+      ...data,
+    }));
+    managerSaveMock = vi.fn(async (entity: Organization) => entity);
+    managerQueryMock = vi.fn().mockResolvedValue([]);
+
+    mockManager = {
+      getRepository: vi.fn().mockReturnValue({
+        findOne: managerFindOneMock,
+        create: managerCreateMock,
+        save: managerSaveMock,
+      }),
+      query: managerQueryMock,
+    } as unknown as EntityManager;
+
+    transactionMock = vi.fn(
+      async (
+        _isolationLevel: string,
+        callback: (manager: EntityManager) => Promise<unknown>,
+      ) => await callback(mockManager),
+    );
 
     const organizationRepository = {
       findOne: findOneMock,
     } as unknown as Repository<Organization>;
 
+    const dataSource = {
+      transaction: transactionMock,
+    } as unknown as DataSource;
+
+    const sessionService = {
+      findUserForSessionValidation: findUserForSessionValidationMock,
+      resolveEffectiveContext: resolveEffectiveContextMock,
+    } as unknown as SessionService;
+
     const auditService = {
       record: recordMock,
     } as unknown as AuditService;
 
-    service = new OrganizationsService(organizationRepository, auditService);
+    service = new OrganizationsService(
+      organizationRepository,
+      dataSource,
+      sessionService,
+      auditService,
+    );
   });
 
   describe('deriveActor', () => {
@@ -487,6 +547,262 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         updatedAt: '2026-11-23T12:00:00.000Z',
       });
       expect('deletedAt' in dto).toBe(false);
+    });
+  });
+
+  describe('create', () => {
+    const platformActor: OrganizationActor = {
+      mode: 'PLATFORM',
+      userId: 'admin-1',
+    };
+
+    const mspActor: OrganizationActor = {
+      mode: 'MSP',
+      userId: 'msp-admin-1',
+      mspId: 'msp-org-1',
+    };
+
+    it('en modo PLATFORM: revalida actor, crea MSP sin advisory locks y audita atómicamente con manager', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 2,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      managerFindOneMock.mockResolvedValue(null);
+
+      const result = await service.create(
+        platformActor,
+        { name: '  Acme Soporte  ', slug: '  ACME-Soporte  ' },
+        2,
+        { ipAddress: '127.0.0.1', userAgent: 'Vitest/1.0', method: 'POST' },
+      );
+
+      expect(findUserForSessionValidationMock).toHaveBeenCalledWith('admin-1');
+      expect(transactionMock).toHaveBeenCalledWith(
+        'READ COMMITTED',
+        expect.any(Function),
+      );
+      expect(managerQueryMock).not.toHaveBeenCalled();
+      expect(managerFindOneMock).toHaveBeenCalledWith({
+        where: { slug: 'acme-soporte' },
+        withDeleted: true,
+      });
+      expect(managerCreateMock).toHaveBeenCalledWith({
+        name: 'Acme Soporte',
+        slug: 'acme-soporte',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+        mspId: null,
+      });
+      expect(recordMock).toHaveBeenCalledWith(
+        {
+          action: 'organization.created',
+          entityType: 'Organization',
+          entityId: 'new-org-id',
+          actorUserId: 'admin-1',
+          organizationId: 'new-org-id',
+          metadata: {
+            type: OrganizationType.MSP,
+            mspId: null,
+          },
+          ipAddress: '127.0.0.1',
+          userAgent: 'Vitest/1.0',
+        },
+        mockManager,
+      );
+      expect(result.type).toBe(OrganizationType.MSP);
+      expect(result.mspId).toBeNull();
+      expect(result.status).toBe(OrganizationStatus.ACTIVE);
+    });
+
+    it('en modo PLATFORM: responde 401 y no abre transacción si sessionVersion o estado del usuario no es válido', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 99,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      await expect(
+        service.create(
+          platformActor,
+          { name: 'Acme', slug: 'acme-test' },
+          1,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(transactionMock).not.toHaveBeenCalled();
+    });
+
+    it('en modo MSP: adquiere advisory lock org:<mspId>, revalida actor con manager, crea CLIENT y audita atómicamente', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+      managerFindOneMock.mockResolvedValue(null);
+
+      const result = await service.create(
+        mspActor,
+        { name: 'Cliente Uno', slug: 'cliente-uno' },
+        1,
+        { ipAddress: '10.0.0.2', userAgent: 'Agent/2.0', method: 'POST' },
+      );
+
+      const expectedLockKey = deriveAdvisoryLockKey('org:msp-org-1').toString();
+      expect(managerQueryMock).toHaveBeenCalledWith(
+        'SELECT pg_advisory_xact_lock($1::bigint)',
+        [expectedLockKey],
+      );
+      expect(resolveEffectiveContextMock).toHaveBeenCalledWith(
+        'msp-admin-1',
+        'msp-org-1',
+        mockManager,
+      );
+      expect(managerCreateMock).toHaveBeenCalledWith({
+        name: 'Cliente Uno',
+        slug: 'cliente-uno',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.ACTIVE,
+        mspId: 'msp-org-1',
+      });
+      expect(recordMock).toHaveBeenCalledWith(
+        {
+          action: 'organization.created',
+          entityType: 'Organization',
+          entityId: 'new-org-id',
+          actorUserId: 'msp-admin-1',
+          organizationId: 'new-org-id',
+          metadata: {
+            type: OrganizationType.CLIENT,
+            mspId: 'msp-org-1',
+          },
+          ipAddress: '10.0.0.2',
+          userAgent: 'Agent/2.0',
+        },
+        mockManager,
+      );
+      expect(result.type).toBe(OrganizationType.CLIENT);
+      expect(result.mspId).toBe('msp-org-1');
+    });
+
+    it('en modo MSP: responde 401 si resolveEffectiveContext retorna null o rol distinto de MSP_ADMIN', async () => {
+      resolveEffectiveContextMock.mockResolvedValue(null);
+
+      await expect(
+        service.create(
+          mspActor,
+          { name: 'Cliente Uno', slug: 'cliente-uno' },
+          1,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+
+      try {
+        await service.create(
+          mspActor,
+          { name: 'Cliente Uno', slug: 'cliente-uno' },
+          1,
+        );
+      } catch (err) {
+        const error = err as UnauthorizedException;
+        expect(error.getStatus()).toBe(401);
+        expect(error.getResponse()).toEqual({
+          statusCode: 401,
+          message: INVALID_SESSION_MESSAGE,
+        });
+      }
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+    });
+
+    it('responde 409 si el slug ya existe (incluso en organización eliminada)', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      managerFindOneMock.mockResolvedValue({
+        id: 'existing-id',
+        slug: 'acme-dup',
+        deletedAt: new Date(),
+      } as Organization);
+
+      await expect(
+        service.create(
+          platformActor,
+          { name: 'Acme Dup', slug: 'acme-dup' },
+          1,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      try {
+        await service.create(
+          platformActor,
+          { name: 'Acme Dup', slug: 'acme-dup' },
+          1,
+        );
+      } catch (err) {
+        const error = err as ConflictException;
+        expect(error.getStatus()).toBe(409);
+        expect(error.getResponse()).toEqual({
+          statusCode: 409,
+          message: SLUG_ALREADY_IN_USE_MESSAGE,
+        });
+      }
+
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('mapea error PostgreSQL 23505 de unicidad de slug a ConflictException (409)', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      managerFindOneMock.mockResolvedValue(null);
+      managerSaveMock.mockRejectedValue({
+        driverError: {
+          code: '23505',
+          detail: 'Key (slug)=(acme-race) already exists.',
+        },
+      });
+
+      await expect(
+        service.create(
+          platformActor,
+          { name: 'Acme Race', slug: 'acme-race' },
+          1,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('revalida y normaliza name y slug en el servicio rechazando valores inválidos con 400', async () => {
+      await expect(
+        service.create(
+          platformActor,
+          { name: 'A\nB', slug: 'valid-slug' },
+          1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.create(
+          platformActor,
+          { name: 'Valid Name', slug: '--invalid--' },
+          1,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(transactionMock).not.toHaveBeenCalled();
     });
   });
 });
