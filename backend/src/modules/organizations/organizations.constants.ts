@@ -25,3 +25,14 @@ export const AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE =
   'Debe indicar al menos un campo editable';
 export const NULL_FIELDS_NOT_ALLOWED_MESSAGE =
   'Los campos editables no pueden ser null';
+
+/**
+ * Escapa los caracteres especiales de ILIKE en PostgreSQL:
+ * Primero escapa '\', luego '%' y '_'.
+ */
+export function escapeLikePattern(input: string): string {
+  return input
+    .replace(/\\/g, '\\\\')
+    .replace(/%/g, '\\%')
+    .replace(/_/g, '\\_');
+}

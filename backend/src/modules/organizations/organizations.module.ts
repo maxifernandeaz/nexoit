@@ -4,10 +4,13 @@ import { Organization } from '../../database/entities/organization.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { OrganizationAccessGuard } from './guards/organization-access.guard.js';
+import { OrganizationsController } from './organizations.controller.js';
+import { OrganizationsService } from './organizations.service.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Organization]), AuditModule, AuthModule],
-  providers: [OrganizationAccessGuard],
-  exports: [OrganizationAccessGuard],
+  controllers: [OrganizationsController],
+  providers: [OrganizationAccessGuard, OrganizationsService],
+  exports: [OrganizationAccessGuard, OrganizationsService],
 })
 export class OrganizationsModule {}
