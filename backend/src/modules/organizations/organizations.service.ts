@@ -650,6 +650,81 @@ export class OrganizationsService {
     return this.toResponseDto(suspended);
   }
 
+  /**
+   * Reactiva una organización MSP (modo PLATFORM) o CLIENT (modo MSP).
+   * - Idempotente: si ya está ACTIVE, retorna 200 sin mutar ni auditar.
+   * - MSP_ADMIN sobre su propia MSP recibe HTTP 403 (`assertCanManageLifecycle`).
+   * - No revoca sesiones, no revive familias revocadas ni reactiva CLIENTs en cascada.
+   */
+  async reactivate(
+    actor: OrganizationActor,
+    targetId: string,
+    sessionVersion: number,
+    context?: OrganizationRequestContext,
+  ): Promise<OrganizationResponseDto> {
+    if (actor.mode === 'PLATFORM') {
+      await this.revalidatePlatformActor(actor.userId, sessionVersion);
+    }
+
+    const reactivated = await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction('READ COMMITTED', async (manager) => {
+          const lockResources =
+            actor.mode === 'PLATFORM'
+              ? [`org:${targetId}`]
+              : [`org:${actor.mspId}`, `org:${targetId}`];
+
+          await acquireAdvisoryLocks(manager, lockResources);
+
+          if (actor.mode === 'MSP') {
+            await this.revalidateMspActor(
+              actor.userId,
+              actor.mspId,
+              manager,
+            );
+          }
+
+          const target = await this.resolveTarget(
+            actor,
+            targetId,
+            context,
+            manager,
+          );
+
+          this.assertCanManageLifecycle(actor, target);
+
+          if (target.status === OrganizationStatus.ACTIVE) {
+            return target;
+          }
+
+          const previousStatus = target.status;
+          target.status = OrganizationStatus.ACTIVE;
+          const saved = await manager.getRepository(Organization).save(target);
+
+          await this.auditService.record(
+            {
+              action: 'organization.reactivated',
+              entityType: 'Organization',
+              entityId: saved.id,
+              actorUserId: actor.userId,
+              organizationId: saved.id,
+              metadata: {
+                previousStatus,
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+
+          return saved;
+        }),
+      { isRetryable: isRetryableOrganizationError },
+    );
+
+    return this.toResponseDto(reactivated);
+  }
+
   private async getMspClientsIncludingDeleted(
     manager: EntityManager,
     mspId: string,

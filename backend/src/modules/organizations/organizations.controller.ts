@@ -239,4 +239,46 @@ export class OrganizationsController {
       context,
     );
   }
+
+  @Post(':id/reactivate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Reactivar organización',
+    description:
+      'Reactiva una organización suspendida dentro del ámbito del actor de forma idempotente, sin revocar sesiones ni reactivar CLIENTs en cascada.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Identificador UUID v4 de la organización',
+    type: String,
+  })
+  @ApiOkResponse({
+    description: 'Organización reactivada (o ya activa)',
+    type: OrganizationResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Identificador UUID malformado' })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiNotFoundResponse({ description: 'Organización no encontrada' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
+  async reactivate(
+    @CurrentAuth() authContext: AuthContext,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Req() req: Request,
+  ): Promise<OrganizationResponseDto> {
+    const actor = this.organizationsService.deriveActor(authContext);
+    const context: OrganizationRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+
+    return await this.organizationsService.reactivate(
+      actor,
+      id,
+      authContext.sessionVersion,
+      context,
+    );
+  }
 }

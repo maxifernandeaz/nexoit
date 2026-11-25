@@ -1803,4 +1803,221 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       expect(allAudits).toHaveLength(1);
     });
   });
+
+  describe('POST /api/organizations/:id/reactivate - Reactivación, idempotencia, 401/403 y no cascada', () => {
+    it('PLATFORM_ADMIN: reactiva MSP suspendida sin reactivar en cascada CLIENT suspendida ni revivir tokens revocados', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const msp = await createDbOrganization({
+        name: 'MSP Reactivar',
+        slug: 'msp-reactivar',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.SUSPENDED,
+      });
+      const suspendedClient = await createDbOrganization({
+        name: 'Client Sigue Suspendida',
+        slug: 'client-sigue-suspendida',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+
+      const revokedTokenRepo = dataSource.getRepository(RefreshToken);
+      const revokedToken = await revokedTokenRepo.save(
+        revokedTokenRepo.create({
+          id: randomUUID(),
+          userId: admin.id,
+          organizationId: msp.id,
+          familyId: randomUUID(),
+          tokenHash: `hash-${randomUUID()}`,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          revokedAt: new Date(),
+        }),
+      );
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${msp.id}/reactivate`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: msp.id,
+        status: OrganizationStatus.ACTIVE,
+      });
+
+      // Sin cascada: la CLIENT suspendida sigue SUSPENDED
+      const orgRepo = dataSource.getRepository(Organization);
+      const reloadedClient = await orgRepo.findOneBy({
+        id: suspendedClient.id,
+      });
+      expect(reloadedClient?.status).toBe(OrganizationStatus.SUSPENDED);
+
+      // No revive familias/tokens revocados
+      const reloadedToken = await revokedTokenRepo.findOneBy({
+        id: revokedToken.id,
+      });
+      expect(reloadedToken?.revokedAt).not.toBeNull();
+
+      // Auditoría
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audit = await auditRepo.findOneBy({
+        action: 'organization.reactivated',
+        entityId: msp.id,
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.metadata).toEqual({
+        previousStatus: OrganizationStatus.SUSPENDED,
+      });
+
+      // Idempotencia: repetir reactivate sobre ACTIVE responde 200 sin auditar de nuevo
+      const resIdemp = await request(app.getHttpServer())
+        .post(`/api/organizations/${msp.id}/reactivate`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(resIdemp.status).toBe(200);
+
+      const audits = await auditRepo.findBy({
+        action: 'organization.reactivated',
+        entityId: msp.id,
+      });
+      expect(audits).toHaveLength(1);
+    });
+
+    it('MSP_ADMIN: reactiva CLIENT suspendida de su MSP y audita organization.reactivated', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Activa React',
+        slug: 'msp-activa-react',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Reactivar',
+        slug: 'client-reactivar',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${client.id}/reactivate`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: client.id,
+        status: OrganizationStatus.ACTIVE,
+      });
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audit = await auditRepo.findOneBy({
+        action: 'organization.reactivated',
+        entityId: client.id,
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.metadata).toEqual({
+        previousStatus: OrganizationStatus.SUSPENDED,
+      });
+    });
+
+    it('MSP_ADMIN intentando reactivar su propia MSP responde 403 Acceso denegado', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Propia React',
+        slug: 'msp-propia-react',
+        type: OrganizationType.MSP,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${msp.id}/reactivate`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        statusCode: 403,
+        message: 'Acceso denegado',
+      });
+    });
+
+    it('responde 401 si el contexto MSP dejó de ser válido (membership desactivada)', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Invalida',
+        slug: 'msp-invalida-react',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Contexto Invalido',
+        slug: 'client-ctx-invalido',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser();
+      const membership = await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+      });
+
+      const token = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      // Desactivar membership después de emitir el token
+      await dataSource
+        .getRepository(Membership)
+        .update({ id: membership.id }, { isActive: false });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${client.id}/reactivate`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({
+        statusCode: 401,
+        message: 'Sesión inválida o expirada',
+      });
+    });
+  });
 });

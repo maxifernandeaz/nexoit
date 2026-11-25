@@ -1434,4 +1434,172 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       expect(result.status).toBe(OrganizationStatus.SUSPENDED);
     });
   });
+
+  describe('reactivate', () => {
+    const platformActor: OrganizationActor = {
+      mode: 'PLATFORM',
+      userId: 'admin-1',
+    };
+
+    const mspActor: OrganizationActor = {
+      mode: 'MSP',
+      userId: 'msp-admin-1',
+      mspId: 'msp-org-1',
+    };
+
+    function makeOrg(partial: Partial<Organization> = {}): Organization {
+      return {
+        id: 'org-1',
+        name: 'Org Test',
+        slug: 'org-test',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: null,
+        deletedAt: null,
+        createdAt: new Date('2026-11-23T12:00:00.000Z'),
+        updatedAt: new Date('2026-11-23T12:00:00.000Z'),
+        ...partial,
+      } as Organization;
+    }
+
+    it('PLATFORM_ADMIN reactiva MSP suspendida: adquiere lock org:<targetId>, cambia a ACTIVE, no revoca sesiones y audita organization.reactivated', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const suspendedMsp = makeOrg({
+        id: 'msp-1',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.SUSPENDED,
+      });
+      managerFindOneMock.mockResolvedValueOnce(suspendedMsp);
+
+      const result = await service.reactivate(platformActor, 'msp-1', 1, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'Vitest/1.0',
+        method: 'POST',
+      });
+
+      const expectedLockKey = deriveAdvisoryLockKey('org:msp-1').toString();
+      expect(managerQueryMock).toHaveBeenCalledWith(
+        'SELECT pg_advisory_xact_lock($1::bigint)',
+        [expectedLockKey],
+      );
+      expect(managerSaveMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'msp-1',
+          status: OrganizationStatus.ACTIVE,
+        }),
+      );
+      expect(revokeForSuspensionMock).not.toHaveBeenCalled();
+      expect(recordMock).toHaveBeenCalledWith(
+        {
+          action: 'organization.reactivated',
+          entityType: 'Organization',
+          entityId: 'msp-1',
+          actorUserId: 'admin-1',
+          organizationId: 'msp-1',
+          metadata: {
+            previousStatus: OrganizationStatus.SUSPENDED,
+          },
+          ipAddress: '127.0.0.1',
+          userAgent: 'Vitest/1.0',
+        },
+        mockManager,
+      );
+      expect(result.status).toBe(OrganizationStatus.ACTIVE);
+    });
+
+    it('MSP_ADMIN reactiva CLIENT suspendida: adquiere locks org:<mspId> y org:<clientId>, revalida con manager y audita', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const suspendedClient = makeOrg({
+        id: 'client-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-org-1',
+        status: OrganizationStatus.SUSPENDED,
+      });
+      managerFindOneMock.mockResolvedValueOnce(suspendedClient);
+
+      const result = await service.reactivate(mspActor, 'client-1', 1);
+
+      expect(managerQueryMock).toHaveBeenCalledTimes(2);
+      expect(resolveEffectiveContextMock).toHaveBeenCalledWith(
+        'msp-admin-1',
+        'msp-org-1',
+        mockManager,
+      );
+      expect(recordMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'organization.reactivated',
+          entityId: 'client-1',
+          metadata: { previousStatus: OrganizationStatus.SUSPENDED },
+        }),
+        mockManager,
+      );
+      expect(result.status).toBe(OrganizationStatus.ACTIVE);
+    });
+
+    it('MSP_ADMIN responde 401 si la MSP propietaria dejó de ser válida al revalidar contexto', async () => {
+      resolveEffectiveContextMock.mockResolvedValue(null);
+
+      await expect(
+        service.reactivate(mspActor, 'client-1', 1),
+      ).rejects.toThrow(UnauthorizedException);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('MSP_ADMIN intentando reactivar su propia MSP recibe 403 ForbiddenException', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      managerFindOneMock.mockResolvedValueOnce(
+        makeOrg({
+          id: 'msp-org-1',
+          type: OrganizationType.MSP,
+          status: OrganizationStatus.ACTIVE,
+        }),
+      );
+
+      await expect(
+        service.reactivate(mspActor, 'msp-org-1', 1),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('idempotencia: si ya está ACTIVE retorna 200 sin guardar y sin auditar', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      managerFindOneMock.mockResolvedValueOnce(
+        makeOrg({ id: 'msp-1', status: OrganizationStatus.ACTIVE }),
+      );
+
+      const result = await service.reactivate(platformActor, 'msp-1', 1);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+      expect(result.status).toBe(OrganizationStatus.ACTIVE);
+    });
+  });
 });

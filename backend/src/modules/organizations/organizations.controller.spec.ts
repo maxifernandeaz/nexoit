@@ -26,6 +26,7 @@ describe('OrganizationsController', () => {
       create: vi.fn(),
       update: vi.fn(),
       suspend: vi.fn(),
+      reactivate: vi.fn(),
       list: vi.fn(),
       resolveTarget: vi.fn(),
       toResponseDto: vi.fn(),
@@ -242,6 +243,48 @@ describe('OrganizationsController', () => {
 
     expect(service.deriveActor).toHaveBeenCalledWith(mockAuthContext);
     expect(service.suspend).toHaveBeenCalledWith(
+      mockActor,
+      targetId,
+      mockAuthContext.sessionVersion,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'VitestAgent',
+        method: 'POST',
+      },
+    );
+    expect(result).toEqual(expectedResponse);
+  });
+
+  it('reactivate debe derivar el actor y delegar en service.reactivate con id, sessionVersion y context', async () => {
+    const targetId = '123e4567-e89b-12d3-a456-426614174000';
+    const expectedResponse = {
+      id: targetId,
+      name: 'Client Test',
+      slug: 'client-test',
+      type: OrganizationType.CLIENT,
+      status: OrganizationStatus.ACTIVE,
+      mspId: 'msp-1',
+      createdAt: '2026-11-23T12:00:00.000Z',
+      updatedAt: '2026-11-25T00:00:00.000Z',
+    };
+
+    (service.deriveActor as ReturnType<typeof vi.fn>).mockReturnValue(
+      mockActor,
+    );
+    (service.reactivate as ReturnType<typeof vi.fn>).mockResolvedValue(
+      expectedResponse,
+    );
+
+    const req = {
+      ip: '127.0.0.1',
+      get: vi.fn().mockReturnValue('VitestAgent'),
+      method: 'POST',
+    } as unknown as Request;
+
+    const result = await controller.reactivate(mockAuthContext, targetId, req);
+
+    expect(service.deriveActor).toHaveBeenCalledWith(mockAuthContext);
+    expect(service.reactivate).toHaveBeenCalledWith(
       mockActor,
       targetId,
       mockAuthContext.sessionVersion,
