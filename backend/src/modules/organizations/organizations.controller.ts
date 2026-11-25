@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -31,6 +32,7 @@ import { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
 import { OrganizationListResponseDto } from './dto/organization-list-response.dto.js';
 import { OrganizationResponseDto } from './dto/organization-response.dto.js';
+import { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 import { OrganizationAccessGuard } from './guards/organization-access.guard.js';
 import {
   type OrganizationRequestContext,
@@ -145,5 +147,52 @@ export class OrganizationsController {
     );
 
     return this.organizationsService.toResponseDto(target);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Editar organización',
+    description:
+      'Actualiza el nombre y/o slug de una organización dentro del ámbito del actor. No modifica type, mspId ni status.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Identificador UUID v4 de la organización',
+    type: String,
+  })
+  @ApiOkResponse({
+    description: 'Organización actualizada',
+    type: OrganizationResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Datos inválidos, body vacío, valores null, campos prohibidos o UUID malformado',
+  })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiNotFoundResponse({ description: 'Organización no encontrada' })
+  @ApiConflictResponse({ description: 'El slug ya está en uso' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
+  async update(
+    @CurrentAuth() authContext: AuthContext,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: UpdateOrganizationDto,
+    @Req() req: Request,
+  ): Promise<OrganizationResponseDto> {
+    const actor = this.organizationsService.deriveActor(authContext);
+    const context: OrganizationRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+
+    return await this.organizationsService.update(
+      actor,
+      id,
+      dto,
+      authContext.sessionVersion,
+      context,
+    );
   }
 }

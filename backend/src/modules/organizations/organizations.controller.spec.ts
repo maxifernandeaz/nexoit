@@ -9,6 +9,7 @@ import {
 import { Organization } from '../../database/entities/organization.entity.js';
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
+import type { UpdateOrganizationDto } from './dto/update-organization.dto.js';
 import { OrganizationsController } from './organizations.controller.js';
 import {
   OrganizationActor,
@@ -23,6 +24,7 @@ describe('OrganizationsController', () => {
     service = {
       deriveActor: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
       list: vi.fn(),
       resolveTarget: vi.fn(),
       toResponseDto: vi.fn(),
@@ -161,5 +163,51 @@ describe('OrganizationsController', () => {
     });
     expect(service.toResponseDto).toHaveBeenCalledWith(mockTarget);
     expect(result).toEqual(mockDto);
+  });
+
+  it('update debe derivar el actor y delegar en service.update con id, dto, sessionVersion y context', async () => {
+    const targetId = '123e4567-e89b-12d3-a456-426614174000';
+    const dto: UpdateOrganizationDto = {
+      name: 'Acme Soporte Sur',
+    };
+    const expectedResponse = {
+      id: targetId,
+      name: 'Acme Soporte Sur',
+      slug: 'acme-soporte',
+      type: OrganizationType.MSP,
+      status: OrganizationStatus.ACTIVE,
+      mspId: null,
+      createdAt: '2026-11-23T12:00:00.000Z',
+      updatedAt: '2026-11-24T12:00:00.000Z',
+    };
+
+    (service.deriveActor as ReturnType<typeof vi.fn>).mockReturnValue(
+      mockActor,
+    );
+    (service.update as ReturnType<typeof vi.fn>).mockResolvedValue(
+      expectedResponse,
+    );
+
+    const req = {
+      ip: '127.0.0.1',
+      get: vi.fn().mockReturnValue('VitestAgent'),
+      method: 'PATCH',
+    } as unknown as Request;
+
+    const result = await controller.update(mockAuthContext, targetId, dto, req);
+
+    expect(service.deriveActor).toHaveBeenCalledWith(mockAuthContext);
+    expect(service.update).toHaveBeenCalledWith(
+      mockActor,
+      targetId,
+      dto,
+      mockAuthContext.sessionVersion,
+      {
+        ipAddress: '127.0.0.1',
+        userAgent: 'VitestAgent',
+        method: 'PATCH',
+      },
+    );
+    expect(result).toEqual(expectedResponse);
   });
 });

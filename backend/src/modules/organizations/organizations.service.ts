@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
@@ -40,6 +40,10 @@ import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { ListOrganizationsQueryDto } from './dto/list-organizations-query.dto.js';
 import type { OrganizationListResponseDto } from './dto/organization-list-response.dto.js';
 import type { OrganizationResponseDto } from './dto/organization-response.dto.js';
+import {
+  type UpdateOrganizationDto,
+  validateUpdateOrganizationPayload,
+} from './dto/update-organization.dto.js';
 
 export type OrganizationActor =
   | { mode: 'PLATFORM'; userId: string }
@@ -306,6 +310,132 @@ export class OrganizationsService {
     );
 
     return this.toResponseDto(created);
+  }
+
+  /**
+   * Actualiza los campos editables (`name`, `slug`) de una organización dentro del ámbito del actor.
+   * - Rechaza body vacío y valores `null` con HTTP 400.
+   * - No modifica ni audita si los valores enviados son idénticos a los actuales (no-op).
+   * - Adquiere advisory locks (`org:<targetId>` y, en modo MSP, `org:<mspId>`) antes de revalidar y mutar.
+   */
+  async update(
+    actor: OrganizationActor,
+    targetId: string,
+    dto: UpdateOrganizationDto,
+    sessionVersion: number,
+    context?: OrganizationRequestContext,
+  ): Promise<OrganizationResponseDto> {
+    validateUpdateOrganizationPayload(dto);
+
+    const nextName =
+      dto.name !== undefined ? this.normalizeAndValidateName(dto.name) : undefined;
+    const nextSlug =
+      dto.slug !== undefined ? this.normalizeAndValidateSlug(dto.slug) : undefined;
+
+    if (actor.mode === 'PLATFORM') {
+      await this.revalidatePlatformActor(actor.userId, sessionVersion);
+    }
+
+    const updated = await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction('READ COMMITTED', async (manager) => {
+          const lockResources =
+            actor.mode === 'PLATFORM'
+              ? [`org:${targetId}`]
+              : [`org:${actor.mspId}`, `org:${targetId}`];
+
+          await acquireAdvisoryLocks(manager, lockResources);
+
+          if (actor.mode === 'MSP') {
+            await this.revalidateMspActor(actor.userId, actor.mspId, manager);
+          }
+
+          const target = await this.resolveTarget(
+            actor,
+            targetId,
+            context,
+            manager,
+          );
+
+          const nameChanged =
+            nextName !== undefined && nextName !== target.name;
+          const slugChanged =
+            nextSlug !== undefined && nextSlug !== target.slug;
+
+          if (!nameChanged && !slugChanged) {
+            return target;
+          }
+
+          const orgRepo = manager.getRepository(Organization);
+
+          if (slugChanged) {
+            const existingWithSlug = await orgRepo.findOne({
+              where: {
+                slug: nextSlug,
+                id: Not(target.id),
+              },
+              withDeleted: true,
+            });
+
+            if (existingWithSlug) {
+              throw new ConflictException({
+                statusCode: 409,
+                message: SLUG_ALREADY_IN_USE_MESSAGE,
+              });
+            }
+          }
+
+          const previousName = target.name;
+          const previousSlug = target.slug;
+          const changedFields: Array<'name' | 'slug'> = [];
+
+          if (nameChanged) {
+            target.name = nextName;
+            changedFields.push('name');
+          }
+
+          if (slugChanged) {
+            target.slug = nextSlug;
+            changedFields.push('slug');
+          }
+
+          let saved: Organization;
+          try {
+            saved = await orgRepo.save(target);
+          } catch (error: unknown) {
+            if (this.isSlugUniqueViolation(error)) {
+              throw new ConflictException({
+                statusCode: 409,
+                message: SLUG_ALREADY_IN_USE_MESSAGE,
+              });
+            }
+            throw error;
+          }
+
+          await this.auditService.record(
+            {
+              action: 'organization.updated',
+              entityType: 'Organization',
+              entityId: saved.id,
+              actorUserId: actor.userId,
+              organizationId: saved.id,
+              metadata: {
+                changedFields,
+                previousName,
+                previousSlug,
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+
+          return saved;
+        }),
+      { isRetryable: isRetryableOrganizationError },
+    );
+
+    return this.toResponseDto(updated);
   }
 
   /**

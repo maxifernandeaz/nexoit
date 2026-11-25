@@ -1138,4 +1138,286 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       expect(resBadSlug.status).toBe(400);
     });
   });
+
+  describe('PATCH /api/organizations/:id - Edición, no-op, validaciones, duplicado y auditoría', () => {
+    it('PLATFORM_ADMIN: edita name, slug y ambos de una MSP y audita organization.updated con metadata exacta', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const msp = await createDbOrganization({
+        name: 'Acme Inicial',
+        slug: 'acme-inicial',
+        type: OrganizationType.MSP,
+      });
+
+      // 1. Editar solo name
+      const resName = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: '  Acme Editada  ' });
+
+      expect(resName.status).toBe(200);
+      expect(resName.body).toMatchObject({
+        id: msp.id,
+        name: 'Acme Editada',
+        slug: 'acme-inicial',
+      });
+
+      // 2. Editar solo slug
+      const resSlug = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ slug: '  ACME-Editada  ' });
+
+      expect(resSlug.status).toBe(200);
+      expect(resSlug.body).toMatchObject({
+        id: msp.id,
+        name: 'Acme Editada',
+        slug: 'acme-editada',
+      });
+
+      // 3. Editar ambos
+      const resBoth = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Acme Final', slug: 'acme-final' });
+
+      expect(resBoth.status).toBe(200);
+      expect(resBoth.body).toMatchObject({
+        id: msp.id,
+        name: 'Acme Final',
+        slug: 'acme-final',
+      });
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audits = await auditRepo.find({
+        where: {
+          action: 'organization.updated',
+          entityId: msp.id,
+        },
+        order: { createdAt: 'ASC' },
+      });
+
+      expect(audits).toHaveLength(3);
+      expect(audits[0]?.metadata).toEqual({
+        changedFields: ['name'],
+        previousName: 'Acme Inicial',
+        previousSlug: 'acme-inicial',
+      });
+      expect(audits[1]?.metadata).toEqual({
+        changedFields: ['slug'],
+        previousName: 'Acme Editada',
+        previousSlug: 'acme-inicial',
+      });
+      expect(audits[2]?.metadata).toEqual({
+        changedFields: ['name', 'slug'],
+        previousName: 'Acme Editada',
+        previousSlug: 'acme-editada',
+      });
+    });
+
+    it('MSP_ADMIN: puede editar su propia MSP activa y una CLIENT SUSPENDED de su MSP', async () => {
+      const msp = await createDbOrganization({
+        name: 'Mi MSP',
+        slug: 'mi-msp-edit',
+        type: OrganizationType.MSP,
+      });
+      const suspendedClient = await createDbOrganization({
+        name: 'Cliente Suspendido',
+        slug: 'cliente-susp-edit',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+
+      const user = await createDbUser();
+      await createDbMembership({
+        userId: user.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const token = generateBearerToken({
+        userId: user.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const resOwnMsp = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Mi MSP Renombrada' });
+
+      expect(resOwnMsp.status).toBe(200);
+      expect(resOwnMsp.body.name).toBe('Mi MSP Renombrada');
+
+      const resClient = await request(app.getHttpServer())
+        .patch(`/api/organizations/${suspendedClient.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Cliente Suspendido Editado' });
+
+      expect(resClient.status).toBe(200);
+      expect(resClient.body.name).toBe('Cliente Suspendido Editado');
+      expect(resClient.body.status).toBe(OrganizationStatus.SUSPENDED);
+    });
+
+    it('no-op: si el valor enviado es igual al actual, responde 200 sin generar auditoría', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const msp = await createDbOrganization({
+        name: 'Acme Sin Cambios',
+        slug: 'acme-sin-cambios',
+        type: OrganizationType.MSP,
+      });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: '  Acme Sin Cambios  ', slug: 'ACME-SIN-CAMBIOS' });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: msp.id,
+        name: 'Acme Sin Cambios',
+        slug: 'acme-sin-cambios',
+      });
+
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audits = await auditRepo.findBy({
+        action: 'organization.updated',
+        entityId: msp.id,
+      });
+      expect(audits).toHaveLength(0);
+    });
+
+    it('rechaza body vacío {}, valores null, campos prohibidos y UUID malformado con 400', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const msp = await createDbOrganization({
+        name: 'Acme Validaciones',
+        slug: 'acme-validaciones',
+        type: OrganizationType.MSP,
+      });
+
+      const resEmpty = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(resEmpty.status).toBe(400);
+      expect(resEmpty.body.message).toBe('Debe indicar al menos un campo editable');
+
+      const resNullName = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: null });
+      expect(resNullName.status).toBe(400);
+
+      const resNullSlug = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ slug: null });
+      expect(resNullSlug.status).toBe(400);
+
+      const prohibitedPayloads = [
+        { name: 'Nuevo', type: OrganizationType.CLIENT },
+        { name: 'Nuevo', mspId: randomUUID() },
+        { name: 'Nuevo', status: OrganizationStatus.SUSPENDED },
+        { name: 'Nuevo', deletedAt: new Date().toISOString() },
+      ];
+
+      for (const payload of prohibitedPayloads) {
+        const res = await request(app.getHttpServer())
+          .patch(`/api/organizations/${msp.id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send(payload);
+        expect(res.status).toBe(400);
+      }
+
+      const resBadUuid = await request(app.getHttpServer())
+        .patch('/api/organizations/no-es-uuid')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Valido' });
+      expect(resBadUuid.status).toBe(400);
+    });
+
+    it('responde 409 si el nuevo slug ya está en uso por otra organización (activa o eliminada)', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const msp = await createDbOrganization({
+        name: 'Acme Uno',
+        slug: 'acme-uno-edit',
+        type: OrganizationType.MSP,
+      });
+      await createDbOrganization({
+        name: 'Acme Dos',
+        slug: 'acme-dos-ocupado',
+        type: OrganizationType.MSP,
+      });
+      await createDbOrganization({
+        name: 'Acme Tres Eliminada',
+        slug: 'acme-tres-eliminado',
+        type: OrganizationType.MSP,
+        deletedAt: new Date(),
+      });
+
+      const resActive = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ slug: 'acme-dos-ocupado' });
+
+      expect(resActive.status).toBe(409);
+      expect(resActive.body).toEqual({
+        statusCode: 409,
+        message: 'El slug ya está en uso',
+      });
+
+      const resDeleted = await request(app.getHttpServer())
+        .patch(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ slug: 'acme-tres-eliminado' });
+
+      expect(resDeleted.status).toBe(409);
+      expect(resDeleted.body).toEqual({
+        statusCode: 409,
+        message: 'El slug ya está en uso',
+      });
+    });
+  });
 });
