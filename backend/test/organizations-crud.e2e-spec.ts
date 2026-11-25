@@ -1649,4 +1649,158 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       expect(res.status).toBe(400);
     });
   });
+
+  describe('POST /api/organizations/:id/suspend (MSP) - Conjunto afectado, sin cascada de status y revocación condicional', () => {
+    async function createDbRefreshToken(params: {
+      userId: string;
+      organizationId: string | null;
+      revokedAt?: Date | null;
+    }): Promise<RefreshToken> {
+      const repo = dataSource.getRepository(RefreshToken);
+      return await repo.save(
+        repo.create({
+          id: randomUUID(),
+          userId: params.userId,
+          organizationId: params.organizationId,
+          familyId: randomUUID(),
+          tokenHash: `hash-${randomUUID()}`,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          revokedAt: params.revokedAt ?? null,
+        }),
+      );
+    }
+
+    it('PLATFORM_ADMIN: suspende MSP sin cambiar status de sus CLIENTs, revoca tokens del conjunto afectado y revoca pendientes condicionalmente', async () => {
+      const admin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const token = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const msp = await createDbOrganization({
+        name: 'MSP A Suspender',
+        slug: 'msp-a-suspender',
+        type: OrganizationType.MSP,
+      });
+      const clientActive = await createDbOrganization({
+        name: 'Client Activa Hija',
+        slug: 'client-activa-hija',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.ACTIVE,
+        mspId: msp.id,
+      });
+      const clientDeleted = await createDbOrganization({
+        name: 'Client Eliminada Hija',
+        slug: 'client-eliminada-hija',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.ACTIVE,
+        mspId: msp.id,
+        deletedAt: new Date(),
+      });
+      const otherActiveMsp = await createDbOrganization({
+        name: 'Otra MSP Activa',
+        slug: 'otra-msp-activa',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+      });
+
+      // Usuario 1: solo tiene membership en clientActive -> su token pendiente debe revocarse
+      const userOnlyThisMsp = await createDbUser();
+      await createDbMembership({
+        userId: userOnlyThisMsp.id,
+        organizationId: clientActive.id,
+        role: Role.CLIENT_USER,
+      });
+
+      // Usuario 2: tiene membership en msp y también en otherActiveMsp -> su token pendiente debe sobrevivir
+      const userMultiMsp = await createDbUser();
+      await createDbMembership({
+        userId: userMultiMsp.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      await createDbMembership({
+        userId: userMultiMsp.id,
+        organizationId: otherActiveMsp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const mspToken = await createDbRefreshToken({
+        userId: userMultiMsp.id,
+        organizationId: msp.id,
+      });
+      const clientToken = await createDbRefreshToken({
+        userId: userOnlyThisMsp.id,
+        organizationId: clientActive.id,
+      });
+      const deletedClientResidualToken = await createDbRefreshToken({
+        userId: userOnlyThisMsp.id,
+        organizationId: clientDeleted.id,
+      });
+      const pendingRevocableToken = await createDbRefreshToken({
+        userId: userOnlyThisMsp.id,
+        organizationId: null,
+      });
+      const pendingSurvivingToken = await createDbRefreshToken({
+        userId: userMultiMsp.id,
+        organizationId: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .post(`/api/organizations/${msp.id}/suspend`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: msp.id,
+        status: OrganizationStatus.SUSPENDED,
+      });
+
+      // Verificar que las CLIENTs conservan su status ACTIVE (sin cascada)
+      const orgRepo = dataSource.getRepository(Organization);
+      const reloadedClientActive = await orgRepo.findOneBy({
+        id: clientActive.id,
+      });
+      expect(reloadedClientActive?.status).toBe(OrganizationStatus.ACTIVE);
+
+      // Verificar revocación de tokens
+      const refreshRepo = dataSource.getRepository(RefreshToken);
+      expect((await refreshRepo.findOneBy({ id: mspToken.id }))?.revokedAt).not.toBeNull();
+      expect((await refreshRepo.findOneBy({ id: clientToken.id }))?.revokedAt).not.toBeNull();
+      expect((await refreshRepo.findOneBy({ id: deletedClientResidualToken.id }))?.revokedAt).not.toBeNull();
+      expect((await refreshRepo.findOneBy({ id: pendingRevocableToken.id }))?.revokedAt).not.toBeNull();
+      expect((await refreshRepo.findOneBy({ id: pendingSurvivingToken.id }))?.revokedAt).toBeNull();
+
+      // Verificar auditoría
+      const auditRepo = dataSource.getRepository(AuditLog);
+      const audit = await auditRepo.findOneBy({
+        action: 'organization.suspended',
+        entityId: msp.id,
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.metadata).toEqual({
+        previousStatus: OrganizationStatus.ACTIVE,
+        affectedClients: 2, // clientActive + clientDeleted
+        revokedTenantSessions: 3,
+        revokedPendingSessions: 1,
+      });
+
+      // Idempotencia: repetir suspend no genera auditoría adicional
+      const resIdemp = await request(app.getHttpServer())
+        .post(`/api/organizations/${msp.id}/suspend`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(resIdemp.status).toBe(200);
+
+      const allAudits = await auditRepo.findBy({
+        action: 'organization.suspended',
+        entityId: msp.id,
+      });
+      expect(allAudits).toHaveLength(1);
+    });
+  });
 });

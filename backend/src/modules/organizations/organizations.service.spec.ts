@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
   let resolveEffectiveContextMock: ReturnType<typeof vi.fn>;
   let transactionMock: ReturnType<typeof vi.fn>;
   let managerFindOneMock: ReturnType<typeof vi.fn>;
+  let managerFindMock: ReturnType<typeof vi.fn>;
   let managerCreateMock: ReturnType<typeof vi.fn>;
   let managerSaveMock: ReturnType<typeof vi.fn>;
   let managerQueryMock: ReturnType<typeof vi.fn>;
@@ -55,6 +57,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
     findUserForSessionValidationMock = vi.fn();
     resolveEffectiveContextMock = vi.fn();
     managerFindOneMock = vi.fn();
+    managerFindMock = vi.fn().mockResolvedValue([]);
     managerCreateMock = vi.fn((data: Partial<Organization>) => ({
       id: 'new-org-id',
       createdAt: new Date('2026-11-24T00:00:00.000Z'),
@@ -77,6 +80,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         }
         return {
           findOne: managerFindOneMock,
+          find: managerFindMock,
           create: managerCreateMock,
           save: managerSaveMock,
         };
@@ -1267,6 +1271,166 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       const result = await service.suspend(mspActor, 'client-1', 1);
 
       expect(transactionMock).toHaveBeenCalledTimes(2);
+      expect(result.status).toBe(OrganizationStatus.SUSPENDED);
+    });
+  });
+
+  describe('suspend (MSP)', () => {
+    const platformActor: OrganizationActor = {
+      mode: 'PLATFORM',
+      userId: 'admin-1',
+    };
+
+    function makeMsp(partial: Partial<Organization> = {}): Organization {
+      return {
+        id: 'msp-1',
+        name: 'MSP Principal',
+        slug: 'msp-principal',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+        mspId: null,
+        deletedAt: null,
+        createdAt: new Date('2026-11-23T12:00:00.000Z'),
+        updatedAt: new Date('2026-11-23T12:00:00.000Z'),
+        ...partial,
+      } as Organization;
+    }
+
+    it('PLATFORM_ADMIN suspende MSP con CLIENTs (incluidas eliminadas): adquiere locks dinámicos, revoca sesiones y audita affectedClients', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const clients = [{ id: 'client-active' }, { id: 'client-deleted' }];
+      managerFindMock
+        .mockResolvedValueOnce(clients) // lectura inicial de CLIENTs
+        .mockResolvedValueOnce(clients); // relectura bajo locks
+
+      membershipFindMock
+        .mockResolvedValueOnce([{ userId: 'user-1' }, { userId: 'user-2' }]) // inicial
+        .mockResolvedValueOnce([{ userId: 'user-1' }, { userId: 'user-2' }]); // relectura
+
+      managerFindOneMock.mockResolvedValueOnce(makeMsp());
+      revokeForSuspensionMock.mockResolvedValueOnce({
+        revokedTenantSessions: 4,
+        revokedPendingSessions: 1,
+      });
+
+      const result = await service.suspend(platformActor, 'msp-1', 1, {
+        ipAddress: '127.0.0.1',
+        userAgent: 'Vitest/1.0',
+        method: 'POST',
+      });
+
+      // 3 orgs (msp-1, client-active, client-deleted) + 2 users (user-1, user-2) = 5 locks
+      expect(managerQueryMock).toHaveBeenCalledTimes(5);
+      expect(revokeForSuspensionMock).toHaveBeenCalledWith(
+        mockManager,
+        ['msp-1', 'client-active', 'client-deleted'],
+        ['user-1', 'user-2'],
+      );
+      expect(recordMock).toHaveBeenCalledWith(
+        {
+          action: 'organization.suspended',
+          entityType: 'Organization',
+          entityId: 'msp-1',
+          actorUserId: 'admin-1',
+          organizationId: 'msp-1',
+          metadata: {
+            previousStatus: OrganizationStatus.ACTIVE,
+            affectedClients: 2,
+            revokedTenantSessions: 4,
+            revokedPendingSessions: 1,
+          },
+          ipAddress: '127.0.0.1',
+          userAgent: 'Vitest/1.0',
+        },
+        mockManager,
+      );
+      expect(result.status).toBe(OrganizationStatus.SUSPENDED);
+    });
+
+    it('comparación estricta de locks dinámicos: reintenta con LockSetChangedError si cambia una clave aunque la cantidad sea igual ({A,B} vs {A,C})', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      // Intento 1: inicial tiene client-B, relectura tiene client-C (misma cantidad: 2 orgs, pero client-C no fue bloqueada)
+      managerFindMock
+        .mockResolvedValueOnce([{ id: 'client-B' }])
+        .mockResolvedValueOnce([{ id: 'client-C' }])
+        // Intento 2: consistente
+        .mockResolvedValueOnce([{ id: 'client-C' }])
+        .mockResolvedValueOnce([{ id: 'client-C' }]);
+
+      membershipFindMock.mockResolvedValue([]);
+
+      managerFindOneMock
+        .mockResolvedValueOnce(makeMsp())
+        .mockResolvedValueOnce(makeMsp());
+
+      const result = await service.suspend(platformActor, 'msp-1', 1);
+
+      expect(transactionMock).toHaveBeenCalledTimes(2);
+      expect(result.status).toBe(OrganizationStatus.SUSPENDED);
+    });
+
+    it('si los 3 intentos fallan por LockSetChangedError, responde 503 ServiceUnavailableException', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      managerFindMock
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'client-new-1' }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'client-new-2' }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'client-new-3' }]);
+
+      membershipFindMock.mockResolvedValue([]);
+      managerFindOneMock.mockResolvedValue(makeMsp());
+
+      await expect(
+        service.suspend(platformActor, 'msp-1', 1),
+      ).rejects.toThrow(ServiceUnavailableException);
+
+      expect(transactionMock).toHaveBeenCalledTimes(3);
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('idempotencia MSP: si ya está SUSPENDED retorna 200 sin guardar, sin revocar y sin auditar', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      managerFindMock.mockResolvedValue([]);
+      membershipFindMock.mockResolvedValue([]);
+      managerFindOneMock.mockResolvedValueOnce(
+        makeMsp({ status: OrganizationStatus.SUSPENDED }),
+      );
+
+      const result = await service.suspend(platformActor, 'msp-1', 1);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeForSuspensionMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
       expect(result.status).toBe(OrganizationStatus.SUSPENDED);
     });
   });
