@@ -9,6 +9,7 @@ import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { InvitationsController } from './invitations.controller.js';
 import { InvitationsService } from './invitations.service.js';
+import { UserScopeService } from './user-scope.service.js';
 import { UserSessionRevocationService } from './user-session-revocation.service.js';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
@@ -26,7 +27,17 @@ import { UsersService } from './users.service.js';
     AuthModule,
   ],
   controllers: [UsersController, InvitationsController],
-  providers: [UsersService, InvitationsService, UserSessionRevocationService],
-  exports: [UsersService, InvitationsService, UserSessionRevocationService],
+  providers: [
+    UsersService,
+    InvitationsService,
+    UserScopeService,
+    UserSessionRevocationService,
+  ],
+  exports: [
+    UsersService,
+    InvitationsService,
+    UserScopeService,
+    UserSessionRevocationService,
+  ],
 })
 export class UsersModule {}
