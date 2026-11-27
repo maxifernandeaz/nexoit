@@ -416,4 +416,174 @@ describe('Invitations Endpoints (e2e) - POST & GET /api/invitations', () => {
       expect(clientRes.body.items[0].email).toBe('user@active.com');
     });
   });
+
+  describe('DELETE /api/invitations/:id', () => {
+    it('revoca invitación pendiente con 200 OK, auditoría y es idempotente sin duplicar auditoría', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Revoke',
+        slug: 'msp-revoke',
+        type: OrganizationType.MSP,
+      });
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      const token = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const created = await request(app.getHttpServer())
+        .post('/api/invitations')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ email: 'revokable@msp.com', role: Role.MSP_TECHNICIAN })
+        .expect(201);
+
+      const firstDel = await request(app.getHttpServer())
+        .delete(`/api/invitations/${created.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(firstDel.body.status).toBe('REVOKED');
+      expect(firstDel.body.revokedAt).not.toBeNull();
+
+      const secondDel = await request(app.getHttpServer())
+        .delete(`/api/invitations/${created.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(secondDel.body.status).toBe('REVOKED');
+
+      const audits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'invitation.revoked', entityId: created.body.id },
+      });
+      expect(audits).toHaveLength(1);
+    });
+
+    it('retorna 403 por rol inválido, 404 cross-tenant con auditoría y 409 en aceptada/expirada/suspendida', async () => {
+      const platformAdmin = await createDbUser({
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+      const msp = await createDbOrganization({
+        name: 'MSP Del',
+        slug: 'msp-del',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Del',
+        slug: 'client-del',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+      const suspClient = await createDbOrganization({
+        name: 'Client Susp',
+        slug: 'client-susp-del',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const invRepo = dataSource.getRepository(Invitation);
+      const techInv = await invRepo.save(
+        invRepo.create({
+          id: randomUUID(),
+          email: 'tech@msp.com',
+          organizationId: msp.id,
+          role: Role.MSP_TECHNICIAN,
+          tokenHash: 'h-tech',
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() + 86400000),
+        }),
+      );
+      const clientInv = await invRepo.save(
+        invRepo.create({
+          id: randomUUID(),
+          email: 'user@client.com',
+          organizationId: client.id,
+          role: Role.CLIENT_USER,
+          tokenHash: 'h-client',
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() + 86400000),
+        }),
+      );
+      const acceptedInv = await invRepo.save(
+        invRepo.create({
+          id: randomUUID(),
+          email: 'acc@msp.com',
+          organizationId: msp.id,
+          role: Role.MSP_TECHNICIAN,
+          tokenHash: 'h-acc',
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() + 86400000),
+          acceptedAt: new Date(),
+        }),
+      );
+      const expiredInv = await invRepo.save(
+        invRepo.create({
+          id: randomUUID(),
+          email: 'exp@msp.com',
+          organizationId: msp.id,
+          role: Role.MSP_TECHNICIAN,
+          tokenHash: 'h-exp',
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() - 1000),
+        }),
+      );
+      const suspInv = await invRepo.save(
+        invRepo.create({
+          id: randomUUID(),
+          email: 'susp@client.com',
+          organizationId: suspClient.id,
+          role: Role.CLIENT_USER,
+          tokenHash: 'h-susp',
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() + 86400000),
+        }),
+      );
+
+      const platformToken = signAccessToken({ user: platformAdmin });
+      const mspToken = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      await request(app.getHttpServer())
+        .delete(`/api/invitations/${techInv.id}`)
+        .set('Authorization', `Bearer ${platformToken}`)
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .delete(`/api/invitations/${clientInv.id}`)
+        .set('Authorization', `Bearer ${platformToken}`)
+        .expect(404);
+
+      const crossAudit = await dataSource.getRepository(AuditLog).findOne({
+        where: { action: 'auth.cross_tenant_denied', entityId: client.id },
+      });
+      expect(crossAudit).not.toBeNull();
+
+      await request(app.getHttpServer())
+        .delete(`/api/invitations/${acceptedInv.id}`)
+        .set('Authorization', `Bearer ${mspToken}`)
+        .expect(409);
+
+      await request(app.getHttpServer())
+        .delete(`/api/invitations/${expiredInv.id}`)
+        .set('Authorization', `Bearer ${mspToken}`)
+        .expect(409);
+
+      await request(app.getHttpServer())
+        .delete(`/api/invitations/${suspInv.id}`)
+        .set('Authorization', `Bearer ${mspToken}`)
+        .expect(409);
+    });
+  });
 });

@@ -1,6 +1,8 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -33,10 +35,12 @@ import {
   DEFAULT_INVITATION_TTL_HOURS,
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
+  INVITATION_NOT_FOUND_MESSAGE,
   INVITATION_TOKEN_BYTES,
   type InvitationStatus,
   ORGANIZATION_NOT_FOUND_MESSAGE,
   ORGANIZATION_SUSPENDED_MESSAGE,
+  ACCESS_DENIED_MESSAGE,
 } from './users.constants.js';
 import { isRetryableUserError } from './users.errors.js';
 
@@ -235,6 +239,123 @@ export class InvitationsService {
         totalPages,
       },
     };
+  }
+
+  async revoke(
+    auth: AuthContext,
+    invitationId: string,
+    context?: UserRequestContext,
+  ): Promise<InvitationResponseDto> {
+    if (
+      auth.platformRole !== Role.PLATFORM_ADMIN &&
+      auth.role !== Role.MSP_ADMIN &&
+      auth.role !== Role.CLIENT_ADMIN
+    ) {
+      throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+    }
+
+    const preloaded = await this.invitationRepository.findOne({
+      where: { id: invitationId },
+      relations: { organization: true },
+    });
+
+    if (!preloaded || !preloaded.organization || preloaded.organization.deletedAt !== null) {
+      throw new NotFoundException(INVITATION_NOT_FOUND_MESSAGE);
+    }
+
+    await this.assertRevokeScopeAndRole(auth, preloaded, context);
+
+    return runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await acquireAdvisoryLocks(manager, [
+            `org:${preloaded.organizationId}`,
+            `email:${preloaded.email}`,
+          ]);
+
+          const invRepo = manager.getRepository(Invitation);
+          const invitation = await invRepo.findOne({
+            where: { id: invitationId },
+            relations: { organization: true },
+          });
+
+          if (
+            !invitation ||
+            !invitation.organization ||
+            invitation.organization.deletedAt !== null
+          ) {
+            throw new NotFoundException(INVITATION_NOT_FOUND_MESSAGE);
+          }
+
+          await this.assertRevokeScopeAndRole(
+            auth,
+            invitation,
+            context,
+            manager,
+          );
+
+          if (invitation.organization.status !== OrganizationStatus.ACTIVE) {
+            throw new ConflictException(ORGANIZATION_SUSPENDED_MESSAGE);
+          }
+
+          const now = new Date();
+
+          if (invitation.revokedAt !== null) {
+            return this.toResponseDto(invitation, now);
+          }
+
+          if (invitation.acceptedAt !== null) {
+            throw new ConflictException('La invitación ya fue aceptada');
+          }
+
+          if (invitation.expiresAt.getTime() <= now.getTime()) {
+            throw new ConflictException('La invitación ya expiró');
+          }
+
+          invitation.revokedAt = now;
+          const saved = await invRepo.save(invitation);
+
+          await this.auditService.record(
+            {
+              action: 'invitation.revoked',
+              entityType: 'Invitation',
+              entityId: saved.id,
+              actorUserId: auth.userId,
+              organizationId: saved.organizationId,
+              metadata: {
+                role: saved.role,
+                emailHash: this.hashEmail(saved.email),
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+
+          return this.toResponseDto(saved, now);
+        }),
+      { isRetryable: isRetryableUserError },
+    );
+  }
+
+  private async assertRevokeScopeAndRole(
+    auth: AuthContext,
+    invitation: Invitation,
+    context?: UserRequestContext,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const scope = await this.userScopeService.resolveForInvitations(
+      auth,
+      invitation.organizationId,
+      { requireActive: false, manager },
+      context,
+    );
+
+    this.userScopeService.assertRoleOperationAllowed(
+      scope.actorRole,
+      scope.targetOrg,
+      invitation.role,
+    );
   }
 
   private async assertInvitableUserAndMembership(

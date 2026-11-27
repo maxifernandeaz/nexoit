@@ -1,8 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -26,6 +31,7 @@ import { CreateInvitationDto } from './dto/create-invitation.dto.js';
 import {
   CreateInvitationResponseDto,
   InvitationListResponseDto,
+  InvitationResponseDto,
 } from './dto/invitation-response.dto.js';
 import { ListInvitationsQueryDto } from './dto/list-invitations-query.dto.js';
 import { InvitationsService } from './invitations.service.js';
@@ -95,5 +101,38 @@ export class InvitationsController {
       method: req.method,
     };
     return this.invitationsService.list(auth, query, context);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('bearerAuth')
+  @ApiOperation({
+    summary: 'Revocar invitación',
+    description:
+      'Revoca una invitación pendiente. Es idempotente si ya se encontraba revocada (200 OK sin auditoría adicional).',
+  })
+  @ApiOkResponse({
+    description: 'Invitación revocada (o ya revocada previamente)',
+    type: InvitationResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'UUID de invitación inválido' })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiNotFoundResponse({ description: 'Invitación no encontrada' })
+  @ApiConflictResponse({
+    description:
+      'Organización suspendida, invitación ya aceptada o invitación expirada',
+  })
+  async revoke(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Req() req: Request,
+  ): Promise<InvitationResponseDto> {
+    const context: UserRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+    return this.invitationsService.revoke(auth, id, context);
   }
 }
