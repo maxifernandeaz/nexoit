@@ -577,68 +577,68 @@ No se modifican `backend/src/database/entities/`, `backend/src/database/migratio
 
 ## Criterios de aceptación
 
-- [ ] Existe `backend/src/modules/organizations/` con controlador, servicio, guard, servicio de revocación y DTOs, y `AppModule` importa `OrganizationsModule`.
-- [ ] `PLATFORM_ADMIN` puede listar, crear, ver, editar, suspender, reactivar y eliminar MSPs.
-- [ ] `MSP_ADMIN` con organización activa MSP puede listar su MSP y sus CLIENT, crear CLIENT, y ver, editar, suspender, reactivar y eliminar sus CLIENT.
-- [ ] `MSP_ADMIN` puede ver y editar su propia MSP activa, pero `suspend`, `reactivate` y `DELETE` sobre ella responden `403`.
-- [ ] Un `MSP_ADMIN` con organización activa CLIENT recibe `403` en todos los endpoints del módulo.
-- [ ] `MSP_TECHNICIAN`, `CLIENT_ADMIN` y `CLIENT_USER` reciben `403`.
-- [ ] `PLATFORM_ADMIN` recibe `404` al intentar leer o mutar una CLIENT y se audita `auth.cross_tenant_denied`.
-- [ ] `MSP_ADMIN` recibe `404` al intentar acceder a otra MSP o a CLIENT de otra MSP y se audita `auth.cross_tenant_denied`.
-- [ ] Un objetivo inexistente o eliminado responde `404` sin auditoría cross-tenant.
-- [ ] La creación de MSP fija `type = MSP`, `mspId = NULL` y `status = ACTIVE`.
-- [ ] La creación de CLIENT fija `type = CLIENT`, `mspId = AuthContext.orgId` y `status = ACTIVE`.
-- [ ] `POST` y `PATCH` rechazan `type`, `mspId`, `status` y `deletedAt` con `400`.
-- [ ] `name` se normaliza con `trim`, exige 2–120 caracteres y rechaza caracteres de control `\p{Cc}`.
-- [ ] `slug` se normaliza con `trim().toLowerCase()`, exige 3–60, cumple `^[a-z0-9]+(?:-[a-z0-9]+)*$` y unicidad global.
-- [ ] Un slug duplicado, incluida una organización eliminada, responde `409` con `El slug ya está en uso`.
-- [ ] `PATCH` con body vacío responde `400` con `Debe indicar al menos un campo editable`.
-- [ ] `PATCH` con `name: null` o `slug: null` responde `400` mediante validación explícita segura (sin `any`), distinguiendo `undefined` de `null` y sin transformar `null` en `""`.
-- [ ] `PATCH` solo actualiza los campos enviados y no genera auditoría si los valores no cambian.
-- [ ] `GET /api/organizations` usa `page`/`limit`, con defaults 1/20, máximo 100, y devuelve `items` y `meta` con `total` y `totalPages`.
-- [ ] El listado ordena por `name ASC, id ASC`.
-- [ ] El filtro `status` admite `ACTIVE` y `SUSPENDED`; un valor inválido responde `400`.
-- [ ] `search` es case-insensitive sobre `name` y `slug`, escapa `%`, `_` y `\`, y no es insensible a acentos; un valor vacío o solo espacios tras `trim` se normaliza a `undefined` y no responde `400`.
-- [ ] El listado de plataforma devuelve solo MSPs no eliminadas.
-- [ ] El listado MSP devuelve su propia MSP más sus CLIENT no eliminadas, incluidas las suspendidas.
-- [ ] `GET /:id` devuelve organizaciones suspendidas dentro de ámbito y excluye las eliminadas.
-- [ ] Suspender una CLIENT cambia su estado a `SUSPENDED` y revoca sus sesiones.
-- [ ] Suspender una MSP cambia solo su estado; sus CLIENT conservan `ACTIVE` en base de datos.
-- [ ] Suspender una MSP revoca las sesiones de la MSP y de todas sus CLIENT, incluidas las eliminadas lógicamente.
-- [ ] Suspender revoca las familias pendientes de usuarios que no conservan ninguna organización seleccionable fuera del ámbito suspendido.
-- [ ] Suspender conserva las familias pendientes de usuarios que conservan otra organización seleccionable.
-- [ ] Repetir `suspend` sobre una organización ya suspendida responde `200` sin auditoría adicional.
-- [ ] Reactivar una organización cambia su estado a `ACTIVE` y audita `organization.reactivated`.
-- [ ] Repetir `reactivate` sobre una organización activa responde `200` sin auditoría adicional.
-- [ ] La reactivación no revoca sesiones, no revive familias y no reactiva CLIENT en cascada.
-- [ ] La reactivación de una CLIENT cuya MSP dejó de ser el contexto activo responde `401` con `Sesión inválida o expirada`.
-- [ ] `DELETE` funciona desde `ACTIVE` y desde `SUSPENDED`.
-- [ ] `DELETE` de una MSP con CLIENT no eliminadas responde `409` con el mensaje de empresas cliente asociadas.
-- [ ] `DELETE` de una CLIENT, o de una MSP sin CLIENT no eliminadas, con memberships activas responde `409` con el mensaje de memberships activas, incluidas las memberships residuales de CLIENT eliminadas.
-- [ ] Las memberships con `isActive = false` no bloquean la baja.
-- [ ] `DELETE` aplica baja lógica, responde `204` y no borra físicamente la fila.
-- [ ] El slug de una organización eliminada sigue reservado y no puede reutilizarse.
-- [ ] `DELETE` adquiere locks en orden ascendente (para MSP incluye todas sus CLIENT hijas, incluidas eliminadas) con reintento por `LockSetChangedError`, revoca tokens activos ligados a la organización y, para una MSP, también los de sus CLIENT, incluidas las eliminadas lógicamente.
-- [ ] Las mutaciones usan `READ COMMITTED`, `acquireAdvisoryLocks` y `runWithTransactionRetry` con `isRetryable` para `LockSetChangedError`.
-- [ ] Los locks dinámicos de suspensión y de baja de MSP se adquieren en una única llamada ordenada comparando estrictamente el conjunto de claves adquiridas contra las requeridas.
-- [ ] La detección de nuevas claves requeridas no bloqueadas provoca rollback y reintento con `LockSetChangedError` a través de `isRetryable`, compartiendo la misma política de reintentos y con `503` tras 3 intentos.
-- [ ] Dos `suspend` concurrentes dejan un único evento `organization.suspended`.
-- [ ] `select` concurrente con la suspensión de la CLIENT no deja tokens activos de esa CLIENT.
-- [ ] `refresh` concurrente con la suspensión de la MSP no deja tokens activos de la familia.
-- [ ] `login` concurrente con la suspensión de la única MSP del usuario no deja una familia pendiente sin organización seleccionable.
-- [ ] Crear CLIENT concurrente con la suspensión de su MSP no deja una CLIENT creada después del commit de la suspensión.
-- [ ] Baja de MSP concurrente con creación de CLIENT deja un único ganador coherente.
-- [ ] Dos creaciones concurrentes con el mismo slug producen un `201` y un `409`.
-- [ ] Los eventos `organization.created`, `organization.updated`, `organization.suspended`, `organization.reactivated` y `organization.deleted` se escriben en la misma transacción que su efecto.
-- [ ] `auth.cross_tenant_denied` se escribe fuera de la transacción del `404` y con `organizationId = NULL`.
-- [ ] La auditoría no contiene contraseñas, hashes, tokens ni secretos.
-- [ ] Swagger documenta los siete endpoints, los DTOs y los códigos de error.
-- [ ] `README.md` documenta el módulo, sus reglas y los comandos de verificación.
-- [ ] No se creó ninguna migración, entidad, columna, enum, índice, dependencia ni variable de entorno.
-- [ ] `npx tsc --noEmit` pasa sin errores y sin `any` explícito.
-- [ ] `npm run lint` pasa sin errores.
-- [ ] `npm test`, `npm run test:e2e` y `npm run migration:show` pasan contra `nexoit_test` sin migraciones pendientes.
-- [ ] `GET /api/health` y los endpoints de `/api/auth/*` siguen funcionando sin cambios.
+- [x] Existe `backend/src/modules/organizations/` con controlador, servicio, guard, servicio de revocación y DTOs, y `AppModule` importa `OrganizationsModule`.
+- [x] `PLATFORM_ADMIN` puede listar, crear, ver, editar, suspender, reactivar y eliminar MSPs.
+- [x] `MSP_ADMIN` con organización activa MSP puede listar su MSP y sus CLIENT, crear CLIENT, y ver, editar, suspender, reactivar y eliminar sus CLIENT.
+- [x] `MSP_ADMIN` puede ver y editar su propia MSP activa, pero `suspend`, `reactivate` y `DELETE` sobre ella responden `403`.
+- [x] Un `MSP_ADMIN` con organización activa CLIENT recibe `403` en todos los endpoints del módulo.
+- [x] `MSP_TECHNICIAN`, `CLIENT_ADMIN` y `CLIENT_USER` reciben `403`.
+- [x] `PLATFORM_ADMIN` recibe `404` al intentar leer o mutar una CLIENT y se audita `auth.cross_tenant_denied`.
+- [x] `MSP_ADMIN` recibe `404` al intentar acceder a otra MSP o a CLIENT de otra MSP y se audita `auth.cross_tenant_denied`.
+- [x] Un objetivo inexistente o eliminado responde `404` sin auditoría cross-tenant.
+- [x] La creación de MSP fija `type = MSP`, `mspId = NULL` y `status = ACTIVE`.
+- [x] La creación de CLIENT fija `type = CLIENT`, `mspId = AuthContext.orgId` y `status = ACTIVE`.
+- [x] `POST` y `PATCH` rechazan `type`, `mspId`, `status` y `deletedAt` con `400`.
+- [x] `name` se normaliza con `trim`, exige 2–120 caracteres y rechaza caracteres de control `\p{Cc}`.
+- [x] `slug` se normaliza con `trim().toLowerCase()`, exige 3–60, cumple `^[a-z0-9]+(?:-[a-z0-9]+)*$` y unicidad global.
+- [x] Un slug duplicado, incluida una organización eliminada, responde `409` con `El slug ya está en uso`.
+- [x] `PATCH` con body vacío responde `400` con `Debe indicar al menos un campo editable`.
+- [x] `PATCH` con `name: null` o `slug: null` responde `400` mediante validación explícita segura (sin `any`), distinguiendo `undefined` de `null` y sin transformar `null` en `""`.
+- [x] `PATCH` solo actualiza los campos enviados y no genera auditoría si los valores no cambian.
+- [x] `GET /api/organizations` usa `page`/`limit`, con defaults 1/20, máximo 100, y devuelve `items` y `meta` con `total` y `totalPages`.
+- [x] El listado ordena por `name ASC, id ASC`.
+- [x] El filtro `status` admite `ACTIVE` y `SUSPENDED`; un valor inválido responde `400`.
+- [x] `search` es case-insensitive sobre `name` y `slug`, escapa `%`, `_` y `\`, y no es insensible a acentos; un valor vacío o solo espacios tras `trim` se normaliza a `undefined` y no responde `400`.
+- [x] El listado de plataforma devuelve solo MSPs no eliminadas.
+- [x] El listado MSP devuelve su propia MSP más sus CLIENT no eliminadas, incluidas las suspendidas.
+- [x] `GET /:id` devuelve organizaciones suspendidas dentro de ámbito y excluye las eliminadas.
+- [x] Suspender una CLIENT cambia su estado a `SUSPENDED` y revoca sus sesiones.
+- [x] Suspender una MSP cambia solo su estado; sus CLIENT conservan `ACTIVE` en base de datos.
+- [x] Suspender una MSP revoca las sesiones de la MSP y de todas sus CLIENT, incluidas las eliminadas lógicamente.
+- [x] Suspender revoca las familias pendientes de usuarios que no conservan ninguna organización seleccionable fuera del ámbito suspendido.
+- [x] Suspender conserva las familias pendientes de usuarios que conservan otra organización seleccionable.
+- [x] Repetir `suspend` sobre una organización ya suspendida responde `200` sin auditoría adicional.
+- [x] Reactivar una organización cambia su estado a `ACTIVE` y audita `organization.reactivated`.
+- [x] Repetir `reactivate` sobre una organización activa responde `200` sin auditoría adicional.
+- [x] La reactivación no revoca sesiones, no revive familias y no reactiva CLIENT en cascada.
+- [x] La reactivación de una CLIENT cuya MSP dejó de ser el contexto activo responde `401` con `Sesión inválida o expirada`.
+- [x] `DELETE` funciona desde `ACTIVE` y desde `SUSPENDED`.
+- [x] `DELETE` de una MSP con CLIENT no eliminadas responde `409` con el mensaje de empresas cliente asociadas.
+- [x] `DELETE` de una CLIENT, o de una MSP sin CLIENT no eliminadas, con memberships activas responde `409` con el mensaje de memberships activas, incluidas las memberships residuales de CLIENT eliminadas.
+- [x] Las memberships con `isActive = false` no bloquean la baja.
+- [x] `DELETE` aplica baja lógica, responde `204` y no borra físicamente la fila.
+- [x] El slug de una organización eliminada sigue reservado y no puede reutilizarse.
+- [x] `DELETE` adquiere locks en orden ascendente (para MSP incluye todas sus CLIENT hijas, incluidas eliminadas) con reintento por `LockSetChangedError`, revoca tokens activos ligados a la organización y, para una MSP, también los de sus CLIENT, incluidas las eliminadas lógicamente.
+- [x] Las mutaciones usan `READ COMMITTED`, `acquireAdvisoryLocks` y `runWithTransactionRetry` con `isRetryable` para `LockSetChangedError`.
+- [x] Los locks dinámicos de suspensión y de baja de MSP se adquieren en una única llamada ordenada comparando estrictamente el conjunto de claves adquiridas contra las requeridas.
+- [x] La detección de nuevas claves requeridas no bloqueadas provoca rollback y reintento con `LockSetChangedError` a través de `isRetryable`, compartiendo la misma política de reintentos y con `503` tras 3 intentos.
+- [x] Dos `suspend` concurrentes dejan un único evento `organization.suspended`.
+- [x] `select` concurrente con la suspensión de la CLIENT no deja tokens activos de esa CLIENT.
+- [x] `refresh` concurrente con la suspensión de la MSP no deja tokens activos de la familia.
+- [x] `login` concurrente con la suspensión de la única MSP del usuario no deja una familia pendiente sin organización seleccionable.
+- [x] Crear CLIENT concurrente con la suspensión de su MSP no deja una CLIENT creada después del commit de la suspensión.
+- [x] Baja de MSP concurrente con creación de CLIENT deja un único ganador coherente.
+- [x] Dos creaciones concurrentes con el mismo slug producen un `201` y un `409`.
+- [x] Los eventos `organization.created`, `organization.updated`, `organization.suspended`, `organization.reactivated` y `organization.deleted` se escriben en la misma transacción que su efecto.
+- [x] `auth.cross_tenant_denied` se escribe fuera de la transacción del `404` y con `organizationId = NULL`.
+- [x] La auditoría no contiene contraseñas, hashes, tokens ni secretos.
+- [x] Swagger documenta los siete endpoints, los DTOs y los códigos de error.
+- [x] `README.md` documenta el módulo, sus reglas y los comandos de verificación.
+- [x] No se creó ninguna migración, entidad, columna, enum, índice, dependencia ni variable de entorno.
+- [x] `npx tsc --noEmit` pasa sin errores y sin `any` explícito.
+- [x] `npm run lint` pasa sin errores.
+- [x] `npm test`, `npm run test:e2e` y `npm run migration:show` pasan contra `nexoit_test` sin migraciones pendientes.
+- [x] `GET /api/health` y los endpoints de `/api/auth/*` siguen funcionando sin cambios.
 
 ## Decisiones tomadas y descartadas
 
