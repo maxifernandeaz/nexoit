@@ -2020,4 +2020,383 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       });
     });
   });
+
+  describe('DELETE /api/organizations/:id', () => {
+    it('PLATFORM_ADMIN elimina MSP sin CLIENTs activas ni memberships, revoca tokens del ámbito y conserva slug reservado', async () => {
+      const admin = await createDbUser({ platformRole: Role.PLATFORM_ADMIN });
+      const msp = await createDbOrganization({
+        name: 'MSP Eliminable',
+        slug: 'msp-eliminable',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.SUSPENDED,
+      });
+      // Una CLIENT ya eliminada lógicamente no bloquea la baja de la MSP, pero sus tokens residuales se revocan
+      const deletedClient = await createDbOrganization({
+        name: 'Client Ya Eliminada',
+        slug: 'client-ya-eliminada',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+        deletedAt: new Date('2026-11-20T00:00:00.000Z'),
+      });
+
+      const user = await createDbUser();
+      await createDbMembership({
+        userId: user.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: false,
+      });
+
+      const tokenRepo = dataSource.getRepository(RefreshToken);
+      const mspRefreshToken = await tokenRepo.save(
+        tokenRepo.create({
+          id: randomUUID(),
+          userId: user.id,
+          organizationId: msp.id,
+          familyId: randomUUID(),
+          tokenHash: 'hash-msp-del-1',
+          expiresAt: new Date(Date.now() + 60_000),
+        }),
+      );
+      const deletedClientResidualToken = await tokenRepo.save(
+        tokenRepo.create({
+          id: randomUUID(),
+          userId: user.id,
+          organizationId: deletedClient.id,
+          familyId: randomUUID(),
+          tokenHash: 'hash-client-residual-1',
+          expiresAt: new Date(Date.now() + 60_000),
+        }),
+      );
+      const pendingToken = await tokenRepo.save(
+        tokenRepo.create({
+          id: randomUUID(),
+          userId: user.id,
+          organizationId: null,
+          familyId: randomUUID(),
+          tokenHash: 'hash-pending-del-1',
+          expiresAt: new Date(Date.now() + 60_000),
+        }),
+      );
+
+      const adminToken = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const deleteRes = await request(app.getHttpServer())
+        .delete(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(deleteRes.status).toBe(204);
+      expect(deleteRes.text).toBe('');
+
+      const persisted = await dataSource
+        .getRepository(Organization)
+        .findOne({ where: { id: msp.id }, withDeleted: true });
+      expect(persisted?.deletedAt).not.toBeNull();
+
+      const updatedMspToken = await tokenRepo.findOneBy({
+        id: mspRefreshToken.id,
+      });
+      const updatedClientToken = await tokenRepo.findOneBy({
+        id: deletedClientResidualToken.id,
+      });
+      const updatedPendingToken = await tokenRepo.findOneBy({
+        id: pendingToken.id,
+      });
+      expect(updatedMspToken?.revokedAt).not.toBeNull();
+      expect(updatedClientToken?.revokedAt).not.toBeNull();
+      expect(updatedPendingToken?.revokedAt).toBeNull();
+
+      const audit = await dataSource.getRepository(AuditLog).findOneBy({
+        action: 'organization.deleted',
+        entityId: msp.id,
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.metadata).toEqual({
+        previousStatus: OrganizationStatus.SUSPENDED,
+      });
+
+      // El detalle responde 404 tras la baja lógica
+      const getRes = await request(app.getHttpServer())
+        .get(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(getRes.status).toBe(404);
+
+      // El slug sigue reservado
+      const reuseRes = await request(app.getHttpServer())
+        .post('/api/organizations')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Otra MSP', slug: 'msp-eliminable' });
+      expect(reuseRes.status).toBe(409);
+      expect(reuseRes.body).toEqual({
+        statusCode: 409,
+        message: 'El slug ya está en uso',
+      });
+    });
+
+    it('PLATFORM_ADMIN bloqueado con 409 si la MSP tiene CLIENTs no eliminadas (prevalece sobre memberships activas)', async () => {
+      const admin = await createDbUser({ platformRole: Role.PLATFORM_ADMIN });
+      const msp = await createDbOrganization({
+        name: 'MSP Con Client',
+        slug: 'msp-con-client-del',
+        type: OrganizationType.MSP,
+      });
+      await createDbOrganization({
+        name: 'Client Suspendida',
+        slug: 'client-suspendida-del',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+      const user = await createDbUser();
+      await createDbMembership({
+        userId: user.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+      });
+
+      const adminToken = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .delete(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        statusCode: 409,
+        message:
+          'No se puede eliminar la organización porque tiene empresas cliente asociadas',
+      });
+
+      const persisted = await dataSource
+        .getRepository(Organization)
+        .findOne({ where: { id: msp.id }, withDeleted: true });
+      expect(persisted?.deletedAt).toBeNull();
+    });
+
+    it('PLATFORM_ADMIN bloqueado con 409 si la MSP tiene memberships activas en una CLIENT eliminada', async () => {
+      const admin = await createDbUser({ platformRole: Role.PLATFORM_ADMIN });
+      const msp = await createDbOrganization({
+        name: 'MSP Con Membership Residual',
+        slug: 'msp-membership-residual',
+        type: OrganizationType.MSP,
+      });
+      const deletedClient = await createDbOrganization({
+        name: 'Client Eliminada Con Memb',
+        slug: 'client-elim-con-memb',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+        deletedAt: new Date('2026-11-20T00:00:00.000Z'),
+      });
+      const user = await createDbUser();
+      await createDbMembership({
+        userId: user.id,
+        organizationId: deletedClient.id,
+        role: Role.CLIENT_USER,
+        isActive: true,
+      });
+
+      const adminToken = generateBearerToken({
+        userId: admin.id,
+        orgId: null,
+        mspId: null,
+        role: null,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .delete(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        statusCode: 409,
+        message:
+          'No se puede eliminar la organización porque tiene memberships activas',
+      });
+    });
+
+    it('MSP_ADMIN elimina CLIENT sin memberships activas (inactivas no bloquean) y revoca sus tokens', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Padre Delete',
+        slug: 'msp-padre-delete',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Eliminable',
+        slug: 'client-eliminable',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.ACTIVE,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const clientUser = await createDbUser();
+      await createDbMembership({
+        userId: clientUser.id,
+        organizationId: client.id,
+        role: Role.CLIENT_USER,
+        isActive: false,
+      });
+
+      const tokenRepo = dataSource.getRepository(RefreshToken);
+      const clientToken = await tokenRepo.save(
+        tokenRepo.create({
+          id: randomUUID(),
+          userId: clientUser.id,
+          organizationId: client.id,
+          familyId: randomUUID(),
+          tokenHash: 'hash-client-del-1',
+          expiresAt: new Date(Date.now() + 60_000),
+        }),
+      );
+      const pendingToken = await tokenRepo.save(
+        tokenRepo.create({
+          id: randomUUID(),
+          userId: clientUser.id,
+          organizationId: null,
+          familyId: randomUUID(),
+          tokenHash: 'hash-client-pending-del-1',
+          expiresAt: new Date(Date.now() + 60_000),
+        }),
+      );
+
+      const mspToken = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .delete(`/api/organizations/${client.id}`)
+        .set('Authorization', `Bearer ${mspToken}`);
+
+      expect(res.status).toBe(204);
+      expect(res.text).toBe('');
+
+      const persisted = await dataSource
+        .getRepository(Organization)
+        .findOne({ where: { id: client.id }, withDeleted: true });
+      expect(persisted?.deletedAt).not.toBeNull();
+
+      const updatedClientToken = await tokenRepo.findOneBy({
+        id: clientToken.id,
+      });
+      const updatedPendingToken = await tokenRepo.findOneBy({
+        id: pendingToken.id,
+      });
+      expect(updatedClientToken?.revokedAt).not.toBeNull();
+      expect(updatedPendingToken?.revokedAt).toBeNull();
+
+      const audit = await dataSource.getRepository(AuditLog).findOneBy({
+        action: 'organization.deleted',
+        entityId: client.id,
+      });
+      expect(audit).not.toBeNull();
+      expect(audit?.metadata).toEqual({
+        previousStatus: OrganizationStatus.ACTIVE,
+      });
+    });
+
+    it('MSP_ADMIN bloqueado con 409 al intentar eliminar CLIENT con memberships activas', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Padre Blocked',
+        slug: 'msp-padre-blocked',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Con Memb Activa',
+        slug: 'client-con-memb-activa',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const clientUser = await createDbUser();
+      await createDbMembership({
+        userId: clientUser.id,
+        organizationId: client.id,
+        role: Role.CLIENT_ADMIN,
+        isActive: true,
+      });
+
+      const mspToken = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .delete(`/api/organizations/${client.id}`)
+        .set('Authorization', `Bearer ${mspToken}`);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        statusCode: 409,
+        message:
+          'No se puede eliminar la organización porque tiene memberships activas',
+      });
+    });
+
+    it('MSP_ADMIN intentando eliminar su propia MSP responde 403 Acceso denegado', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Propia Delete',
+        slug: 'msp-propia-delete',
+        type: OrganizationType.MSP,
+      });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const mspToken = generateBearerToken({
+        userId: mspAdmin.id,
+        orgId: msp.id,
+        mspId: msp.id,
+        role: Role.MSP_ADMIN,
+        platformRole: null,
+      });
+
+      const res = await request(app.getHttpServer())
+        .delete(`/api/organizations/${msp.id}`)
+        .set('Authorization', `Bearer ${mspToken}`);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        statusCode: 403,
+        message: 'Acceso denegado',
+      });
+    });
+  });
 });

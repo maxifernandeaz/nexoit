@@ -26,6 +26,8 @@ import { AuditService } from '../audit/audit.service.js';
 import { SessionService } from '../auth/session.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
+  CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+  CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
   escapeLikePattern,
@@ -725,12 +727,186 @@ export class OrganizationsService {
     return this.toResponseDto(reactivated);
   }
 
+  /**
+   * Elimina lógicamente una organización MSP (modo PLATFORM) o CLIENT (modo MSP).
+   * - MSP_ADMIN sobre su propia MSP recibe HTTP 403 (`assertCanManageLifecycle`).
+   * - MSP: exige 0 CLIENT no eliminadas y 0 memberships activas en la MSP o en sus CLIENT (incluidas eliminadas).
+   *   Si incumple ambas precondiciones, prevalece el mensaje de empresas cliente asociadas.
+   * - CLIENT: exige 0 memberships activas en la CLIENT.
+   * - Revoca los refresh tokens activos asociados a las organizaciones afectadas (sin revocar familias pendientes)
+   *   y registra auditoría `organization.deleted` en la misma transacción.
+   */
+  async remove(
+    actor: OrganizationActor,
+    targetId: string,
+    sessionVersion: number,
+    context?: OrganizationRequestContext,
+  ): Promise<void> {
+    if (actor.mode === 'PLATFORM') {
+      await this.revalidatePlatformActor(actor.userId, sessionVersion);
+
+      await runWithTransactionRetry(
+        () =>
+          this.dataSource.transaction('READ COMMITTED', async (manager) => {
+            const initialClients = await this.getMspClientsIncludingDeleted(
+              manager,
+              targetId,
+            );
+            const initialOrgIds = [
+              targetId,
+              ...initialClients.map((client) => client.id),
+            ];
+
+            const lockResources = initialOrgIds.map((id) => `org:${id}`);
+            const acquiredKeys = await acquireAdvisoryLocks(
+              manager,
+              lockResources,
+            );
+            const acquiredKeySet = new Set(acquiredKeys);
+
+            const target = await this.resolveTarget(
+              actor,
+              targetId,
+              context,
+              manager,
+            );
+
+            const reloadedClients = await this.getMspClientsIncludingDeleted(
+              manager,
+              target.id,
+            );
+            const reloadedOrgIds = [
+              target.id,
+              ...reloadedClients.map((client) => client.id),
+            ];
+            const requiredLockResources = reloadedOrgIds.map(
+              (id) => `org:${id}`,
+            );
+            this.assertAllLockKeysAcquired(
+              requiredLockResources,
+              acquiredKeySet,
+            );
+
+            const hasNonDeletedClients = reloadedClients.some(
+              (client) => client.deletedAt === null,
+            );
+            if (hasNonDeletedClients) {
+              throw new ConflictException({
+                statusCode: 409,
+                message: CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
+              });
+            }
+
+            await this.assertNoActiveMemberships(manager, reloadedOrgIds);
+
+            const previousStatus = target.status;
+            target.deletedAt = new Date();
+            const saved = await manager.getRepository(Organization).save(target);
+
+            await this.sessionRevocationService.revokeActiveTenantTokens(
+              manager,
+              reloadedOrgIds,
+            );
+
+            await this.auditService.record(
+              {
+                action: 'organization.deleted',
+                entityType: 'Organization',
+                entityId: saved.id,
+                actorUserId: actor.userId,
+                organizationId: saved.id,
+                metadata: {
+                  previousStatus,
+                },
+                ipAddress: context?.ipAddress ?? null,
+                userAgent: context?.userAgent ?? null,
+              },
+              manager,
+            );
+          }),
+        { isRetryable: isRetryableOrganizationError },
+      );
+
+      return;
+    }
+
+    const mspActor = actor as Extract<OrganizationActor, { mode: 'MSP' }>;
+
+    await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction('READ COMMITTED', async (manager) => {
+          const lockResources = [`org:${mspActor.mspId}`, `org:${targetId}`];
+          await acquireAdvisoryLocks(manager, lockResources);
+
+          await this.revalidateMspActor(
+            mspActor.userId,
+            mspActor.mspId,
+            manager,
+          );
+
+          const target = await this.resolveTarget(
+            mspActor,
+            targetId,
+            context,
+            manager,
+          );
+
+          this.assertCanManageLifecycle(mspActor, target);
+
+          await this.assertNoActiveMemberships(manager, [target.id]);
+
+          const previousStatus = target.status;
+          target.deletedAt = new Date();
+          const saved = await manager.getRepository(Organization).save(target);
+
+          await this.sessionRevocationService.revokeActiveTenantTokens(
+            manager,
+            [saved.id],
+          );
+
+          await this.auditService.record(
+            {
+              action: 'organization.deleted',
+              entityType: 'Organization',
+              entityId: saved.id,
+              actorUserId: mspActor.userId,
+              organizationId: saved.id,
+              metadata: {
+                previousStatus,
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+        }),
+      { isRetryable: isRetryableOrganizationError },
+    );
+  }
+
+  private async assertNoActiveMemberships(
+    manager: EntityManager,
+    organizationIds: string[],
+  ): Promise<void> {
+    const activeUserIds = await this.getActiveMembershipUserIdsForOrgs(
+      manager,
+      organizationIds,
+    );
+
+    if (activeUserIds.length > 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+      });
+    }
+  }
+
   private async getMspClientsIncludingDeleted(
     manager: EntityManager,
     mspId: string,
   ): Promise<Organization[]> {
     return await manager.getRepository(Organization).find({
-      select: { id: true },
+      select: { id: true, deletedAt: true },
       where: {
         type: OrganizationType.CLIENT,
         mspId,

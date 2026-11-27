@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -18,6 +19,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -275,6 +277,51 @@ export class OrganizationsController {
     };
 
     return await this.organizationsService.reactivate(
+      actor,
+      id,
+      authContext.sessionVersion,
+      context,
+    );
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Eliminar organización',
+    description:
+      'Aplica baja lógica a una organización dentro del ámbito del actor si cumple las precondiciones, revoca sus sesiones activas y conserva el slug reservado.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Identificador UUID v4 de la organización',
+    type: String,
+  })
+  @ApiNoContentResponse({
+    description: 'Organización eliminada lógicamente',
+  })
+  @ApiBadRequestResponse({ description: 'Identificador UUID malformado' })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiNotFoundResponse({ description: 'Organización no encontrada' })
+  @ApiConflictResponse({
+    description:
+      'La organización tiene empresas cliente asociadas o memberships activas',
+  })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
+  async remove(
+    @CurrentAuth() authContext: AuthContext,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    const actor = this.organizationsService.deriveActor(authContext);
+    const context: OrganizationRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+
+    await this.organizationsService.remove(
       actor,
       id,
       authContext.sessionVersion,

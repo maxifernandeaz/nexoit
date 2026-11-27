@@ -24,6 +24,8 @@ import type { OrganizationSessionRevocationService } from './organization-sessio
 import {
   ACCESS_DENIED_MESSAGE,
   AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE,
+  CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+  CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
   escapeLikePattern,
   INVALID_SESSION_MESSAGE,
   NULL_FIELDS_NOT_ALLOWED_MESSAGE,
@@ -49,6 +51,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
   let managerQueryMock: ReturnType<typeof vi.fn>;
   let membershipFindMock: ReturnType<typeof vi.fn>;
   let revokeForSuspensionMock: ReturnType<typeof vi.fn>;
+  let revokeActiveTenantTokensMock: ReturnType<typeof vi.fn>;
   let mockManager: EntityManager;
 
   beforeEach(() => {
@@ -72,6 +75,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       revokedTenantSessions: 0,
       revokedPendingSessions: 0,
     });
+    revokeActiveTenantTokensMock = vi.fn().mockResolvedValue(0);
 
     mockManager = {
       getRepository: vi.fn((entity: unknown) => {
@@ -114,6 +118,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
 
     const sessionRevocationService = {
       revokeForSuspension: revokeForSuspensionMock,
+      revokeActiveTenantTokens: revokeActiveTenantTokensMock,
     } as unknown as OrganizationSessionRevocationService;
 
     service = new OrganizationsService(
@@ -1600,6 +1605,288 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       expect(managerSaveMock).not.toHaveBeenCalled();
       expect(recordMock).not.toHaveBeenCalled();
       expect(result.status).toBe(OrganizationStatus.ACTIVE);
+    });
+  });
+
+  describe('remove', () => {
+    const platformActor: OrganizationActor = {
+      mode: 'PLATFORM',
+      userId: 'admin-1',
+    };
+    const mspActor: OrganizationActor = {
+      mode: 'MSP',
+      userId: 'msp-admin-1',
+      mspId: 'msp-org-1',
+    };
+
+    const makeOrg = (overrides: Partial<Organization> = {}): Organization =>
+      ({
+        id: 'org-1',
+        name: 'Org Test',
+        slug: 'org-test',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.ACTIVE,
+        mspId: null,
+        createdAt: new Date('2026-11-24T00:00:00.000Z'),
+        updatedAt: new Date('2026-11-24T00:00:00.000Z'),
+        deletedAt: null,
+        ...overrides,
+      }) as Organization;
+
+    it('PLATFORM_ADMIN elimina MSP sin CLIENTs activas ni memberships, incluyendo CLIENT eliminadas en locks y revocación', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const deletedClient = makeOrg({
+        id: 'client-deleted-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-1',
+        deletedAt: new Date('2026-11-20T00:00:00.000Z'),
+      });
+      const targetMsp = makeOrg({
+        id: 'msp-1',
+        type: OrganizationType.MSP,
+        status: OrganizationStatus.SUSPENDED,
+      });
+
+      managerFindMock
+        .mockResolvedValueOnce([deletedClient])
+        .mockResolvedValueOnce([deletedClient]);
+      managerFindOneMock.mockResolvedValueOnce(targetMsp);
+      membershipFindMock.mockResolvedValueOnce([]);
+
+      await service.remove(platformActor, 'msp-1', 1);
+
+      expect(managerQueryMock).toHaveBeenCalledTimes(2);
+      expect(managerSaveMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'msp-1',
+          deletedAt: expect.any(Date),
+        }),
+      );
+      expect(revokeActiveTenantTokensMock).toHaveBeenCalledWith(mockManager, [
+        'msp-1',
+        'client-deleted-1',
+      ]);
+      expect(recordMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'organization.deleted',
+          entityId: 'msp-1',
+          organizationId: 'msp-1',
+          metadata: { previousStatus: OrganizationStatus.SUSPENDED },
+        }),
+        mockManager,
+      );
+    });
+
+    it('PLATFORM_ADMIN reintenta la transacción cuando aparece una nueva CLIENT tras adquirir locks (LockSetChangedError)', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const newClient = makeOrg({
+        id: 'client-new-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-1',
+        deletedAt: new Date('2026-11-24T00:00:00.000Z'),
+      });
+      const targetMsp = makeOrg({
+        id: 'msp-1',
+        type: OrganizationType.MSP,
+      });
+
+      // Primer intento: inicial [], relectura [newClient] -> LockSetChangedError
+      // Segundo intento: inicial [newClient], relectura [newClient] -> OK
+      managerFindMock
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([newClient])
+        .mockResolvedValueOnce([newClient])
+        .mockResolvedValueOnce([newClient]);
+      managerFindOneMock
+        .mockResolvedValueOnce(targetMsp)
+        .mockResolvedValueOnce(makeOrg({ id: 'msp-1', type: OrganizationType.MSP }));
+      membershipFindMock.mockResolvedValueOnce([]);
+
+      await service.remove(platformActor, 'msp-1', 1);
+
+      expect(transactionMock).toHaveBeenCalledTimes(2);
+      expect(revokeActiveTenantTokensMock).toHaveBeenCalledWith(mockManager, [
+        'msp-1',
+        'client-new-1',
+      ]);
+    });
+
+    it('PLATFORM_ADMIN responde 409 con mensaje de empresas cliente si la MSP tiene CLIENTs no eliminadas (prevalece sobre memberships)', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const activeClient = makeOrg({
+        id: 'client-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-1',
+        deletedAt: null,
+      });
+      const targetMsp = makeOrg({ id: 'msp-1', type: OrganizationType.MSP });
+
+      managerFindMock
+        .mockResolvedValueOnce([activeClient])
+        .mockResolvedValueOnce([activeClient]);
+      managerFindOneMock.mockResolvedValueOnce(targetMsp);
+      membershipFindMock.mockResolvedValueOnce([{ userId: 'user-1' }]);
+
+      await expect(
+        service.remove(platformActor, 'msp-1', 1),
+      ).rejects.toMatchObject({
+        response: {
+          statusCode: 409,
+          message: CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
+        },
+      });
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('PLATFORM_ADMIN responde 409 con mensaje de memberships activas si solo tiene CLIENT eliminadas pero hay memberships activas', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const deletedClient = makeOrg({
+        id: 'client-del-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-1',
+        deletedAt: new Date('2026-11-20T00:00:00.000Z'),
+      });
+      const targetMsp = makeOrg({ id: 'msp-1', type: OrganizationType.MSP });
+
+      managerFindMock
+        .mockResolvedValueOnce([deletedClient])
+        .mockResolvedValueOnce([deletedClient]);
+      managerFindOneMock.mockResolvedValueOnce(targetMsp);
+      membershipFindMock.mockResolvedValueOnce([{ userId: 'user-1' }]);
+
+      await expect(
+        service.remove(platformActor, 'msp-1', 1),
+      ).rejects.toMatchObject({
+        response: {
+          statusCode: 409,
+          message: CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+        },
+      });
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('MSP_ADMIN elimina CLIENT sin memberships activas, revoca tokens de la CLIENT y audita', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const targetClient = makeOrg({
+        id: 'client-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-org-1',
+        status: OrganizationStatus.ACTIVE,
+      });
+      managerFindOneMock.mockResolvedValueOnce(targetClient);
+      membershipFindMock.mockResolvedValueOnce([]);
+
+      await service.remove(mspActor, 'client-1', 1);
+
+      expect(managerSaveMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'client-1',
+          deletedAt: expect.any(Date),
+        }),
+      );
+      expect(revokeActiveTenantTokensMock).toHaveBeenCalledWith(mockManager, [
+        'client-1',
+      ]);
+      expect(recordMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'organization.deleted',
+          entityId: 'client-1',
+          organizationId: 'client-1',
+          metadata: { previousStatus: OrganizationStatus.ACTIVE },
+        }),
+        mockManager,
+      );
+    });
+
+    it('MSP_ADMIN responde 409 al intentar eliminar CLIENT con memberships activas', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const targetClient = makeOrg({
+        id: 'client-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-org-1',
+      });
+      managerFindOneMock.mockResolvedValueOnce(targetClient);
+      membershipFindMock.mockResolvedValueOnce([{ userId: 'user-2' }]);
+
+      await expect(
+        service.remove(mspActor, 'client-1', 1),
+      ).rejects.toMatchObject({
+        response: {
+          statusCode: 409,
+          message: CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+        },
+      });
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('MSP_ADMIN intentando eliminar su propia MSP recibe 403 ForbiddenException', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      managerFindOneMock.mockResolvedValueOnce(
+        makeOrg({
+          id: 'msp-org-1',
+          type: OrganizationType.MSP,
+        }),
+      );
+
+      await expect(
+        service.remove(mspActor, 'msp-org-1', 1),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
     });
   });
 });
