@@ -111,5 +111,24 @@ describe('transaction-retry.util', () => {
       expect(op).toHaveBeenCalledTimes(1);
       expect(sleep).not.toHaveBeenCalled();
     });
+
+    it('debe admitir un predicado isRetryable personalizado', async () => {
+      class CustomError extends Error {}
+      const customError = new CustomError('custom');
+      const op = vi
+        .fn()
+        .mockRejectedValueOnce(customError)
+        .mockResolvedValueOnce('ok-custom');
+      const sleep = vi.fn().mockResolvedValue(undefined);
+
+      const result = await runWithTransactionRetry(op, {
+        sleepFn: sleep,
+        isRetryable: (err) => err instanceof CustomError,
+      });
+
+      expect(result).toBe('ok-custom');
+      expect(op).toHaveBeenCalledTimes(2);
+      expect(sleep).toHaveBeenCalledTimes(1);
+    });
   });
 });

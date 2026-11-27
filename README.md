@@ -192,6 +192,54 @@ La cookie `nexo_rt` transporta el refresh token opaco bajo estrictos controles d
 
 ---
 
+## Gestión de organizaciones (Multi-Tenancy)
+
+El módulo `organizations` (`backend/src/modules/organizations/`) gestiona la creación, consulta, edición, suspensión, reactivación y baja lógica de organizaciones `MSP` y `CLIENT`, garantizando el aislamiento por ámbito y la revocación transaccional de sesiones.
+
+### Reglas de actor y aislamiento de ámbito
+
+Todos los endpoints bajo `/api/organizations` requieren un access token JWT válido (`Authorization: Bearer <token>`) y se protegen con `OrganizationAccessGuard` además de los guards globales (`AuthThrottlerGuard`, `JwtAuthGuard`, `TenantContextGuard`, `RolesGuard`).
+
+| Contexto autenticado | Modo | Permisos sobre `/api/organizations` |
+| --- | --- | --- |
+| `platformRole = PLATFORM_ADMIN`, `orgId = null`, `mspId = null`, `role = null` | Plataforma | Listar, crear, consultar, editar, suspender, reactivar y eliminar lógicamente organizaciones `MSP`. Cualquier intento sobre una `CLIENT` responde `404` y audita `auth.cross_tenant_denied`. |
+| `platformRole = null`, `orgId !== null`, `orgId === mspId`, `role = MSP_ADMIN` | MSP | Listar su propia `MSP` y sus `CLIENT`; crear, consultar, editar, suspender, reactivar y eliminar lógicamente sus `CLIENT`; consultar y editar su propia `MSP` activa. `suspend`, `reactivate` y `DELETE` sobre su propia `MSP` responden `403`. |
+| Cualquier otro contexto (`MSP_ADMIN` en contexto `CLIENT`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`) | — | Responde `403 Acceso denegado`. |
+
+- **Derivación estricta del actor:** `type` (`MSP` o `CLIENT`) y `mspId` nunca se aceptan desde el cliente; se derivan del contexto autenticado y son inmutables.
+- **Aislamiento cross-tenant:** intentar acceder a otra `MSP` o a una `CLIENT` fuera del ámbito responde `404 Organización no encontrada` y registra `auth.cross_tenant_denied` fuera de la transacción. Los UUID inexistentes o de organizaciones eliminadas responden `404` sin auditoría cross-tenant.
+
+### Transiciones de estado, revocación y baja lógica
+
+- **Unicidad de `slug`:** global entre todas las organizaciones (incluidas las eliminadas lógicamente). Se normaliza con `trim().toLowerCase()` y debe cumplir `^[a-z0-9]+(?:-[a-z0-9]+)*$` (3–60 caracteres). Un duplicado responde `409 El slug ya está en uso`.
+- **Suspensión (`POST /api/organizations/:id/suspend`):**
+  - Idempotente: si la organización ya está `SUSPENDED`, responde `200` sin cambios ni auditoría adicional.
+  - Revoca en la misma transacción todos los `RefreshToken` activos del ámbito afectado y las familias pendientes (`organizationId IS NULL`) de usuarios que no conserven otra organización seleccionable.
+  - Suspender una `MSP` bloquea operativamente a la `MSP` y a todas sus `CLIENT` sin modificar el `status` individual de las `CLIENT`.
+- **Reactivación (`POST /api/organizations/:id/reactivate`):**
+  - Idempotente: si la organización ya está `ACTIVE`, responde `200` sin cambios ni auditoría adicional.
+  - No reactiva `CLIENT` en cascada, no emite tokens ni revive familias de refresh revocadas.
+- **Baja lógica (`DELETE /api/organizations/:id`):**
+  - Funciona desde `ACTIVE` o `SUSPENDED` y aplica `deletedAt` sin borrado físico ni restauración, manteniendo el `slug` reservado.
+  - Precondiciones: para una `MSP`, cero `CLIENT` no eliminadas (`409 No se puede eliminar la organización porque tiene empresas cliente asociadas`); para `MSP` o `CLIENT`, cero memberships activas (`409 No se puede eliminar la organización porque tiene memberships activas`).
+  - Revoca en la misma transacción los `RefreshToken` activos ligados al ámbito afectado y audita `organization.deleted`.
+
+### Endpoints de organizaciones
+
+| Método y ruta | Propósito | Códigos de respuesta |
+| --- | --- | --- |
+| `POST /api/organizations` | Crea una `MSP` (modo plataforma) o una `CLIENT` (modo MSP) con `name` y `slug`. | `201`, `400`, `401`, `403`, `409`, `429`, `503` |
+| `GET /api/organizations` | Lista organizaciones dentro del ámbito con `page`, `limit`, `status` (`ACTIVE` \| `SUSPENDED`) y `search` (orden `name ASC, id ASC`). | `200`, `400`, `401`, `403`, `429` |
+| `GET /api/organizations/:id` | Obtiene el detalle de una organización dentro del ámbito (incluidas suspendidas, excluidas eliminadas). | `200`, `400`, `401`, `403`, `404`, `429` |
+| `PATCH /api/organizations/:id` | Edita `name` y/o `slug` (rechaza body vacío y valores `null`; no audita si no hay cambios). | `200`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `POST /api/organizations/:id/suspend` | Suspende una `MSP` (plataforma) o una `CLIENT` (MSP) con revocación transaccional de sesiones. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `POST /api/organizations/:id/reactivate` | Reactiva una `MSP` (plataforma) o una `CLIENT` (MSP) sin revivir sesiones previas. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `DELETE /api/organizations/:id` | Aplica baja lógica si cumple las precondiciones y revoca tokens activos del ámbito. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+
+Para verificar el módulo en `backend/`: `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e` (contra `nexoit_test`) y `npm run migration:show`.
+
+---
+
 ## Comandos del backend
 
 Todos los comandos se ejecutan desde el directorio `backend/` (o mediante `npm --prefix backend <comando>`):
