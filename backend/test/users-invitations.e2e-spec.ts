@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import bcrypt from 'bcrypt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -584,6 +585,202 @@ describe('Invitations Endpoints (e2e) - POST & GET /api/invitations', () => {
         .delete(`/api/invitations/${suspInv.id}`)
         .set('Authorization', `Bearer ${mspToken}`)
         .expect(409);
+    });
+  });
+
+  describe('POST /api/invitations/preview & POST /api/invitations/accept', () => {
+    it('preview retorna 200 con Cache-Control: no-store y accept crea usuario nuevo y membership', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Accept',
+        slug: 'msp-accept',
+        type: OrganizationType.MSP,
+      });
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      const adminToken = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const created = await request(app.getHttpServer())
+        .post('/api/invitations')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ email: 'new.tech@msp.com', role: Role.MSP_TECHNICIAN })
+        .expect(201);
+
+      const rawToken = created.body.invitationToken as string;
+
+      const previewRes = await request(app.getHttpServer())
+        .post('/api/invitations/preview')
+        .send({ token: rawToken })
+        .expect(200);
+
+      expect(previewRes.headers['cache-control']).toBe('no-store');
+      expect(previewRes.body).toMatchObject({
+        email: 'new.tech@msp.com',
+        organizationId: msp.id,
+        organizationName: 'MSP Accept',
+        organizationType: OrganizationType.MSP,
+        role: Role.MSP_TECHNICIAN,
+        existingUser: false,
+      });
+
+      const acceptRes = await request(app.getHttpServer())
+        .post('/api/invitations/accept')
+        .send({
+          token: rawToken,
+          password: '  ClaveSegura!2026  ',
+          fullName: '  Nuevo Técnico  ',
+        })
+        .expect(200);
+
+      expect(acceptRes.body.email).toBe('new.tech@msp.com');
+      expect(acceptRes.body.fullName).toBe('Nuevo Técnico');
+      expect(acceptRes.body.membership.role).toBe(Role.MSP_TECHNICIAN);
+      expect(acceptRes.body.membership.isActive).toBe(true);
+
+      const savedUser = await dataSource
+        .getRepository(User)
+        .createQueryBuilder('u')
+        .addSelect('u.passwordHash')
+        .where('u.email = :email', { email: 'new.tech@msp.com' })
+        .getOneOrFail();
+      expect(
+        await bcrypt.compare('  ClaveSegura!2026  ', savedUser.passwordHash),
+      ).toBe(true);
+
+      await request(app.getHttpServer())
+        .post('/api/invitations/preview')
+        .send({ token: rawToken })
+        .expect(404);
+    });
+
+    it('accept para usuario existente verifica contraseña actual sin sobrescribirla y rechaza 401 si es incorrecta', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Existing',
+        slug: 'msp-existing',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Existing',
+        slug: 'client-existing',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const existingHash = await bcrypt.hash('MiClaveActual!2026', 10);
+      const existingUser = await dataSource.getRepository(User).save(
+        dataSource.getRepository(User).create({
+          id: randomUUID(),
+          email: 'existing@client.com',
+          fullName: 'Nombre Original',
+          passwordHash: existingHash,
+          platformRole: null,
+          isActive: true,
+          deletedAt: null,
+          sessionVersion: 0,
+        }),
+      );
+
+      const adminToken = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const created = await request(app.getHttpServer())
+        .post('/api/invitations')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          email: 'existing@client.com',
+          role: Role.CLIENT_USER,
+          organizationId: client.id,
+        })
+        .expect(201);
+
+      const rawToken = created.body.invitationToken as string;
+
+      const previewRes = await request(app.getHttpServer())
+        .post('/api/invitations/preview')
+        .send({ token: rawToken })
+        .expect(200);
+      expect(previewRes.body.existingUser).toBe(true);
+
+      await request(app.getHttpServer())
+        .post('/api/invitations/accept')
+        .send({
+          token: rawToken,
+          password: 'ClaveEquivocada!2026',
+        })
+        .expect(401);
+
+      const acceptRes = await request(app.getHttpServer())
+        .post('/api/invitations/accept')
+        .send({
+          token: rawToken,
+          password: 'MiClaveActual!2026',
+          fullName: 'Intento Sobrescribir',
+        })
+        .expect(200);
+
+      expect(acceptRes.body.id).toBe(existingUser.id);
+      expect(acceptRes.body.fullName).toBe('Nombre Original');
+      expect(acceptRes.body.membership.organizationId).toBe(client.id);
+    });
+
+    it('preview retorna 404 genérico si la MSP padre de una CLIENT está SUSPENDED', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Susp',
+        slug: 'msp-susp-prev',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client Active',
+        slug: 'client-act-prev',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      const adminToken = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const created = await request(app.getHttpServer())
+        .post('/api/invitations')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          email: 'u@client.com',
+          role: Role.CLIENT_USER,
+          organizationId: client.id,
+        })
+        .expect(201);
+
+      await dataSource
+        .getRepository(Organization)
+        .update({ id: msp.id }, { status: OrganizationStatus.SUSPENDED });
+
+      await request(app.getHttpServer())
+        .post('/api/invitations/preview')
+        .send({ token: created.body.invitationToken })
+        .expect(404);
     });
   });
 });

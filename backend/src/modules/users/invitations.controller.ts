@@ -26,14 +26,19 @@ import {
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator.js';
+import { Public } from '../../common/decorators/public.decorator.js';
 import type { AuthContext } from '../../common/types/auth-context.js';
+import { AcceptInvitationDto } from './dto/accept-invitation.dto.js';
 import { CreateInvitationDto } from './dto/create-invitation.dto.js';
 import {
   CreateInvitationResponseDto,
   InvitationListResponseDto,
+  InvitationPreviewResponseDto,
   InvitationResponseDto,
 } from './dto/invitation-response.dto.js';
 import { ListInvitationsQueryDto } from './dto/list-invitations-query.dto.js';
+import { PreviewInvitationDto } from './dto/preview-invitation.dto.js';
+import { UserMemberResponseDto } from './dto/user-response.dto.js';
 import { InvitationsService } from './invitations.service.js';
 import type { UserRequestContext } from './user-scope.service.js';
 
@@ -134,5 +139,58 @@ export class InvitationsController {
       method: req.method,
     };
     return this.invitationsService.revoke(auth, id, context);
+  }
+
+  @Post('preview')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Previsualizar invitación',
+    description:
+      'Endpoint público para validar un token de invitación y consultar organización, rol y si el email corresponde a un usuario existente.',
+  })
+  @ApiOkResponse({
+    description: 'Invitación válida',
+    type: InvitationPreviewResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Formato de token inválido' })
+  @ApiNotFoundResponse({ description: 'Invitación inválida o expirada' })
+  async preview(
+    @Body() dto: PreviewInvitationDto,
+  ): Promise<InvitationPreviewResponseDto> {
+    return this.invitationsService.preview(dto);
+  }
+
+  @Post('accept')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Aceptar invitación',
+    description:
+      'Endpoint público para aceptar una invitación. Crea el usuario si es nuevo o verifica su contraseña actual si ya existe.',
+  })
+  @ApiOkResponse({
+    description: 'Invitación aceptada exitosamente',
+    type: UserMemberResponseDto,
+  })
+  @ApiBadRequestResponse({
+    description: 'Datos inválidos o política de contraseña no cumplida',
+  })
+  @ApiUnauthorizedResponse({ description: 'Credenciales inválidas' })
+  @ApiNotFoundResponse({ description: 'Invitación inválida o expirada' })
+  @ApiConflictResponse({
+    description: 'Conflicto de estado o membership ya existente',
+  })
+  async accept(
+    @Body() dto: AcceptInvitationDto,
+    @Req() req: Request,
+  ): Promise<UserMemberResponseDto> {
+    const context: UserRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+    return this.invitationsService.accept(dto, context);
   }
 }

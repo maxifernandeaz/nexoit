@@ -6,6 +6,7 @@ import { Invitation } from '../../database/entities/invitation.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditService } from '../audit/audit.service.js';
+import { PasswordPolicyService } from '../auth/password-policy.service.js';
 import { InvitationsService } from './invitations.service.js';
 import { UserScopeService } from './user-scope.service.js';
 
@@ -18,6 +19,7 @@ function createService(): InvitationsService {
     {} as Repository<Membership>,
     {} as UserScopeService,
     {} as AuditService,
+    {} as PasswordPolicyService,
   );
 }
 
