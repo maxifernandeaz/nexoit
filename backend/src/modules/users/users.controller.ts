@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -22,10 +24,13 @@ import {
 import type { Request } from 'express';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator.js';
 import type { AuthContext } from '../../common/types/auth-context.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ListUsersQueryDto } from './dto/list-users-query.dto.js';
 import { TargetOrganizationQueryDto } from './dto/target-organization-query.dto.js';
 import { UpdateMembershipDto } from './dto/update-membership.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import {
+  UpdateProfileResponseDto,
   UserListResponseDto,
   UserMemberResponseDto,
 } from './dto/user-response.dto.js';
@@ -37,6 +42,62 @@ import { UsersService } from './users.service.js';
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Patch('me')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Actualizar perfil propio',
+    description:
+      'Actualiza el nombre completo del usuario autenticado (incluido PLATFORM_ADMIN y sesiones sin organización activa). Es no-op si no hay cambios.',
+  })
+  @ApiOkResponse({
+    description: 'Perfil actualizado (o sin cambios en modo no-op)',
+    type: UpdateProfileResponseDto,
+  })
+  @ApiBadRequestResponse({ description: 'Nombre completo inválido' })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  async updateMe(
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: UpdateProfileDto,
+    @Req() req: Request,
+  ): Promise<UpdateProfileResponseDto> {
+    const context: UserRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+    return this.usersService.updateProfile(auth, dto, context);
+  }
+
+  @Patch('me/password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Cambiar contraseña propia',
+    description:
+      'Verifica la contraseña actual, valida la política de contraseña, incrementa sessionVersion y revoca todas las familias de refresh tokens activas del usuario.',
+  })
+  @ApiOkResponse({
+    description: 'Contraseña actualizada correctamente',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'La nueva contraseña es igual a la actual o no cumple la política de contraseña',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Contraseña actual incorrecta o sesión inválida',
+  })
+  async changeMyPassword(
+    @CurrentAuth() auth: AuthContext,
+    @Body() dto: ChangePasswordDto,
+    @Req() req: Request,
+  ): Promise<{ message: string }> {
+    const context: UserRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+    return this.usersService.changePassword(auth, dto, context);
+  }
 
   @Get()
   @ApiOperation({

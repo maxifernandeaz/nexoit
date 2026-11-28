@@ -11,6 +11,7 @@ import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditService } from '../audit/audit.service.js';
+import { PasswordPolicyService } from '../auth/password-policy.service.js';
 import { UserScopeService } from './user-scope.service.js';
 import { UserSessionRevocationService } from './user-session-revocation.service.js';
 import { LAST_MSP_ADMIN_MESSAGE } from './users.constants.js';
@@ -114,6 +115,7 @@ describe('UsersService (unit) - último MSP_ADMIN activo', () => {
       {} as Repository<Membership>,
       userScopeService,
       {} as UserSessionRevocationService,
+      {} as PasswordPolicyService,
       { record: vi.fn() } as unknown as AuditService,
     );
 

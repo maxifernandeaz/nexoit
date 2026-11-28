@@ -1,10 +1,13 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import bcrypt from 'bcrypt';
 import { DataSource, In, Repository } from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
@@ -14,13 +17,17 @@ import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditService } from '../audit/audit.service.js';
+import { PasswordPolicyService } from '../auth/password-policy.service.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ListUsersQueryDto } from './dto/list-users-query.dto.js';
 import { TargetOrganizationQueryDto } from './dto/target-organization-query.dto.js';
 import {
   UpdateMembershipDto,
   validateUpdateMembershipPayload,
 } from './dto/update-membership.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import {
+  UpdateProfileResponseDto,
   UserListResponseDto,
   UserMemberResponseDto,
 } from './dto/user-response.dto.js';
@@ -32,13 +39,18 @@ import { UserSessionRevocationService } from './user-session-revocation.service.
 import {
   ACCESS_DENIED_MESSAGE,
   CANNOT_SELF_MODIFY_MEMBERSHIP_MESSAGE,
+  CURRENT_PASSWORD_INCORRECT_MESSAGE,
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
+  INVALID_CREDENTIALS_MESSAGE,
   LAST_MSP_ADMIN_MESSAGE,
+  NEW_PASSWORD_SAME_AS_CURRENT_MESSAGE,
   USER_NOT_FOUND_MESSAGE,
   escapeLikePattern,
 } from './users.constants.js';
 import { isRetryableUserError } from './users.errors.js';
+
+const BCRYPT_ROUNDS = 12;
 
 @Injectable()
 export class UsersService {
@@ -50,6 +62,7 @@ export class UsersService {
     private readonly membershipRepository: Repository<Membership>,
     private readonly userScopeService: UserScopeService,
     private readonly userSessionRevocationService: UserSessionRevocationService,
+    private readonly passwordPolicyService: PasswordPolicyService,
     private readonly auditService: AuditService,
   ) {}
 
@@ -439,6 +452,178 @@ export class UsersService {
       targetOrg.id,
       ...clientIds.filter((clientId) => !directActiveSet.has(clientId)),
     ];
+  }
+
+  async updateProfile(
+    auth: AuthContext,
+    dto: UpdateProfileDto,
+    context?: UserRequestContext,
+  ): Promise<UpdateProfileResponseDto> {
+    const normalizedFullName = dto.fullName.trim();
+
+    return runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await acquireAdvisoryLocks(manager, [`user:${auth.userId}`]);
+
+          const userRepo = manager.getRepository(User);
+          const user = await userRepo.findOne({
+            where: { id: auth.userId, isActive: true },
+            withDeleted: false,
+          });
+
+          if (!user) {
+            throw new NotFoundException(USER_NOT_FOUND_MESSAGE);
+          }
+
+          if (user.fullName === normalizedFullName) {
+            return this.toUpdateProfileResponseDto(user);
+          }
+
+          const previousFullName = user.fullName;
+          user.fullName = normalizedFullName;
+          const savedUser = await userRepo.save(user);
+
+          await this.auditService.record(
+            {
+              action: 'user.profile_updated',
+              entityType: 'User',
+              entityId: savedUser.id,
+              actorUserId: auth.userId,
+              organizationId: auth.orgId ?? null,
+              metadata: {
+                previousFullName,
+                newFullName: savedUser.fullName,
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+
+          return this.toUpdateProfileResponseDto(savedUser);
+        }),
+      { isRetryable: isRetryableUserError },
+    );
+  }
+
+  async changePassword(
+    auth: AuthContext,
+    dto: ChangePasswordDto,
+    context?: UserRequestContext,
+  ): Promise<{ message: string }> {
+    const user = await this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.id = :userId', { userId: auth.userId })
+      .andWhere('user.deletedAt IS NULL')
+      .andWhere('user.isActive = true')
+      .getOne();
+
+    if (!user) {
+      throw new NotFoundException(USER_NOT_FOUND_MESSAGE);
+    }
+
+    const currentMatches = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
+
+    if (!currentMatches) {
+      await this.auditService.record({
+        action: 'user.password_change_failed',
+        entityType: 'User',
+        entityId: user.id,
+        actorUserId: auth.userId,
+        organizationId: auth.orgId ?? null,
+        metadata: {
+          reason: 'invalid_current_password',
+        },
+        ipAddress: context?.ipAddress ?? null,
+        userAgent: context?.userAgent ?? null,
+      });
+
+      throw new UnauthorizedException(CURRENT_PASSWORD_INCORRECT_MESSAGE);
+    }
+
+    if (dto.newPassword === dto.currentPassword) {
+      throw new BadRequestException(NEW_PASSWORD_SAME_AS_CURRENT_MESSAGE);
+    }
+
+    this.passwordPolicyService.assertValid(dto.newPassword, {
+      email: user.email,
+      fullName: user.fullName,
+    });
+
+    const newPasswordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    const expectedPasswordHash = user.passwordHash;
+    const expectedSessionVersion = user.sessionVersion;
+
+    await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await acquireAdvisoryLocks(manager, [`user:${auth.userId}`]);
+
+          const userRepo = manager.getRepository(User);
+          const freshUser = await userRepo
+            .createQueryBuilder('user')
+            .addSelect('user.passwordHash')
+            .where('user.id = :userId', { userId: auth.userId })
+            .andWhere('user.deletedAt IS NULL')
+            .getOne();
+
+          if (!freshUser || !freshUser.isActive) {
+            throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
+          }
+
+          if (
+            freshUser.passwordHash !== expectedPasswordHash ||
+            freshUser.sessionVersion !== expectedSessionVersion
+          ) {
+            throw new ConflictException(
+              'El estado de la cuenta cambió durante el cambio de contraseña; intentá nuevamente',
+            );
+          }
+
+          freshUser.passwordHash = newPasswordHash;
+          freshUser.sessionVersion += 1;
+          await userRepo.save(freshUser);
+
+          await this.userSessionRevocationService.revokeAllForUser(
+            manager,
+            auth.userId,
+          );
+
+          await this.auditService.record(
+            {
+              action: 'user.password_changed',
+              entityType: 'User',
+              entityId: freshUser.id,
+              actorUserId: auth.userId,
+              organizationId: auth.orgId ?? null,
+              metadata: {
+                sessionVersion: freshUser.sessionVersion,
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+        }),
+      { isRetryable: isRetryableUserError },
+    );
+
+    return { message: 'Contraseña actualizada correctamente' };
+  }
+
+  private toUpdateProfileResponseDto(user: User): UpdateProfileResponseDto {
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      platformRole: user.platformRole,
+      updatedAt: user.updatedAt.toISOString(),
+    };
   }
 
   private toMemberResponseDto(

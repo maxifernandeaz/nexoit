@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcrypt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
@@ -17,6 +18,7 @@ import { Organization } from '../src/database/entities/organization.entity.js';
 import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
+import { CSRF_HEADERS } from './helpers/csrf.js';
 import { truncateAll } from './helpers/test-db.js';
 
 describe('Users Endpoints (e2e)', () => {
@@ -1214,6 +1216,260 @@ describe('Users Endpoints (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ isActive: null })
         .expect(400);
+    });
+  });
+
+  describe('PATCH /api/users/me & PATCH /api/users/me/password', () => {
+    it('PATCH /api/users/me actualiza fullName (con trim) para usuario tenant y PLATFORM_ADMIN, audita user.profile_updated y es no-op si no cambia', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const tenantUser = await createDbUser({
+        email: 'user@msp.com',
+        fullName: 'Nombre Original',
+      });
+      const platformAdmin = await createDbUser({
+        email: 'super@nexoit.com',
+        fullName: 'Super Admin',
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      await createDbMembership({
+        userId: tenantUser.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+
+      const tenantToken = signAccessToken({
+        user: tenantUser,
+        org: msp,
+        role: Role.MSP_TECHNICIAN,
+      });
+      const platformToken = signAccessToken({
+        user: platformAdmin,
+      });
+
+      const tenantRes = await request(app.getHttpServer())
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${tenantToken}`)
+        .send({ fullName: '  Nuevo Nombre  ' })
+        .expect(200);
+
+      expect(tenantRes.body).toMatchObject({
+        id: tenantUser.id,
+        email: 'user@msp.com',
+        fullName: 'Nuevo Nombre',
+        platformRole: null,
+      });
+      expect(tenantRes.body.passwordHash).toBeUndefined();
+      expect(tenantRes.body.sessionVersion).toBeUndefined();
+      expect(tenantRes.body.deletedAt).toBeUndefined();
+
+      // no-op: mismo fullName no genera nueva auditoría
+      await request(app.getHttpServer())
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${tenantToken}`)
+        .send({ fullName: 'Nuevo Nombre' })
+        .expect(200);
+
+      // PLATFORM_ADMIN sin organización activa también puede actualizar su perfil
+      const platformRes = await request(app.getHttpServer())
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${platformToken}`)
+        .send({ fullName: 'Platform Updated' })
+        .expect(200);
+
+      expect(platformRes.body).toMatchObject({
+        id: platformAdmin.id,
+        fullName: 'Platform Updated',
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const audits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'user.profile_updated' },
+      });
+      expect(audits).toHaveLength(2);
+    });
+
+    it('PATCH /api/users/me/password cambia contraseña (sin trim), incrementa sessionVersion, revoca refresh cookie y permite login con la nueva clave', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const initialPassword = ' ClaveInicial!2026 ';
+      const newPassword = ' NuevaClave!2026 ';
+      const passwordHash = await bcrypt.hash(initialPassword, 12);
+
+      const userRepo = dataSource.getRepository(User);
+      const user = await userRepo.save(
+        userRepo.create({
+          id: randomUUID(),
+          email: 'carlos@msp.com',
+          fullName: 'Carlos Perez',
+          passwordHash,
+          platformRole: null,
+          isActive: true,
+          deletedAt: null,
+          sessionVersion: 0,
+        }),
+      );
+      await createDbMembership({
+        userId: user.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      // Login real + select-organization para obtener accessToken y cookie nexo_rt
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'carlos@msp.com', password: initialPassword })
+        .expect(200);
+
+      const loginCookieHeader = loginRes.headers['set-cookie'];
+      const loginCookies = Array.isArray(loginCookieHeader)
+        ? loginCookieHeader
+        : loginCookieHeader
+          ? [loginCookieHeader]
+          : [];
+      expect(loginCookies.length).toBeGreaterThan(0);
+
+      const selectRes = await request(app.getHttpServer())
+        .post('/api/auth/organizations/select')
+        .set(CSRF_HEADERS)
+        .set('Cookie', loginCookies)
+        .send({ organizationId: msp.id })
+        .expect(200);
+
+      const accessToken: string = selectRes.body.accessToken;
+      expect(accessToken).toEqual(expect.any(String));
+
+      const setCookieHeader = selectRes.headers['set-cookie'];
+      const cookies = Array.isArray(setCookieHeader)
+        ? setCookieHeader
+        : setCookieHeader
+          ? [setCookieHeader]
+          : [];
+      expect(cookies.length).toBeGreaterThan(0);
+
+      // Cambio de contraseña exitoso
+      await request(app.getHttpServer())
+        .patch('/api/users/me/password')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({
+          currentPassword: initialPassword,
+          newPassword,
+        })
+        .expect(200);
+
+      const freshUser = await userRepo.findOneByOrFail({ id: user.id });
+      expect(freshUser.sessionVersion).toBe(1);
+
+      // Access token anterior rechazado inmediatamente
+      await request(app.getHttpServer())
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ fullName: 'Intento Con Token Viejo' })
+        .expect(401);
+
+      // Refresh cookie anterior rechazada inmediatamente
+      await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set(CSRF_HEADERS)
+        .set('Cookie', cookies)
+        .expect(401);
+
+      // Auditoría user.password_changed registrada
+      const audits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'user.password_changed' },
+      });
+      expect(audits).toHaveLength(1);
+      expect(audits[0].entityId).toBe(user.id);
+
+      // Login con la nueva contraseña funciona (preservando espacios)
+      const reloginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'carlos@msp.com', password: newPassword })
+        .expect(200);
+
+      expect(reloginRes.body.requiresOrganizationSelection).toBe(true);
+    });
+
+    it('PATCH /api/users/me/password responde 401 y audita user.password_change_failed si currentPassword es incorrecta, y 400 si newPassword es igual o incumple política', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const currentPassword = 'ClaveActual!2026';
+      const passwordHash = await bcrypt.hash(currentPassword, 12);
+
+      const userRepo = dataSource.getRepository(User);
+      const user = await userRepo.save(
+        userRepo.create({
+          id: randomUUID(),
+          email: 'lucia@msp.com',
+          fullName: 'Lucia Gomez',
+          passwordHash,
+          platformRole: null,
+          isActive: true,
+          deletedAt: null,
+          sessionVersion: 0,
+        }),
+      );
+      await createDbMembership({
+        userId: user.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+
+      const token = signAccessToken({
+        user,
+        org: msp,
+        role: Role.MSP_TECHNICIAN,
+      });
+
+      // Contraseña actual incorrecta -> 401 + user.password_change_failed
+      await request(app.getHttpServer())
+        .patch('/api/users/me/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          currentPassword: 'Incorrecta!2026',
+          newPassword: 'OtraClaveValida!2026',
+        })
+        .expect(401);
+
+      const failAudits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'user.password_change_failed' },
+      });
+      expect(failAudits).toHaveLength(1);
+      expect(failAudits[0].entityId).toBe(user.id);
+
+      // newPassword igual a currentPassword -> 400
+      await request(app.getHttpServer())
+        .patch('/api/users/me/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          currentPassword,
+          newPassword: currentPassword,
+        })
+        .expect(400);
+
+      // newPassword > 72 bytes UTF-8 -> 400 por PasswordPolicyService
+      await request(app.getHttpServer())
+        .patch('/api/users/me/password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          currentPassword,
+          newPassword: 'A'.repeat(70) + '!a1',
+        })
+        .expect(400);
+
+      // sessionVersion no cambió
+      const freshUser = await userRepo.findOneByOrFail({ id: user.id });
+      expect(freshUser.sessionVersion).toBe(0);
     });
   });
 });
