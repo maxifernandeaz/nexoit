@@ -21,6 +21,8 @@ export const CANNOT_DELETE_HAS_CLIENTS_MESSAGE =
   'No se puede eliminar la organización porque tiene empresas cliente asociadas';
 export const CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE =
   'No se puede eliminar la organización porque tiene memberships activas';
+export const CANNOT_DELETE_HAS_ASSETS_MESSAGE =
+  'No se puede eliminar la organización porque tiene activos de inventario no eliminados';
 export const AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE =
   'Debe indicar al menos un campo editable';
 export const NULL_FIELDS_NOT_ALLOWED_MESSAGE =

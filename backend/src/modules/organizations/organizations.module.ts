@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Asset } from '../../database/entities/asset.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -9,7 +10,11 @@ import { OrganizationsController } from './organizations.controller.js';
 import { OrganizationsService } from './organizations.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Organization]), AuditModule, AuthModule],
+  imports: [
+    TypeOrmModule.forFeature([Organization, Asset]),
+    AuditModule,
+    AuthModule,
+  ],
   controllers: [OrganizationsController],
   providers: [
     OrganizationAccessGuard,

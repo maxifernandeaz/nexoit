@@ -20,6 +20,7 @@ import {
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
+import { Asset } from '../../database/entities/asset.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -27,6 +28,7 @@ import { SessionService } from '../auth/session.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
   CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+  CANNOT_DELETE_HAS_ASSETS_MESSAGE,
   CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
@@ -798,6 +800,7 @@ export class OrganizationsService {
             }
 
             await this.assertNoActiveMemberships(manager, reloadedOrgIds);
+            await this.assertNoNonDeletedAssets(manager, reloadedOrgIds);
 
             const previousStatus = target.status;
             target.deletedAt = new Date();
@@ -854,6 +857,7 @@ export class OrganizationsService {
           this.assertCanManageLifecycle(mspActor, target);
 
           await this.assertNoActiveMemberships(manager, [target.id]);
+          await this.assertNoNonDeletedAssets(manager, [target.id]);
 
           const previousStatus = target.status;
           target.deletedAt = new Date();
@@ -897,6 +901,29 @@ export class OrganizationsService {
       throw new ConflictException({
         statusCode: 409,
         message: CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+      });
+    }
+  }
+
+  private async assertNoNonDeletedAssets(
+    manager: EntityManager,
+    organizationIds: string[],
+  ): Promise<void> {
+    if (organizationIds.length === 0) {
+      return;
+    }
+
+    const nonDeletedAssetsCount = await manager.getRepository(Asset).count({
+      where: {
+        organizationId: In(organizationIds),
+      },
+      withDeleted: false,
+    });
+
+    if (nonDeletedAssetsCount > 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: CANNOT_DELETE_HAS_ASSETS_MESSAGE,
       });
     }
   }

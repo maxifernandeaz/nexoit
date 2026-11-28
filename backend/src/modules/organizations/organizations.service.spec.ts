@@ -16,6 +16,7 @@ import {
   OrganizationType,
   Role,
 } from '../../database/entities/enums.js';
+import { Asset } from '../../database/entities/asset.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import type { AuditService } from '../audit/audit.service.js';
@@ -25,6 +26,7 @@ import {
   ACCESS_DENIED_MESSAGE,
   AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE,
   CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+  CANNOT_DELETE_HAS_ASSETS_MESSAGE,
   CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
   escapeLikePattern,
   INVALID_SESSION_MESSAGE,
@@ -50,6 +52,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
   let managerSaveMock: ReturnType<typeof vi.fn>;
   let managerQueryMock: ReturnType<typeof vi.fn>;
   let membershipFindMock: ReturnType<typeof vi.fn>;
+  let assetCountMock: ReturnType<typeof vi.fn>;
   let revokeForSuspensionMock: ReturnType<typeof vi.fn>;
   let revokeActiveTenantTokensMock: ReturnType<typeof vi.fn>;
   let mockManager: EntityManager;
@@ -71,6 +74,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
     managerSaveMock = vi.fn(async (entity: Organization) => entity);
     managerQueryMock = vi.fn().mockResolvedValue([]);
     membershipFindMock = vi.fn().mockResolvedValue([]);
+    assetCountMock = vi.fn().mockResolvedValue(0);
     revokeForSuspensionMock = vi.fn().mockResolvedValue({
       revokedTenantSessions: 0,
       revokedPendingSessions: 0,
@@ -81,6 +85,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       getRepository: vi.fn((entity: unknown) => {
         if (entity === Membership) {
           return { find: membershipFindMock };
+        }
+        if (entity === Asset) {
+          return { count: assetCountMock };
         }
         return {
           findOne: managerFindOneMock,
@@ -1858,6 +1865,74 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         response: {
           statusCode: 409,
           message: CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
+        },
+      });
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('PLATFORM_ADMIN responde 409 si la MSP o sus CLIENT eliminadas conservan activos de inventario no eliminados', async () => {
+      findUserForSessionValidationMock.mockResolvedValue({
+        id: 'admin-1',
+        isActive: true,
+        deletedAt: null,
+        sessionVersion: 1,
+        platformRole: Role.PLATFORM_ADMIN,
+      });
+
+      const deletedClient = makeOrg({
+        id: 'client-del-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-1',
+        deletedAt: new Date('2026-11-20T00:00:00.000Z'),
+      });
+      const targetMsp = makeOrg({ id: 'msp-1', type: OrganizationType.MSP });
+
+      managerFindMock
+        .mockResolvedValueOnce([deletedClient])
+        .mockResolvedValueOnce([deletedClient]);
+      managerFindOneMock.mockResolvedValueOnce(targetMsp);
+      membershipFindMock.mockResolvedValueOnce([]);
+      assetCountMock.mockResolvedValueOnce(1);
+
+      await expect(
+        service.remove(platformActor, 'msp-1', 1),
+      ).rejects.toMatchObject({
+        response: {
+          statusCode: 409,
+          message: CANNOT_DELETE_HAS_ASSETS_MESSAGE,
+        },
+      });
+
+      expect(managerSaveMock).not.toHaveBeenCalled();
+      expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();
+      expect(recordMock).not.toHaveBeenCalled();
+    });
+
+    it('MSP_ADMIN responde 409 al intentar eliminar CLIENT con activos de inventario no eliminados', async () => {
+      resolveEffectiveContextMock.mockResolvedValue({
+        orgId: 'msp-org-1',
+        mspId: 'msp-org-1',
+        role: Role.MSP_ADMIN,
+      });
+
+      const targetClient = makeOrg({
+        id: 'client-1',
+        type: OrganizationType.CLIENT,
+        mspId: 'msp-org-1',
+      });
+      managerFindOneMock.mockResolvedValueOnce(targetClient);
+      membershipFindMock.mockResolvedValueOnce([]);
+      assetCountMock.mockResolvedValueOnce(2);
+
+      await expect(
+        service.remove(mspActor, 'client-1', 1),
+      ).rejects.toMatchObject({
+        response: {
+          statusCode: 409,
+          message: CANNOT_DELETE_HAS_ASSETS_MESSAGE,
         },
       });
 
