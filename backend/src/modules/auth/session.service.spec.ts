@@ -58,6 +58,7 @@ describe('SessionService', () => {
     sentInvitations: [],
     refreshTokens: [],
     auditLogs: [],
+    assignedAssets: [],
   };
 
   const platformAdminUser: User = {
@@ -82,6 +83,7 @@ describe('SessionService', () => {
     invitations: [],
     refreshTokens: [],
     auditLogs: [],
+    assets: [],
   };
 
   const clientOrg: Organization = {
@@ -100,6 +102,7 @@ describe('SessionService', () => {
     invitations: [],
     refreshTokens: [],
     auditLogs: [],
+    assets: [],
   };
 
   describe('Precedencia de Membership (Cuatro ejemplos de la Spec 01)', () => {

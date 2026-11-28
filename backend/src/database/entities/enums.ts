@@ -15,3 +15,21 @@ export enum Role {
   CLIENT_ADMIN = 'CLIENT_ADMIN',
   CLIENT_USER = 'CLIENT_USER',
 }
+
+export enum AssetCategory {
+  WORKSTATION = 'WORKSTATION',
+  LAPTOP = 'LAPTOP',
+  SERVER = 'SERVER',
+  NETWORK = 'NETWORK',
+  PRINTER = 'PRINTER',
+  PERIPHERAL = 'PERIPHERAL',
+  MOBILE = 'MOBILE',
+  OTHER = 'OTHER',
+}
+
+export enum AssetStatus {
+  ACTIVE = 'ACTIVE',
+  IN_STOCK = 'IN_STOCK',
+  IN_MAINTENANCE = 'IN_MAINTENANCE',
+  RETIRED = 'RETIRED',
+}

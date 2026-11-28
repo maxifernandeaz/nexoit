@@ -11,6 +11,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
+import { Asset } from './asset.entity.js';
 import { AuditLog } from './audit-log.entity.js';
 import { Invitation } from './invitation.entity.js';
 import { Membership } from './membership.entity.js';
@@ -80,4 +81,7 @@ export class Organization {
 
   @OneToMany(() => AuditLog, (auditLog) => auditLog.organization)
   auditLogs: Relation<AuditLog[]>;
+
+  @OneToMany(() => Asset, (asset) => asset.organization)
+  assets: Relation<Asset[]>;
 }
