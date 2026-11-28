@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Asset } from './entities/asset.entity.js';
 import { AuditLog } from './entities/audit-log.entity.js';
 import { Invitation } from './entities/invitation.entity.js';
 import { Membership } from './entities/membership.entity.js';
@@ -8,6 +9,7 @@ import { Organization } from './entities/organization.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
 import { User } from './entities/user.entity.js';
 import { Init1794962942375 } from './migrations/1794962942375-Init.js';
+import { CreateAssets1795866200000 } from './migrations/1795866200000-CreateAssets.js';
 
 @Global()
 @Module({
@@ -26,8 +28,9 @@ import { Init1794962942375 } from './migrations/1794962942375-Init.js';
           Invitation,
           RefreshToken,
           AuditLog,
+          Asset,
         ],
-        migrations: [Init1794962942375],
+        migrations: [Init1794962942375, CreateAssets1795866200000],
         synchronize: false,
         migrationsRun: false,
         logging: config.get<string>('DB_LOGGING', 'false') === 'true',

@@ -222,7 +222,7 @@ Todos los endpoints bajo `/api/organizations` requieren un access token JWT vál
   - No reactiva `CLIENT` en cascada, no emite tokens ni revive familias de refresh revocadas.
 - **Baja lógica (`DELETE /api/organizations/:id`):**
   - Funciona desde `ACTIVE` o `SUSPENDED` y aplica `deletedAt` sin borrado físico ni restauración, manteniendo el `slug` reservado.
-  - Precondiciones: para una `MSP`, cero `CLIENT` no eliminadas (`409 No se puede eliminar la organización porque tiene empresas cliente asociadas`); para `MSP` o `CLIENT`, cero memberships activas (`409 No se puede eliminar la organización porque tiene memberships activas`).
+  - Precondiciones: para una `MSP`, cero `CLIENT` no eliminadas (`409 No se puede eliminar la organización porque tiene empresas cliente asociadas`); para `MSP` o `CLIENT`, cero memberships activas (`409 No se puede eliminar la organización porque tiene memberships activas`) y cero activos de inventario no eliminados (`409 No se puede eliminar la organización porque tiene activos de inventario no eliminados`).
   - Revoca en la misma transacción los `RefreshToken` activos ligados al ámbito afectado y audita `organization.deleted`.
 
 ### Endpoints de organizaciones
@@ -258,8 +258,8 @@ El módulo `users` (`backend/src/modules/users/`) gestiona el ciclo de vida de i
 
 - **Seguridad de invitaciones:** tokens criptográficos de 256 bits en `base64url` almacenados solo como hash SHA-256 (`tokenHash`), expiración configurable vía `INVITATION_TTL_HOURS` (168 h por defecto) y cabecera `Cache-Control: no-store` en creación y previsualización. Crear una nueva invitación revoca las pendientes previas del mismo `(organizationId, email)`.
 - **Previsualización y aceptación pública (`POST /api/invitations/preview`, `POST /api/invitations/accept`):** protegidas con `AuthThrottlerGuard` y respuesta genérica `404 Invitación inválida o expirada` ante token inexistente, expirado, revocado, aceptado u organización suspendida/eliminada. `accept` crea `User` + `Membership` si el usuario es nuevo o valida su contraseña actual si ya existe.
-- **Edición de membership (`PATCH /api/users/:id/membership`):** `no-op` (`200` sin `save` ni auditoría) si no hay cambios; prohíbe auto-modificación y desactivar/degradar al último `MSP_ADMIN` activo (`409`). Al desactivar, revoca selectivamente los `RefreshToken` del usuario objetivo en el ámbito afectado sin incrementar `sessionVersion`.
-- **Baja lógica (`DELETE /api/users/:id`):** rechaza con `409` auto-eliminación, último `MSP_ADMIN` activo o existencia de cualquier `Membership` (activa o inactiva) fuera del ámbito del actor. Al confirmar, desactiva memberships en ámbito, revoca invitaciones pendientes del email, marca `deletedAt`, incrementa `sessionVersion`, revoca todos los `RefreshToken` del usuario y audita `user.deleted`.
+- **Edición de membership (`PATCH /api/users/:id/membership`):** `no-op` (`200` sin `save` ni auditoría) si no hay cambios; prohíbe auto-modificación y desactivar/degradar al último `MSP_ADMIN` activo (`409`). Al desactivar, revoca selectivamente los `RefreshToken` del usuario objetivo en el ámbito afectado sin incrementar `sessionVersion`; si la desactivación ocurre sobre una organización `CLIENT`, desasigna automáticamente los activos no eliminados del usuario en esa `CLIENT` (`assignedUserId = null` sin alterar `status`) y audita `asset.unassigned`.
+- **Baja lógica (`DELETE /api/users/:id`):** rechaza con `409` auto-eliminación, último `MSP_ADMIN` activo o existencia de cualquier `Membership` (activa o inactiva) fuera del ámbito del actor. Al confirmar, desactiva memberships en ámbito, desasigna automáticamente los activos no eliminados del usuario en las organizaciones del ámbito (`assignedUserId = null` sin alterar `status`, auditando `asset.unassigned`), revoca invitaciones pendientes del email, marca `deletedAt`, incrementa `sessionVersion`, revoca todos los `RefreshToken` del usuario y audita `user.deleted`.
 - **Cambio de contraseña (`PATCH /api/users/me/password`):** verifica `currentPassword` (auditando `user.password_change_failed` fuera de transacción si falla), valida política de contraseña sin `trim()`, incrementa `sessionVersion` y revoca todas las familias de refresh tokens del usuario.
 
 ### Endpoints de invitaciones y usuarios
@@ -277,6 +277,58 @@ El módulo `users` (`backend/src/modules/users/`) gestiona el ciclo de vida de i
 | `DELETE /api/users/:id` | Baja lógica global del usuario, revocación de invitaciones y sesiones. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
 | `PATCH /api/users/me` | Actualiza `fullName` del usuario autenticado (`no-op` si no cambia). | `200`, `400`, `401`, `404`, `429`, `503` |
 | `PATCH /api/users/me/password` | Cambia contraseña propia, incrementa `sessionVersion` y revoca todas las sesiones. | `200`, `400`, `401`, `404`, `409`, `429`, `503` |
+
+---
+
+## Inventario IT de activos
+
+El módulo `inventory` (`backend/src/modules/inventory/`) gestiona el parque de activos físicos (`Asset`, tabla `assets`) de las empresas `CLIENT` mediante los endpoints bajo `/api/assets`, manteniendo aislamiento multi-tenant, control de ciclo de vida y sincronización transaccional con usuarios y organizaciones.
+
+### Reglas de actor y aislamiento de ámbito
+
+Todos los endpoints bajo `/api/assets` requieren JWT válido (`JwtAuthGuard`, `TenantContextGuard`, `RolesGuard`).
+
+| Actor y contexto | `GET /api/assets` y `GET /api/assets/:id` | `POST /api/assets` y `PATCH /api/assets/:id` | `DELETE /api/assets/:id` |
+| --- | --- | --- | --- |
+| `PLATFORM_ADMIN` | Prohibido (`403`). | Prohibido (`403`). | Prohibido (`403`). |
+| `MSP_ADMIN` *(sesión `MSP`)* | Agregado de todas las `CLIENT` de su MSP (filtrable por `organizationId`), incluidas `CLIENT` `SUSPENDED`. | Permitido sobre `CLIENT` `ACTIVE` de su MSP (`organizationId` obligatorio en `POST`; `409` en `CLIENT` `SUSPENDED`). | Permitido sobre `CLIENT` `ACTIVE` de su MSP (`409` en `CLIENT` `SUSPENDED`). |
+| `MSP_TECHNICIAN` *(sesión `MSP`)* | Igual que `MSP_ADMIN` en sesión `MSP`. | Igual que `MSP_ADMIN` en sesión `MSP`. | Prohibido (`403`). |
+| `MSP_ADMIN` *(sesión `CLIENT`)* | Acotado a `auth.orgId`. | Acotado a `auth.orgId` (`organizationId` en `POST` opcional e igual a `auth.orgId`). | Permitido en `auth.orgId`. |
+| `MSP_TECHNICIAN` *(sesión `CLIENT`)* | Acotado a `auth.orgId`. | Acotado a `auth.orgId`. | Prohibido (`403`). |
+| `CLIENT_ADMIN` *(sesión `CLIENT`)* | Acotado a `auth.orgId`. | Acotado a `auth.orgId`. | Permitido en `auth.orgId`. |
+| `CLIENT_USER` *(sesión `CLIENT`)* | Lectura de todos los activos de su `CLIENT`. | Prohibido (`403`). | Prohibido (`403`). |
+
+- **Aislamiento cross-tenant:** intentar consultar o mutar una organización o activo perteneciente a otro tenant (o enviar `organizationId !== auth.orgId` en sesión `CLIENT`) responde `404` y registra `auth.cross_tenant_denied` fuera de transacción. Los activos inexistentes o con `deletedAt !== null` responden `404` sin auditoría cross-tenant.
+- **Inmutabilidad de `organizationId`:** `PATCH /api/assets/:id` no admite `organizationId` en el body (`400` por `forbidNonWhitelisted`).
+
+### Enums de dominio
+
+- **`AssetCategory` (`asset_category`):** `WORKSTATION`, `LAPTOP`, `SERVER`, `NETWORK`, `PRINTER`, `PERIPHERAL`, `MOBILE`, `OTHER`.
+- **`AssetStatus` (`asset_status`):** `ACTIVE` (por defecto al crear), `IN_STOCK`, `IN_MAINTENANCE`, `RETIRED`.
+
+### Reglas de ciclo de vida, validaciones e integración
+
+- **Consistencia `status` ↔ `assignedUserId`:** respaldada en SQL por el `CHECK` `assets_status_assigned_user_check` (`ACTIVE` e `IN_MAINTENANCE` admiten `assignedUserId` nulo o no nulo; `IN_STOCK` y `RETIRED` exigen `assignedUserId IS NULL`).
+  - `RETIRED` es terminal: cualquier intento de transición desde `RETIRED` hacia otro estado en `PATCH` responde `409 Un activo en estado RETIRED no puede reactivarse`.
+  - Al pasar a `IN_STOCK` o `RETIRED` en `PATCH`: enviar `assignedUserId` no nulo responde `400`; omitirlo o enviar `null` desasigna automáticamente (`assignedUserId = null`) y audita `asset.unassigned` (`reason: 'status_transition'`).
+- **Asignación de usuario (`assignedUserId`):** solo admite usuarios activos (`isActive = true`, `deletedAt IS NULL`) con `Membership` activa en la `CLIENT` propietaria del activo; en caso contrario responde `400 El usuario asignado no pertenece a la empresa cliente o no se encuentra activo`.
+- **Normalización, `assetTag` y `specifications`:**
+  - `assetTag` se normaliza con `trim().toUpperCase()` y es único por `CLIENT` únicamente entre activos no eliminados (`uq_assets_organization_id_asset_tag` con `WHERE deleted_at IS NULL AND asset_tag IS NOT NULL`; colisión `409`). Al eliminar lógicamente un activo, su `assetTag` queda disponible para reutilización.
+  - `serialNumber`, `brand`, `model`, `location`, `name` y `notes` se normalizan con `trim()` (cadenas opcionales vacías tras `trim()` pasan a `null`); `serialNumber` es buscable sin restricción de unicidad.
+  - `specifications` acepta `null` o un objeto plano (`string | number | boolean | null`) con un máximo de 30 claves y 8192 bytes UTF-8, rechazando arreglos, objetos anidados y claves de prototipo (`__proto__`, `constructor`, `prototype`).
+- **Modo `no-op` y auditoría transaccional:** si `PATCH /api/assets/:id` no produce cambios efectivos tras normalizar, responde `200 OK` sin ejecutar `save` ni registrar eventos en `AuditLog`. Las mutaciones efectivas auditan dentro de la transacción `asset.created`, `asset.updated`, `asset.status_changed`, `asset.assigned`, `asset.unassigned` y `asset.deleted`.
+- **Desasignación automática desde `UsersService`:** al ejecutar `DELETE /api/users/:id` (`reason: 'user_deleted'`) o desactivar una `Membership` en una `CLIENT` mediante `PATCH /api/users/:id/membership` (`reason: 'membership_deactivated'`), todos los activos no eliminados asignados al usuario en las organizaciones afectadas pasan a `assignedUserId = null` **sin alterar su `status`** y registran `asset.unassigned` en la misma transacción, serializados mediante `acquireAdvisoryLocks`.
+- **Restricción de baja en `OrganizationsService`:** `DELETE /api/organizations/:id` verifica en la misma transacción que las organizaciones objetivo (`CLIENT` o `MSP`) no posean activos no eliminados (`deletedAt IS NULL`); de lo contrario rechaza con `409 No se puede eliminar la organización porque tiene activos de inventario no eliminados`.
+
+### Endpoints de inventario (`/api/assets`)
+
+| Método y ruta | Propósito | Códigos de respuesta |
+| --- | --- | --- |
+| `POST /api/assets` | Crea un activo físico asociado a una `CLIENT` activa (`organizationId` obligatorio en sesión `MSP`). | `201`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `GET /api/assets` | Lista activos paginados (orden `createdAt DESC, id ASC`) con filtros `organizationId`, `category`, `status`, `assignedUserId`, `unassigned` (`true`/`false`, mutuamente excluyente con `assignedUserId`), `search`, `page` y `limit`. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `GET /api/assets/:id` | Obtiene el detalle de un activo no eliminado dentro del ámbito (incluye `organization` y `assignedUser` resumidos; nunca expone `deletedAt`). | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `PATCH /api/assets/:id` | Actualiza datos, estado o asignación (`no-op` si no hay cambios; auto-desasigna al pasar a `IN_STOCK` o `RETIRED`). | `200`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `DELETE /api/assets/:id` | Baja lógica (`MSP_ADMIN` y `CLIENT_ADMIN`): limpia `assignedUserId = null` sin cambiar `status`, fija `deletedAt` y audita `asset.deleted`. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
 
 ---
 

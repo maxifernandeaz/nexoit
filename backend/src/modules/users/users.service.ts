@@ -8,10 +8,11 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import bcrypt from 'bcrypt';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
+import { Asset } from '../../database/entities/asset.entity.js';
 import { OrganizationType, Role } from '../../database/entities/enums.js';
 import { Invitation } from '../../database/entities/invitation.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
@@ -366,6 +367,17 @@ export class UsersService {
               manager,
             );
 
+            if (targetOrg.type === OrganizationType.CLIENT) {
+              await this.unassignAssetsForUserInOrganizations(
+                manager,
+                auth,
+                targetUserId,
+                [targetOrg.id],
+                'membership_deactivated',
+                context,
+              );
+            }
+
             const affectedOrgIds = await this.resolveAffectedOrganizationIds(
               manager,
               targetUserId,
@@ -612,6 +624,15 @@ export class UsersService {
             );
           }
 
+          await this.unassignAssetsForUserInOrganizations(
+            manager,
+            auth,
+            targetUserId,
+            Array.from(inScopeOrgIds),
+            'user_deleted',
+            context,
+          );
+
           await manager
             .getRepository(Invitation)
             .createQueryBuilder()
@@ -676,6 +697,57 @@ export class UsersService {
     });
 
     return new Set([mspId, ...mspClientOrgs.map((org) => org.id)]);
+  }
+
+  private async unassignAssetsForUserInOrganizations(
+    manager: EntityManager,
+    auth: AuthContext,
+    targetUserId: string,
+    organizationIds: string[],
+    reason: 'user_deleted' | 'membership_deactivated',
+    context?: UserRequestContext,
+  ): Promise<void> {
+    if (organizationIds.length === 0) {
+      return;
+    }
+
+    const assetRepo = manager.getRepository(Asset);
+    const assignedAssets = await assetRepo.find({
+      where: {
+        assignedUserId: targetUserId,
+        organizationId: In(organizationIds),
+      },
+      withDeleted: false,
+      order: { id: 'ASC' },
+    });
+
+    if (assignedAssets.length === 0) {
+      return;
+    }
+
+    await assetRepo.update(
+      { id: In(assignedAssets.map((asset) => asset.id)) },
+      { assignedUserId: null },
+    );
+
+    for (const asset of assignedAssets) {
+      await this.auditService.record(
+        {
+          action: 'asset.unassigned',
+          entityType: 'Asset',
+          entityId: asset.id,
+          actorUserId: auth.userId,
+          organizationId: asset.organizationId,
+          metadata: {
+            previousAssignedUserId: targetUserId,
+            reason,
+          },
+          ipAddress: context?.ipAddress ?? null,
+          userAgent: context?.userAgent ?? null,
+        },
+        manager,
+      );
+    }
   }
 
   async updateProfile(

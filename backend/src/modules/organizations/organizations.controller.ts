@@ -305,7 +305,7 @@ export class OrganizationsController {
   @ApiNotFoundResponse({ description: 'Organización no encontrada' })
   @ApiConflictResponse({
     description:
-      'La organización tiene empresas cliente asociadas o memberships activas',
+      'La organización tiene empresas cliente asociadas, memberships activas o activos de inventario no eliminados',
   })
   @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
   @ApiResponse({ status: 503, description: 'Servicio no disponible' })

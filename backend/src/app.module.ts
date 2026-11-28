@@ -10,6 +10,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
@@ -47,6 +48,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     OrganizationsModule,
     UsersModule,
+    InventoryModule,
   ],
   providers: [
     {
