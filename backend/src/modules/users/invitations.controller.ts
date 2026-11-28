@@ -21,7 +21,10 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
+  ApiResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -67,6 +70,8 @@ export class InvitationsController {
     description:
       'Organización suspendida, usuario inactivo/plataforma/eliminado o membership existente',
   })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async create(
     @CurrentAuth() auth: AuthContext,
     @Body() dto: CreateInvitationDto,
@@ -95,6 +100,7 @@ export class InvitationsController {
   @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
   @ApiForbiddenResponse({ description: 'Acceso denegado' })
   @ApiNotFoundResponse({ description: 'Organización no encontrada' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
   async list(
     @CurrentAuth() auth: AuthContext,
     @Query() query: ListInvitationsQueryDto,
@@ -116,6 +122,11 @@ export class InvitationsController {
     description:
       'Revoca una invitación pendiente. Es idempotente si ya se encontraba revocada (200 OK sin auditoría adicional).',
   })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 de la invitación',
+    format: 'uuid',
+  })
   @ApiOkResponse({
     description: 'Invitación revocada (o ya revocada previamente)',
     type: InvitationResponseDto,
@@ -128,6 +139,8 @@ export class InvitationsController {
     description:
       'Organización suspendida, invitación ya aceptada o invitación expirada',
   })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async revoke(
     @CurrentAuth() auth: AuthContext,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
@@ -156,6 +169,7 @@ export class InvitationsController {
   })
   @ApiBadRequestResponse({ description: 'Formato de token inválido' })
   @ApiNotFoundResponse({ description: 'Invitación inválida o expirada' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
   async preview(
     @Body() dto: PreviewInvitationDto,
   ): Promise<InvitationPreviewResponseDto> {
@@ -182,6 +196,8 @@ export class InvitationsController {
   @ApiConflictResponse({
     description: 'Conflicto de estado o membership ya existente',
   })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async accept(
     @Body() dto: AcceptInvitationDto,
     @Req() req: Request,

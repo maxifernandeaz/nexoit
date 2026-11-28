@@ -20,7 +20,10 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
+  ApiResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -58,6 +61,9 @@ export class UsersController {
   })
   @ApiBadRequestResponse({ description: 'Nombre completo inválido' })
   @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiNotFoundResponse({ description: 'Usuario no encontrado' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async updateMe(
     @CurrentAuth() auth: AuthContext,
     @Body() dto: UpdateProfileDto,
@@ -88,6 +94,12 @@ export class UsersController {
   @ApiUnauthorizedResponse({
     description: 'Contraseña actual incorrecta o sesión inválida',
   })
+  @ApiNotFoundResponse({ description: 'Usuario no encontrado' })
+  @ApiConflictResponse({
+    description: 'El estado de la cuenta cambió durante la operación',
+  })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async changeMyPassword(
     @CurrentAuth() auth: AuthContext,
     @Body() dto: ChangePasswordDto,
@@ -115,6 +127,7 @@ export class UsersController {
   @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
   @ApiForbiddenResponse({ description: 'Acceso denegado' })
   @ApiNotFoundResponse({ description: 'Organización no encontrada' })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
   async list(
     @CurrentAuth() auth: AuthContext,
     @Query() query: ListUsersQueryDto,
@@ -134,6 +147,11 @@ export class UsersController {
     description:
       'Retorna el detalle de un miembro no eliminado y su membership dentro de la organización objetivo.',
   })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 del usuario objetivo',
+    format: 'uuid',
+  })
   @ApiOkResponse({
     description: 'Detalle del miembro',
     type: UserMemberResponseDto,
@@ -144,6 +162,7 @@ export class UsersController {
   @ApiNotFoundResponse({
     description: 'Usuario u organización no encontrada',
   })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
   async findOne(
     @CurrentAuth() auth: AuthContext,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
@@ -164,6 +183,11 @@ export class UsersController {
     description:
       'Modifica el rol o estado activo de la membership de un usuario en la organización objetivo. Al desactivar, revoca solo las sesiones del usuario afectado.',
   })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 del usuario objetivo',
+    format: 'uuid',
+  })
   @ApiOkResponse({
     description: 'Membership actualizada (o sin cambios en modo no-op)',
     type: UserMemberResponseDto,
@@ -180,6 +204,8 @@ export class UsersController {
     description:
       'Organización suspendida, auto-modificación prohibida o último MSP_ADMIN activo',
   })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async updateMembership(
     @CurrentAuth() auth: AuthContext,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
@@ -201,6 +227,11 @@ export class UsersController {
     description:
       'Realiza la baja lógica global del usuario si no posee memberships fuera del ámbito del actor ni es el último MSP_ADMIN activo. Revoca invitaciones pendientes, incrementa sessionVersion y revoca todas sus sesiones.',
   })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 del usuario objetivo',
+    format: 'uuid',
+  })
   @ApiNoContentResponse({ description: 'Usuario eliminado lógicamente' })
   @ApiBadRequestResponse({ description: 'Parámetros o UUID inválidos' })
   @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
@@ -212,6 +243,8 @@ export class UsersController {
     description:
       'Organización suspendida, auto-eliminación prohibida, memberships fuera de ámbito o último MSP_ADMIN activo',
   })
+  @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
+  @ApiResponse({ status: 503, description: 'Servicio no disponible' })
   async remove(
     @CurrentAuth() auth: AuthContext,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
