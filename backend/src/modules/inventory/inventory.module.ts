@@ -5,6 +5,8 @@ import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
+import { InventoryScopeService } from './inventory-scope.service.js';
+import { InventoryService } from './inventory.service.js';
 
 @Module({
   imports: [
@@ -12,7 +14,7 @@ import { AuditModule } from '../audit/audit.module.js';
     AuditModule,
   ],
   controllers: [],
-  providers: [],
-  exports: [],
+  providers: [InventoryScopeService, InventoryService],
+  exports: [InventoryService],
 })
 export class InventoryModule {}
