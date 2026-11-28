@@ -1,0 +1,18 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Asset } from '../../database/entities/asset.entity.js';
+import { Membership } from '../../database/entities/membership.entity.js';
+import { Organization } from '../../database/entities/organization.entity.js';
+import { User } from '../../database/entities/user.entity.js';
+import { AuditModule } from '../audit/audit.module.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([Asset, Organization, User, Membership]),
+    AuditModule,
+  ],
+  controllers: [],
+  providers: [],
+  exports: [],
+})
+export class InventoryModule {}
