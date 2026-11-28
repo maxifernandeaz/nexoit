@@ -273,12 +273,12 @@ export class InventoryService {
       const pattern = `%${escapedSearch}%`;
       qb.andWhere(
         `(
-          asset.name ILIKE :searchPattern ESCAPE '\\\\'
-          OR asset.assetTag ILIKE :searchPattern ESCAPE '\\\\'
-          OR asset.serialNumber ILIKE :searchPattern ESCAPE '\\\\'
-          OR asset.brand ILIKE :searchPattern ESCAPE '\\\\'
-          OR asset.model ILIKE :searchPattern ESCAPE '\\\\'
-          OR asset.location ILIKE :searchPattern ESCAPE '\\\\'
+          asset.name ILIKE :searchPattern ESCAPE '\\'
+          OR asset.assetTag ILIKE :searchPattern ESCAPE '\\'
+          OR asset.serialNumber ILIKE :searchPattern ESCAPE '\\'
+          OR asset.brand ILIKE :searchPattern ESCAPE '\\'
+          OR asset.model ILIKE :searchPattern ESCAPE '\\'
+          OR asset.location ILIKE :searchPattern ESCAPE '\\'
         )`,
         { searchPattern: pattern },
       );

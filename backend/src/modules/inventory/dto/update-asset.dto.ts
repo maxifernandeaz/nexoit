@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import type { AssetSpecifications } from '../../../database/entities/asset.entity.js';
 import { AssetCategory, AssetStatus } from '../../../database/entities/enums.js';
+import { validateAndNormalizeSpecifications } from '../inventory-rules.js';
 import {
   AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE,
   MAX_ASSET_NAME_LENGTH,
@@ -241,6 +242,13 @@ export class UpdateAssetDto {
     nullable: true,
     type: 'object',
     additionalProperties: true,
+  })
+  @Transform(({ value, obj }: { value: unknown; obj?: unknown }) => {
+    const raw =
+      obj && typeof obj === 'object'
+        ? (obj as Record<string, unknown>).specifications
+        : value;
+    return validateAndNormalizeSpecifications(raw);
   })
   @IsOptional()
   @IsObject({ message: 'specifications debe ser un objeto plano o null' })
