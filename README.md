@@ -74,6 +74,7 @@ El backend se configura mediante variables de entorno cargadas desde `backend/.e
 | `DB_LOGGING` | Opcional | `false` | Habilita el logging de consultas SQL de TypeORM únicamente cuando su valor exacto es `true`. |
 | `JWT_ACCESS_SECRET` | **Obligatoria** | — | Clave secreta para la firma y verificación HS256 de los access tokens JWT. **Condición estricta:** debe contener al menos 32 bytes UTF-8. Si falta o tiene menor longitud, la aplicación aborta el arranque sin exponer su valor. |
 | `JWT_ACCESS_TTL` | Opcional | `900` | Tiempo de vida del access token en segundos (por defecto 900 s = 15 minutos). Debe ser un entero positivo. |
+| `INVITATION_TTL_HOURS` | Opcional | `168` | Tiempo de vida de las invitaciones en horas (por defecto 168 h = 7 días). Debe ser un entero positivo. |
 | `CORS_ORIGIN` | **Obligatoria en prod** / Opcional en dev | `http://localhost:5173` *(solo dev)* | Allowlist de orígenes permitidos para CORS y validación de cabeceras `Origin`/`Referer` en protección CSRF. Lista separada por comas de orígenes exactos (ej. `http://localhost:5173,http://localhost:4173`). **Condición:** no admite comodines (`*`). En producción no puede estar vacía. |
 | `TRUST_PROXY` | Opcional | `false` (o `0`) | Configuración `trust proxy` de Express para resolver `req.ip` detrás de reverse proxies (usado en rate limiting y auditoría). Acepta boolean (`true`/`false`) o un entero no negativo indicando el número exacto de saltos de proxy confiables (`0`, `1`, etc.). |
 | `THROTTLING_ENABLED` | Opcional | `true` | Habilita o desactiva globalmente el guard de rate limiting (`AuthThrottlerGuard`). Si se establece exactamente en `false`, se desactiva el throttling. En `NODE_ENV=test` se omite por defecto en peticiones ordinarias. |
@@ -237,6 +238,45 @@ Todos los endpoints bajo `/api/organizations` requieren un access token JWT vál
 | `DELETE /api/organizations/:id` | Aplica baja lógica si cumple las precondiciones y revoca tokens activos del ámbito. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
 
 Para verificar el módulo en `backend/`: `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e` (contra `nexoit_test`) y `npm run migration:show`.
+
+---
+
+## Gestión de usuarios, memberships e invitaciones
+
+El módulo `users` (`backend/src/modules/users/`) gestiona el ciclo de vida de invitaciones (`/api/invitations`), la administración de miembros (`/api/users`) y la autogestión de perfil y contraseña (`/api/users/me`), manteniendo aislamiento estricto por ámbito y revocación inmediata de sesiones.
+
+### Reglas de actor y aislamiento de ámbito
+
+| Actor | `/api/invitations` | `/api/users` (gestión) | `/api/users/me` |
+| --- | --- | --- | --- |
+| `PLATFORM_ADMIN` | Crear, listar y revocar invitaciones `MSP_ADMIN` sobre organizaciones `MSP` (`organizationId` obligatorio; `404` + `auth.cross_tenant_denied` si es `CLIENT`; `403` en otros roles). | Prohibido (`403`). | Permitido (incluye cambio de contraseña). |
+| `MSP_ADMIN` *(sesión en `MSP`)* | Crear, listar y revocar invitaciones sobre su `MSP` o sus `CLIENT` (lectura permitida en `CLIENT` `SUSPENDED`; mutaciones `409`). | Listar, consultar, editar membership (`role`/`isActive`) y dar de baja lógica en su `MSP` o sus `CLIENT`. | Permitido. |
+| `CLIENT_ADMIN` *(sesión en `CLIENT`)* | Crear, listar y revocar únicamente invitaciones `CLIENT_USER` de su `CLIENT`. | Solo sobre `CLIENT_USER` de su `CLIENT` (`403` sobre `CLIENT_ADMIN`; `404` + `auth.cross_tenant_denied` fuera de su `CLIENT`). | Permitido. |
+| `MSP_TECHNICIAN` / `CLIENT_USER` | Prohibido (`403`). | Prohibido (`403`). | Permitido. |
+
+### Invitaciones, memberships y bajas lógicas
+
+- **Seguridad de invitaciones:** tokens criptográficos de 256 bits en `base64url` almacenados solo como hash SHA-256 (`tokenHash`), expiración configurable vía `INVITATION_TTL_HOURS` (168 h por defecto) y cabecera `Cache-Control: no-store` en creación y previsualización. Crear una nueva invitación revoca las pendientes previas del mismo `(organizationId, email)`.
+- **Previsualización y aceptación pública (`POST /api/invitations/preview`, `POST /api/invitations/accept`):** protegidas con `AuthThrottlerGuard` y respuesta genérica `404 Invitación inválida o expirada` ante token inexistente, expirado, revocado, aceptado u organización suspendida/eliminada. `accept` crea `User` + `Membership` si el usuario es nuevo o valida su contraseña actual si ya existe.
+- **Edición de membership (`PATCH /api/users/:id/membership`):** `no-op` (`200` sin `save` ni auditoría) si no hay cambios; prohíbe auto-modificación y desactivar/degradar al último `MSP_ADMIN` activo (`409`). Al desactivar, revoca selectivamente los `RefreshToken` del usuario objetivo en el ámbito afectado sin incrementar `sessionVersion`.
+- **Baja lógica (`DELETE /api/users/:id`):** rechaza con `409` auto-eliminación, último `MSP_ADMIN` activo o existencia de cualquier `Membership` (activa o inactiva) fuera del ámbito del actor. Al confirmar, desactiva memberships en ámbito, revoca invitaciones pendientes del email, marca `deletedAt`, incrementa `sessionVersion`, revoca todos los `RefreshToken` del usuario y audita `user.deleted`.
+- **Cambio de contraseña (`PATCH /api/users/me/password`):** verifica `currentPassword` (auditando `user.password_change_failed` fuera de transacción si falla), valida política de contraseña sin `trim()`, incrementa `sessionVersion` y revoca todas las familias de refresh tokens del usuario.
+
+### Endpoints de invitaciones y usuarios
+
+| Método y ruta | Propósito | Códigos de respuesta |
+| --- | --- | --- |
+| `POST /api/invitations` | Crea invitación (`Cache-Control: no-store`) y retorna `invitationToken` una única vez. | `201`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `GET /api/invitations` | Lista invitaciones paginadas con filtro por `status` (`PENDING`, `ACCEPTED`, `REVOKED`, `EXPIRED`). | `200`, `400`, `401`, `403`, `404`, `429` |
+| `DELETE /api/invitations/:id` | Revoca una invitación pendiente (idempotente `200` si ya estaba revocada). | `200`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `POST /api/invitations/preview` | Endpoint `@Public()` (`Cache-Control: no-store`) que valida token e indica `existingUser`. | `200`, `400`, `404`, `429` |
+| `POST /api/invitations/accept` | Endpoint `@Public()` para aceptar invitación (usuario nuevo o existente). | `200`, `400`, `401`, `404`, `409`, `429`, `503` |
+| `GET /api/users` | Lista miembros no eliminados con filtros (`role`, `isActive`, `search`) y paginación. | `200`, `400`, `401`, `403`, `404`, `429` |
+| `GET /api/users/:id` | Obtiene detalle de un miembro no eliminado en la organización objetivo. | `200`, `400`, `401`, `403`, `404`, `429` |
+| `PATCH /api/users/:id/membership` | Modifica `role` y/o `isActive` de una membership (`no-op` si no hay cambios). | `200`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `DELETE /api/users/:id` | Baja lógica global del usuario, revocación de invitaciones y sesiones. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `PATCH /api/users/me` | Actualiza `fullName` del usuario autenticado (`no-op` si no cambia). | `200`, `400`, `401`, `404`, `429`, `503` |
+| `PATCH /api/users/me/password` | Cambia contraseña propia, incrementa `sessionVersion` y revoca todas las sesiones. | `200`, `400`, `401`, `404`, `409`, `429`, `503` |
 
 ---
 
