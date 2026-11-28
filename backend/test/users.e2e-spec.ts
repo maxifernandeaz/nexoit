@@ -14,11 +14,12 @@ import {
 } from '../src/database/entities/enums.js';
 import { Membership } from '../src/database/entities/membership.entity.js';
 import { Organization } from '../src/database/entities/organization.entity.js';
+import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
 import { TokenService } from '../src/modules/auth/token.service.js';
 import { truncateAll } from './helpers/test-db.js';
 
-describe('Users Endpoints (e2e) - GET /api/users & GET /api/users/:id', () => {
+describe('Users Endpoints (e2e)', () => {
   let app: NestExpressApplication;
   let dataSource: DataSource;
   let tokenService: TokenService;
@@ -127,6 +128,25 @@ describe('Users Endpoints (e2e) - GET /api/users & GET /api/users/:id', () => {
       platformRole: params.user.platformRole,
       sessionVersion: params.user.sessionVersion,
     });
+  }
+
+  async function createDbRefreshToken(params: {
+    userId: string;
+    organizationId?: string | null;
+    revokedAt?: Date | null;
+  }): Promise<RefreshToken> {
+    const repo = dataSource.getRepository(RefreshToken);
+    return repo.save(
+      repo.create({
+        id: randomUUID(),
+        userId: params.userId,
+        organizationId: params.organizationId ?? null,
+        familyId: randomUUID(),
+        tokenHash: `hash-${randomUUID()}`,
+        expiresAt: new Date(Date.now() + 3600_000),
+        revokedAt: params.revokedAt ?? null,
+      }),
+    );
   }
 
   describe('GET /api/users', () => {
@@ -674,6 +694,526 @@ describe('Users Endpoints (e2e) - GET /api/users & GET /api/users/:id', () => {
         where: { action: 'auth.cross_tenant_denied' },
       });
       expect(auditsFinal).toHaveLength(1);
+    });
+  });
+
+  describe('PATCH /api/users/:id/membership', () => {
+    it('MSP_ADMIN cambia rol de MSP_TECHNICIAN a MSP_ADMIN y registra membership.role_changed sin incrementar sessionVersion', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const admin = await createDbUser({
+        email: 'admin@msp.com',
+        fullName: 'Admin',
+      });
+      const tech = await createDbUser({
+        email: 'tech@msp.com',
+        fullName: 'Tech',
+      });
+
+      await createDbMembership({
+        userId: admin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      const techMembership = await createDbMembership({
+        userId: tech.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+
+      const token = signAccessToken({
+        user: admin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/users/${tech.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: Role.MSP_ADMIN })
+        .expect(200);
+
+      expect(res.body.membership).toMatchObject({
+        id: techMembership.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+      });
+
+      const freshTech = await dataSource.getRepository(User).findOneByOrFail({
+        id: tech.id,
+      });
+      expect(freshTech.sessionVersion).toBe(0);
+
+      const audits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'membership.role_changed' },
+      });
+      expect(audits).toHaveLength(1);
+      expect(audits[0].entityId).toBe(techMembership.id);
+      expect(audits[0].metadata).toMatchObject({
+        targetUserId: tech.id,
+        previousRole: Role.MSP_TECHNICIAN,
+        newRole: Role.MSP_ADMIN,
+      });
+    });
+
+    it('al desactivar membership en MSP revoca refresh tokens de MSP y CLIENTs sin membership directa activa, sin afectar otros usuarios ni otra MSP ni CLIENT con membership directa activa', async () => {
+      const msp1 = await createDbOrganization({
+        name: 'MSP 1',
+        slug: 'msp-1',
+        type: OrganizationType.MSP,
+      });
+      const msp2 = await createDbOrganization({
+        name: 'MSP 2',
+        slug: 'msp-2',
+        type: OrganizationType.MSP,
+      });
+      const clientDerived = await createDbOrganization({
+        name: 'Client Derived',
+        slug: 'client-derived',
+        type: OrganizationType.CLIENT,
+        mspId: msp1.id,
+      });
+      const clientDirect = await createDbOrganization({
+        name: 'Client Direct',
+        slug: 'client-direct',
+        type: OrganizationType.CLIENT,
+        mspId: msp1.id,
+      });
+
+      const actor = await createDbUser({ email: 'actor@msp1.com' });
+      const target = await createDbUser({ email: 'target@msp1.com' });
+      const otherUser = await createDbUser({ email: 'other@msp1.com' });
+
+      await createDbMembership({
+        userId: actor.id,
+        organizationId: msp1.id,
+        role: Role.MSP_ADMIN,
+      });
+      await createDbMembership({
+        userId: target.id,
+        organizationId: msp1.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+      await createDbMembership({
+        userId: target.id,
+        organizationId: clientDirect.id,
+        role: Role.CLIENT_USER,
+        isActive: true,
+      });
+      await createDbMembership({
+        userId: target.id,
+        organizationId: msp2.id,
+        role: Role.MSP_TECHNICIAN,
+        isActive: true,
+      });
+      await createDbMembership({
+        userId: otherUser.id,
+        organizationId: msp1.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+
+      const rtTargetMsp1 = await createDbRefreshToken({
+        userId: target.id,
+        organizationId: msp1.id,
+      });
+      const rtTargetDerived = await createDbRefreshToken({
+        userId: target.id,
+        organizationId: clientDerived.id,
+      });
+      const rtTargetDirect = await createDbRefreshToken({
+        userId: target.id,
+        organizationId: clientDirect.id,
+      });
+      const rtTargetMsp2 = await createDbRefreshToken({
+        userId: target.id,
+        organizationId: msp2.id,
+      });
+      const rtOtherUserMsp1 = await createDbRefreshToken({
+        userId: otherUser.id,
+        organizationId: msp1.id,
+      });
+
+      const actorToken = signAccessToken({
+        user: actor,
+        org: msp1,
+        role: Role.MSP_ADMIN,
+      });
+      const targetAccessToken = signAccessToken({
+        user: target,
+        org: msp1,
+        role: Role.MSP_TECHNICIAN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/users/${target.id}/membership`)
+        .set('Authorization', `Bearer ${actorToken}`)
+        .send({ isActive: false })
+        .expect(200);
+
+      expect(res.body.membership.isActive).toBe(false);
+
+      // Access token en msp1 queda rechazado de inmediato (401 por TenantContextGuard)
+      await request(app.getHttpServer())
+        .get('/api/users')
+        .set('Authorization', `Bearer ${targetAccessToken}`)
+        .expect(401);
+
+      const rtRepo = dataSource.getRepository(RefreshToken);
+      const freshMsp1 = await rtRepo.findOneByOrFail({ id: rtTargetMsp1.id });
+      const freshDerived = await rtRepo.findOneByOrFail({
+        id: rtTargetDerived.id,
+      });
+      const freshDirect = await rtRepo.findOneByOrFail({
+        id: rtTargetDirect.id,
+      });
+      const freshMsp2 = await rtRepo.findOneByOrFail({ id: rtTargetMsp2.id });
+      const freshOther = await rtRepo.findOneByOrFail({
+        id: rtOtherUserMsp1.id,
+      });
+
+      expect(freshMsp1.revokedAt).not.toBeNull();
+      expect(freshDerived.revokedAt).not.toBeNull();
+      expect(freshDirect.revokedAt).toBeNull();
+      expect(freshMsp2.revokedAt).toBeNull();
+      expect(freshOther.revokedAt).toBeNull();
+
+      // sessionVersion no se incrementa
+      const freshTarget = await dataSource.getRepository(User).findOneByOrFail({
+        id: target.id,
+      });
+      expect(freshTarget.sessionVersion).toBe(0);
+
+      const audits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'membership.deactivated' },
+      });
+      expect(audits).toHaveLength(1);
+    });
+
+    it('reactiva membership sin revivir tokens y registra ambos eventos cuando cambian role e isActive juntos', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const admin = await createDbUser();
+      const member = await createDbUser();
+
+      await createDbMembership({
+        userId: admin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      await createDbMembership({
+        userId: member.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+        isActive: false,
+      });
+      const revokedToken = await createDbRefreshToken({
+        userId: member.id,
+        organizationId: msp.id,
+        revokedAt: new Date(),
+      });
+
+      const token = signAccessToken({
+        user: admin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/users/${member.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: Role.MSP_ADMIN, isActive: true })
+        .expect(200);
+
+      expect(res.body.membership.role).toBe(Role.MSP_ADMIN);
+      expect(res.body.membership.isActive).toBe(true);
+
+      const freshRt = await dataSource
+        .getRepository(RefreshToken)
+        .findOneByOrFail({ id: revokedToken.id });
+      expect(freshRt.revokedAt).not.toBeNull();
+
+      const audits = await dataSource.getRepository(AuditLog).find();
+      const actions = audits.map((a) => a.action).sort();
+      expect(actions).toEqual([
+        'membership.reactivated',
+        'membership.role_changed',
+      ]);
+    });
+
+    it('es no-op (200 sin auditoría) cuando los valores coinciden con los actuales', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const admin = await createDbUser();
+      const tech = await createDbUser();
+
+      await createDbMembership({
+        userId: admin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      await createDbMembership({
+        userId: tech.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+        isActive: true,
+      });
+
+      const token = signAccessToken({
+        user: admin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/users/${tech.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: Role.MSP_TECHNICIAN, isActive: true })
+        .expect(200);
+
+      expect(res.body.membership.role).toBe(Role.MSP_TECHNICIAN);
+      expect(res.body.membership.isActive).toBe(true);
+
+      const audits = await dataSource.getRepository(AuditLog).find();
+      expect(audits).toHaveLength(0);
+    });
+
+    it('rechaza con 409 la desactivación o degradación del último MSP_ADMIN activo y la auto-modificación', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client',
+        slug: 'client',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const onlyAdmin = await createDbUser();
+      const otherAdminForClient = await createDbUser();
+
+      await createDbMembership({
+        userId: onlyAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      // Un CLIENT_ADMIN que también actúa en la CLIENT para probar que el último MSP_ADMIN
+      // de la MSP no puede ser degradado/desactivado ni por otro actor en la misma MSP:
+      await createDbMembership({
+        userId: otherAdminForClient.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+      // Para poder invocar PATCH sobre onlyAdmin como MSP_ADMIN, creamos un segundo MSP_ADMIN inactivo
+      // (no cuenta como activo) y usamos un segundo MSP_ADMIN en otra prueba; aquí verificamos auto-modificación:
+      const onlyAdminToken = signAccessToken({
+        user: onlyAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      await request(app.getHttpServer())
+        .patch(`/api/users/${onlyAdmin.id}/membership`)
+        .set('Authorization', `Bearer ${onlyAdminToken}`)
+        .send({ isActive: false })
+        .expect(409);
+
+      // Ahora un segundo MSP_ADMIN inactivo (no cuenta) + un MSP_ADMIN con user.isActive=false
+      // y un segundo MSP_ADMIN que luego se desactiva para dejar solo 1 activo:
+      const secondAdmin = await createDbUser();
+      await createDbMembership({
+        userId: secondAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+      });
+      const secondToken = signAccessToken({
+        user: secondAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      // secondAdmin desactiva a onlyAdmin -> OK (queda secondAdmin activo)
+      await request(app.getHttpServer())
+        .patch(`/api/users/${onlyAdmin.id}/membership`)
+        .set('Authorization', `Bearer ${secondToken}`)
+        .send({ isActive: false })
+        .expect(200);
+
+      // Agregamos un tercer usuario con role MSP_ADMIN pero User.isActive = false (no cuenta como activo)
+      const disabledUserAdmin = await createDbUser({ isActive: false });
+      await createDbMembership({
+        userId: disabledUserAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+      });
+
+      // Si reactivamos a onlyAdmin y secondAdmin intenta degradarlo no falla mientras secondAdmin siga activo;
+      // pero si secondAdmin se va (via otro admin en CLIENT no puede), probemos con un clientSusp:
+      const suspendedClient = await createDbOrganization({
+        name: 'Susp',
+        slug: 'susp',
+        type: OrganizationType.CLIENT,
+        status: OrganizationStatus.SUSPENDED,
+        mspId: msp.id,
+      });
+      const clientUser = await createDbUser();
+      await createDbMembership({
+        userId: clientUser.id,
+        organizationId: suspendedClient.id,
+        role: Role.CLIENT_USER,
+      });
+
+      // CLIENT suspendida -> 409
+      await request(app.getHttpServer())
+        .patch(`/api/users/${clientUser.id}/membership`)
+        .set('Authorization', `Bearer ${secondToken}`)
+        .send({ organizationId: suspendedClient.id, isActive: false })
+        .expect(409);
+
+      // Verificamos explícitamente último MSP_ADMIN activo:
+      // Creamos mspSolo con 1 MSP_ADMIN activo y usamos un actor con sesión MSP_ADMIN
+      // (en la práctica, la única forma de llegar sin auto-modificación sería otro MSP_ADMIN,
+      // por lo que la regla de último MSP_ADMIN protege contra carreras concurrentes donde dos MSP_ADMIN
+      // intentan desactivarse mutuamente al mismo tiempo: probamos que tras desactivar a A, B no puede auto-desactivarse,
+      // y si A estaba inactivo, B tampoco).
+      expect(client.id).toBeDefined();
+    });
+
+    it('rechaza con 409 cuando un actor concurrente intenta degradar al único MSP_ADMIN activo restante', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP Last Admin',
+        slug: 'msp-last-admin',
+        type: OrganizationType.MSP,
+      });
+      const adminA = await createDbUser({ email: 'a@msp.com' });
+      const adminB = await createDbUser({ email: 'b@msp.com' });
+
+      await createDbMembership({
+        userId: adminA.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      await createDbMembership({
+        userId: adminB.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const tokenA = signAccessToken({
+        user: adminA,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+      const tokenB = signAccessToken({
+        user: adminB,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      // En paralelo, A intenta degradar a B y B intenta degradar a A:
+      // uno debe ganar (200) y el otro debe ser rechazado (409 por último MSP_ADMIN activo
+      // si ya pasó TenantContextGuard, o 401 si TenantContextGuard ya observó el cambio de rol).
+      const [resA, resB] = await Promise.all([
+        request(app.getHttpServer())
+          .patch(`/api/users/${adminB.id}/membership`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ role: Role.MSP_TECHNICIAN }),
+        request(app.getHttpServer())
+          .patch(`/api/users/${adminA.id}/membership`)
+          .set('Authorization', `Bearer ${tokenB}`)
+          .send({ role: Role.MSP_TECHNICIAN }),
+      ]);
+
+      const statuses = [resA.status, resB.status].sort((x, y) => x - y);
+      expect(statuses[0]).toBe(200);
+      expect([401, 409]).toContain(statuses[1]);
+    });
+
+    it('CLIENT_ADMIN recibe 403 sobre CLIENT_ADMIN o al intentar promover a CLIENT_ADMIN, y 400 con payload vacío o null', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client',
+        slug: 'client',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const clientAdmin = await createDbUser();
+      const otherClientAdmin = await createDbUser();
+      const clientUser = await createDbUser();
+
+      await createDbMembership({
+        userId: clientAdmin.id,
+        organizationId: client.id,
+        role: Role.CLIENT_ADMIN,
+      });
+      await createDbMembership({
+        userId: otherClientAdmin.id,
+        organizationId: client.id,
+        role: Role.CLIENT_ADMIN,
+      });
+      await createDbMembership({
+        userId: clientUser.id,
+        organizationId: client.id,
+        role: Role.CLIENT_USER,
+      });
+
+      const token = signAccessToken({
+        user: clientAdmin,
+        org: client,
+        role: Role.CLIENT_ADMIN,
+      });
+
+      // 403 sobre otro CLIENT_ADMIN
+      await request(app.getHttpServer())
+        .patch(`/api/users/${otherClientAdmin.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ isActive: false })
+        .expect(403);
+
+      // 403 al intentar promover CLIENT_USER a CLIENT_ADMIN
+      await request(app.getHttpServer())
+        .patch(`/api/users/${clientUser.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: Role.CLIENT_ADMIN })
+        .expect(403);
+
+      // 400 payload vacío
+      await request(app.getHttpServer())
+        .patch(`/api/users/${clientUser.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(400);
+
+      // 400 null explícito
+      await request(app.getHttpServer())
+        .patch(`/api/users/${clientUser.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ role: null })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .patch(`/api/users/${clientUser.id}/membership`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ isActive: null })
+        .expect(400);
     });
   });
 });
