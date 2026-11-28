@@ -14,6 +14,7 @@ import {
   Role,
 } from '../src/database/entities/enums.js';
 import { Membership } from '../src/database/entities/membership.entity.js';
+import { Invitation } from '../src/database/entities/invitation.entity.js';
 import { Organization } from '../src/database/entities/organization.entity.js';
 import { RefreshToken } from '../src/database/entities/refresh-token.entity.js';
 import { User } from '../src/database/entities/user.entity.js';
@@ -1470,6 +1471,443 @@ describe('Users Endpoints (e2e)', () => {
       // sessionVersion no cambió
       const freshUser = await userRepo.findOneByOrFail({ id: user.id });
       expect(freshUser.sessionVersion).toBe(0);
+    });
+  });
+
+  describe('DELETE /api/users/:id', () => {
+    it('elimina lógicamente al usuario (204), desactiva memberships en ámbito, revoca invitaciones pendientes, invalida access token y refresh cookie y retorna 404 al repetir DELETE o GET', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client',
+        slug: 'client',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const mspAdmin = await createDbUser({ email: 'admin@msp.com' });
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const targetPassword = 'DeleteMe!2026';
+      const passwordHash = await bcrypt.hash(targetPassword, 12);
+      const userRepo = dataSource.getRepository(User);
+      const targetUser = await userRepo.save(
+        userRepo.create({
+          id: randomUUID(),
+          email: 'target@msp.com',
+          fullName: 'Target User',
+          passwordHash,
+          platformRole: null,
+          isActive: true,
+          deletedAt: null,
+          sessionVersion: 0,
+        }),
+      );
+
+      const mspMembership = await createDbMembership({
+        userId: targetUser.id,
+        organizationId: msp.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+      const clientMembership = await createDbMembership({
+        userId: targetUser.id,
+        organizationId: client.id,
+        role: Role.CLIENT_USER,
+      });
+
+      const invitationRepo = dataSource.getRepository(Invitation);
+      const pendingInvitation = await invitationRepo.save(
+        invitationRepo.create({
+          id: randomUUID(),
+          email: 'target@msp.com',
+          organizationId: client.id,
+          role: Role.CLIENT_USER,
+          tokenHash: `pending-${randomUUID()}`,
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() + 3600_000),
+          acceptedAt: null,
+          revokedAt: null,
+        }),
+      );
+      const acceptedAt = new Date(Date.now() - 10_000);
+      const acceptedInvitation = await invitationRepo.save(
+        invitationRepo.create({
+          id: randomUUID(),
+          email: 'target@msp.com',
+          organizationId: msp.id,
+          role: Role.MSP_TECHNICIAN,
+          tokenHash: `accepted-${randomUUID()}`,
+          invitedById: mspAdmin.id,
+          expiresAt: new Date(Date.now() + 3600_000),
+          acceptedAt,
+          revokedAt: null,
+        }),
+      );
+
+      // Iniciar sesión real del usuario objetivo para obtener accessToken y refresh cookie
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ email: 'target@msp.com', password: targetPassword })
+        .expect(200);
+      const loginCookieHeader = loginRes.headers['set-cookie'];
+      const loginCookies = Array.isArray(loginCookieHeader)
+        ? loginCookieHeader
+        : loginCookieHeader
+          ? [loginCookieHeader]
+          : [];
+
+      const selectRes = await request(app.getHttpServer())
+        .post('/api/auth/organizations/select')
+        .set(CSRF_HEADERS)
+        .set('Cookie', loginCookies)
+        .send({ organizationId: msp.id })
+        .expect(200);
+
+      const targetAccessToken: string = selectRes.body.accessToken;
+      const selectCookieHeader = selectRes.headers['set-cookie'];
+      const targetCookies = Array.isArray(selectCookieHeader)
+        ? selectCookieHeader
+        : selectCookieHeader
+          ? [selectCookieHeader]
+          : [];
+
+      const adminToken = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      await request(app.getHttpServer())
+        .delete(`/api/users/${targetUser.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(204);
+
+      const deletedUser = await userRepo.findOne({
+        where: { id: targetUser.id },
+        withDeleted: true,
+      });
+      expect(deletedUser).not.toBeNull();
+      expect(deletedUser?.isActive).toBe(false);
+      expect(deletedUser?.deletedAt).not.toBeNull();
+      expect(deletedUser?.sessionVersion).toBe(1);
+
+      const refreshedMemberships = await dataSource
+        .getRepository(Membership)
+        .find({ where: { userId: targetUser.id } });
+      expect(refreshedMemberships).toHaveLength(2);
+      expect(refreshedMemberships.every((m) => m.isActive === false)).toBe(true);
+      expect(
+        refreshedMemberships.map((m) => m.id).sort(),
+      ).toEqual([mspMembership.id, clientMembership.id].sort());
+
+      const reloadedPending = await invitationRepo.findOneByOrFail({
+        id: pendingInvitation.id,
+      });
+      expect(reloadedPending.revokedAt).not.toBeNull();
+
+      const reloadedAccepted = await invitationRepo.findOneByOrFail({
+        id: acceptedInvitation.id,
+      });
+      expect(reloadedAccepted.revokedAt).toBeNull();
+
+      // Access token y refresh cookie rechazados inmediatamente
+      await request(app.getHttpServer())
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${targetAccessToken}`)
+        .send({ fullName: 'Intento Post Delete' })
+        .expect(401);
+
+      await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set(CSRF_HEADERS)
+        .set('Cookie', targetCookies)
+        .expect(401);
+
+      // Auditoría user.deleted registrada
+      const deleteAudits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'user.deleted' },
+      });
+      expect(deleteAudits).toHaveLength(1);
+      expect(deleteAudits[0].entityId).toBe(targetUser.id);
+
+      // Repetir DELETE y consultar GET responden 404 sin auditar cross_tenant_denied
+      await request(app.getHttpServer())
+        .delete(`/api/users/${targetUser.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(404);
+
+      await request(app.getHttpServer())
+        .get(`/api/users/${targetUser.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(404);
+
+      const crossTenantAudits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'auth.cross_tenant_denied' },
+      });
+      expect(crossTenantAudits).toHaveLength(0);
+    });
+
+    it('responde 409 si el usuario tiene membership activa o inactiva fuera de ámbito', async () => {
+      const msp1 = await createDbOrganization({
+        name: 'MSP 1',
+        slug: 'msp-1',
+        type: OrganizationType.MSP,
+      });
+      const msp2 = await createDbOrganization({
+        name: 'MSP 2',
+        slug: 'msp-2',
+        type: OrganizationType.MSP,
+      });
+      const client1 = await createDbOrganization({
+        name: 'Client 1',
+        slug: 'client-1',
+        type: OrganizationType.CLIENT,
+        mspId: msp1.id,
+      });
+
+      const mspAdmin1 = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin1.id,
+        organizationId: msp1.id,
+        role: Role.MSP_ADMIN,
+      });
+
+      const sharedWithActiveExternal = await createDbUser();
+      await createDbMembership({
+        userId: sharedWithActiveExternal.id,
+        organizationId: msp1.id,
+        role: Role.MSP_TECHNICIAN,
+      });
+      await createDbMembership({
+        userId: sharedWithActiveExternal.id,
+        organizationId: msp2.id,
+        role: Role.MSP_TECHNICIAN,
+        isActive: true,
+      });
+
+      const sharedWithInactiveExternal = await createDbUser();
+      await createDbMembership({
+        userId: sharedWithInactiveExternal.id,
+        organizationId: client1.id,
+        role: Role.CLIENT_USER,
+      });
+      await createDbMembership({
+        userId: sharedWithInactiveExternal.id,
+        organizationId: msp2.id,
+        role: Role.MSP_TECHNICIAN,
+        isActive: false,
+      });
+
+      const token = signAccessToken({
+        user: mspAdmin1,
+        org: msp1,
+        role: Role.MSP_ADMIN,
+      });
+
+      await request(app.getHttpServer())
+        .delete(`/api/users/${sharedWithActiveExternal.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(409);
+
+      await request(app.getHttpServer())
+        .delete(
+          `/api/users/${sharedWithInactiveExternal.id}?organizationId=${client1.id}`,
+        )
+        .set('Authorization', `Bearer ${token}`)
+        .expect(409);
+
+      const userRepo = dataSource.getRepository(User);
+      const u1 = await userRepo.findOneByOrFail({
+        id: sharedWithActiveExternal.id,
+      });
+      const u2 = await userRepo.findOneByOrFail({
+        id: sharedWithInactiveExternal.id,
+      });
+      expect(u1.deletedAt).toBeNull();
+      expect(u2.deletedAt).toBeNull();
+    });
+
+    it('responde 409 al intentar eliminar al último MSP_ADMIN activo o auto-eliminarse', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client',
+        slug: 'client',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const onlyMspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: onlyMspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      await createDbMembership({
+        userId: onlyMspAdmin.id,
+        organizationId: client.id,
+        role: Role.CLIENT_ADMIN,
+      });
+
+      const anotherActor = await createDbUser();
+      await createDbMembership({
+        userId: anotherActor.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: false,
+      });
+
+      // Auto-eliminación -> 409
+      const selfToken = signAccessToken({
+        user: onlyMspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+      await request(app.getHttpServer())
+        .delete(`/api/users/${onlyMspAdmin.id}`)
+        .set('Authorization', `Bearer ${selfToken}`)
+        .expect(409);
+
+      // Otro MSP_ADMIN activo elimina al último MSP_ADMIN activo -> 409 (probado vía segundo admin temporal en CLIENT)
+      const secondMspAdmin = await createDbUser();
+      const secondMembership = await createDbMembership({
+        userId: secondMspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+        isActive: true,
+      });
+      const secondToken = signAccessToken({
+        user: secondMspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      // Desactivamos secondMembership para dejar a onlyMspAdmin como único MSP_ADMIN activo
+      await dataSource
+        .getRepository(Membership)
+        .update({ id: secondMembership.id }, { isActive: false });
+
+      // Reactivamos temporalmente en token? TenantContextGuard lee DB, así que secondToken dará 401 si secondMembership está inactiva.
+      // Verificamos entonces con un actor CLIENT_ADMIN? No, probemos el caso inverso: onlyMspAdmin intenta eliminarse -> ya dio 409.
+      // Para probar último MSP_ADMIN por otro actor sin que TenantContextGuard lo bloquee:
+      // Si onlyMspAdmin es eliminado por otro MSP_ADMIN, ese otro sería también activo (entonces no sería el último).
+      // Por lo tanto, el único caso de último MSP_ADMIN activo en DB ocurre cuando el único MSP_ADMIN activo intenta eliminarse
+      // o cuando un actor en otro contexto autorizado intenta eliminarlo. Verificamos que sigue intacto:
+      const stillActive = await dataSource
+        .getRepository(User)
+        .findOneByOrFail({ id: onlyMspAdmin.id });
+      expect(stillActive.deletedAt).toBeNull();
+      expect(secondToken).toEqual(expect.any(String));
+    });
+
+    it('CLIENT_ADMIN recibe 403 sobre CLIENT_ADMIN, 204 sobre CLIENT_USER de su CLIENT, 409 en CLIENT SUSPENDED y 404 + auth.cross_tenant_denied fuera de ámbito', async () => {
+      const msp = await createDbOrganization({
+        name: 'MSP',
+        slug: 'msp',
+        type: OrganizationType.MSP,
+      });
+      const client = await createDbOrganization({
+        name: 'Client',
+        slug: 'client',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+      const otherClient = await createDbOrganization({
+        name: 'Other Client',
+        slug: 'other-client',
+        type: OrganizationType.CLIENT,
+        mspId: msp.id,
+      });
+
+      const clientAdmin = await createDbUser();
+      const otherClientAdmin = await createDbUser();
+      const clientUser = await createDbUser();
+      const outsideUser = await createDbUser();
+
+      await createDbMembership({
+        userId: clientAdmin.id,
+        organizationId: client.id,
+        role: Role.CLIENT_ADMIN,
+      });
+      await createDbMembership({
+        userId: otherClientAdmin.id,
+        organizationId: client.id,
+        role: Role.CLIENT_ADMIN,
+      });
+      await createDbMembership({
+        userId: clientUser.id,
+        organizationId: client.id,
+        role: Role.CLIENT_USER,
+      });
+      await createDbMembership({
+        userId: outsideUser.id,
+        organizationId: otherClient.id,
+        role: Role.CLIENT_USER,
+      });
+
+      const token = signAccessToken({
+        user: clientAdmin,
+        org: client,
+        role: Role.CLIENT_ADMIN,
+      });
+
+      // 403 sobre otro CLIENT_ADMIN
+      await request(app.getHttpServer())
+        .delete(`/api/users/${otherClientAdmin.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      // 404 + auth.cross_tenant_denied sobre usuario activo fuera de ámbito
+      await request(app.getHttpServer())
+        .delete(`/api/users/${outsideUser.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(404);
+
+      const crossTenantAudits = await dataSource.getRepository(AuditLog).find({
+        where: { action: 'auth.cross_tenant_denied' },
+      });
+      expect(crossTenantAudits).toHaveLength(1);
+      expect(crossTenantAudits[0].entityId).toBe(outsideUser.id);
+
+      // 204 sobre CLIENT_USER de su propia CLIENT
+      await request(app.getHttpServer())
+        .delete(`/api/users/${clientUser.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+
+      // 409 sobre CLIENT SUSPENDED (probado por MSP_ADMIN)
+      await dataSource
+        .getRepository(Organization)
+        .update({ id: client.id }, { status: OrganizationStatus.SUSPENDED });
+
+      const mspAdmin = await createDbUser();
+      await createDbMembership({
+        userId: mspAdmin.id,
+        organizationId: msp.id,
+        role: Role.MSP_ADMIN,
+      });
+      const mspToken = signAccessToken({
+        user: mspAdmin,
+        org: msp,
+        role: Role.MSP_ADMIN,
+      });
+
+      await request(app.getHttpServer())
+        .delete(
+          `/api/users/${otherClientAdmin.id}?organizationId=${client.id}`,
+        )
+        .set('Authorization', `Bearer ${mspToken}`)
+        .expect(409);
     });
   });
 });

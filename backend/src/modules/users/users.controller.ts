@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -15,6 +16,7 @@ import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -190,5 +192,37 @@ export class UsersController {
       method: req.method,
     };
     return this.usersService.updateMembership(auth, id, dto, context);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Eliminar usuario (baja lógica)',
+    description:
+      'Realiza la baja lógica global del usuario si no posee memberships fuera del ámbito del actor ni es el último MSP_ADMIN activo. Revoca invitaciones pendientes, incrementa sessionVersion y revoca todas sus sesiones.',
+  })
+  @ApiNoContentResponse({ description: 'Usuario eliminado lógicamente' })
+  @ApiBadRequestResponse({ description: 'Parámetros o UUID inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Sesión inválida o expirada' })
+  @ApiForbiddenResponse({ description: 'Acceso denegado' })
+  @ApiNotFoundResponse({
+    description: 'Usuario u organización no encontrada',
+  })
+  @ApiConflictResponse({
+    description:
+      'Organización suspendida, auto-eliminación prohibida, memberships fuera de ámbito o último MSP_ADMIN activo',
+  })
+  async remove(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Query() query: TargetOrganizationQueryDto,
+    @Req() req: Request,
+  ): Promise<void> {
+    const context: UserRequestContext = {
+      ipAddress: req.ip ?? null,
+      userAgent: req.get('user-agent') ?? null,
+      method: req.method,
+    };
+    await this.usersService.remove(auth, id, query, context);
   }
 }

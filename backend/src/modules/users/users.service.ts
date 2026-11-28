@@ -13,6 +13,7 @@ import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import { OrganizationType, Role } from '../../database/entities/enums.js';
+import { Invitation } from '../../database/entities/invitation.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { User } from '../../database/entities/user.entity.js';
@@ -38,6 +39,7 @@ import {
 import { UserSessionRevocationService } from './user-session-revocation.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
+  CANNOT_SELF_DELETE_MESSAGE,
   CANNOT_SELF_MODIFY_MEMBERSHIP_MESSAGE,
   CURRENT_PASSWORD_INCORRECT_MESSAGE,
   DEFAULT_LIMIT,
@@ -45,10 +47,11 @@ import {
   INVALID_CREDENTIALS_MESSAGE,
   LAST_MSP_ADMIN_MESSAGE,
   NEW_PASSWORD_SAME_AS_CURRENT_MESSAGE,
+  USER_HAS_EXTERNAL_MEMBERSHIPS_MESSAGE,
   USER_NOT_FOUND_MESSAGE,
   escapeLikePattern,
 } from './users.constants.js';
-import { isRetryableUserError } from './users.errors.js';
+import { LockSetChangedError, isRetryableUserError } from './users.errors.js';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -452,6 +455,227 @@ export class UsersService {
       targetOrg.id,
       ...clientIds.filter((clientId) => !directActiveSet.has(clientId)),
     ];
+  }
+
+  async remove(
+    auth: AuthContext,
+    targetUserId: string,
+    query: TargetOrganizationQueryDto,
+    context?: UserRequestContext,
+  ): Promise<void> {
+    const initialScope = await this.userScopeService.resolveForUsers(
+      auth,
+      query.organizationId,
+      { requireActive: true },
+      context,
+    );
+
+    if (targetUserId === auth.userId) {
+      throw new ConflictException(CANNOT_SELF_DELETE_MESSAGE);
+    }
+
+    const initialTargetUser = await this.userRepository.findOne({
+      where: { id: targetUserId },
+      withDeleted: false,
+      select: { id: true, email: true },
+    });
+
+    if (!initialTargetUser) {
+      throw new NotFoundException(USER_NOT_FOUND_MESSAGE);
+    }
+
+    const normalizedEmail = initialTargetUser.email.trim().toLowerCase();
+    const lockKeys = [
+      `org:${initialScope.targetOrg.id}`,
+      `user:${targetUserId}`,
+      `email:${normalizedEmail}`,
+    ];
+    if (
+      initialScope.targetOrg.type === OrganizationType.CLIENT &&
+      initialScope.targetOrg.mspId
+    ) {
+      lockKeys.push(`org:${initialScope.targetOrg.mspId}`);
+    }
+
+    await runWithTransactionRetry(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await acquireAdvisoryLocks(manager, lockKeys);
+
+          const { actorRole, targetOrg } =
+            await this.userScopeService.resolveForUsers(
+              auth,
+              query.organizationId,
+              { requireActive: true, manager },
+              context,
+            );
+
+          const userRepo = manager.getRepository(User);
+          const targetUser = await userRepo.findOne({
+            where: { id: targetUserId },
+            withDeleted: false,
+          });
+
+          if (!targetUser) {
+            throw new NotFoundException(USER_NOT_FOUND_MESSAGE);
+          }
+
+          if (targetUser.email.trim().toLowerCase() !== normalizedEmail) {
+            throw new LockSetChangedError();
+          }
+
+          const membershipRepo = manager.getRepository(Membership);
+          const targetMembership = await membershipRepo.findOne({
+            where: {
+              userId: targetUserId,
+              organizationId: targetOrg.id,
+            },
+          });
+
+          if (!targetMembership) {
+            await this.userScopeService.recordCrossTenantDenied(
+              auth,
+              'User',
+              targetUserId,
+              context,
+            );
+            throw new NotFoundException(USER_NOT_FOUND_MESSAGE);
+          }
+
+          if (
+            actorRole === Role.CLIENT_ADMIN &&
+            targetMembership.role !== Role.CLIENT_USER
+          ) {
+            throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
+          }
+
+          const allMemberships = await membershipRepo.find({
+            where: { userId: targetUserId },
+          });
+
+          const mspId =
+            targetOrg.type === OrganizationType.MSP
+              ? targetOrg.id
+              : targetOrg.mspId;
+
+          const inScopeOrgIds = await this.resolveInScopeOrganizationIds(
+            manager,
+            actorRole,
+            targetOrg,
+            mspId,
+          );
+
+          const hasExternalMemberships = allMemberships.some(
+            (m) => !inScopeOrgIds.has(m.organizationId),
+          );
+          if (hasExternalMemberships) {
+            throw new ConflictException(USER_HAS_EXTERNAL_MEMBERSHIPS_MESSAGE);
+          }
+
+          if (mspId) {
+            const isActiveMspAdmin = allMemberships.some(
+              (m) =>
+                m.organizationId === mspId &&
+                m.role === Role.MSP_ADMIN &&
+                m.isActive,
+            );
+
+            if (isActiveMspAdmin) {
+              const otherActiveAdmins = await membershipRepo
+                .createQueryBuilder('m')
+                .innerJoin(
+                  'm.user',
+                  'u',
+                  'u.deletedAt IS NULL AND u.isActive = true',
+                )
+                .where('m.organizationId = :mspId', { mspId })
+                .andWhere('m.role = :role', { role: Role.MSP_ADMIN })
+                .andWhere('m.isActive = true')
+                .andWhere('m.userId != :targetUserId', { targetUserId })
+                .getCount();
+
+              if (otherActiveAdmins === 0) {
+                throw new ConflictException(LAST_MSP_ADMIN_MESSAGE);
+              }
+            }
+          }
+
+          const now = new Date();
+          const activeInScopeMemberships = allMemberships.filter(
+            (m) => inScopeOrgIds.has(m.organizationId) && m.isActive,
+          );
+
+          if (activeInScopeMemberships.length > 0) {
+            await membershipRepo.update(
+              { id: In(activeInScopeMemberships.map((m) => m.id)) },
+              { isActive: false },
+            );
+          }
+
+          await manager
+            .getRepository(Invitation)
+            .createQueryBuilder()
+            .update(Invitation)
+            .set({ revokedAt: now })
+            .where('email = :email', { email: normalizedEmail })
+            .andWhere('acceptedAt IS NULL')
+            .andWhere('revokedAt IS NULL')
+            .execute();
+
+          targetUser.isActive = false;
+          targetUser.deletedAt = now;
+          targetUser.sessionVersion += 1;
+          await userRepo.save(targetUser);
+
+          await this.userSessionRevocationService.revokeAllForUser(
+            manager,
+            targetUserId,
+          );
+
+          await this.auditService.record(
+            {
+              action: 'user.deleted',
+              entityType: 'User',
+              entityId: targetUser.id,
+              actorUserId: auth.userId,
+              organizationId: targetOrg.id,
+              metadata: {
+                email: targetUser.email,
+                sessionVersion: targetUser.sessionVersion,
+                deactivatedMembershipIds: activeInScopeMemberships.map(
+                  (m) => m.id,
+                ),
+              },
+              ipAddress: context?.ipAddress ?? null,
+              userAgent: context?.userAgent ?? null,
+            },
+            manager,
+          );
+        }),
+      { isRetryable: isRetryableUserError },
+    );
+  }
+
+  private async resolveInScopeOrganizationIds(
+    manager: Repository<Membership>['manager'],
+    actorRole: Role,
+    targetOrg: Organization,
+    mspId: string | null,
+  ): Promise<Set<string>> {
+    if (actorRole === Role.CLIENT_ADMIN || !mspId) {
+      return new Set([targetOrg.id]);
+    }
+
+    const mspClientOrgs = await manager.getRepository(Organization).find({
+      where: {
+        mspId,
+        type: OrganizationType.CLIENT,
+      },
+      withDeleted: false,
+      select: { id: true },
+    });
+
+    return new Set([mspId, ...mspClientOrgs.map((org) => org.id)]);
   }
 
   async updateProfile(
