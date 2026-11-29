@@ -9,6 +9,7 @@ import { TenantContextGuard } from './common/guards/tenant-context.guard.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module.js';
@@ -53,6 +54,7 @@ import { UsersModule } from './modules/users/users.module.js';
     InventoryModule,
     TicketsModule,
     MaintenanceModule,
+    DashboardModule,
   ],
   providers: [
     {
