@@ -493,6 +493,57 @@ El módulo `dashboard` (`backend/src/modules/dashboard/`) expone un único endpo
 
 ---
 
+## Auditoría y política de retención
+
+El módulo `audit` (`backend/src/modules/audit/`) mantiene el registro transaccional append-only en `AuditLog` (`audit_logs`) mediante `AuditService.record(...)` y expone consulta HTTP de solo lectura bajo `/api/audit-logs`, respetando aislamiento multi-tenant estricto, preservación de actores/organizaciones históricos y sanitización defensiva por rol.
+
+### Reglas de actor, matriz de permisos y aislamiento de ámbito
+
+Todos los endpoints bajo `/api/audit-logs` requieren JWT válido (`JwtAuthGuard`, `TenantContextGuard`, `RolesGuard`) con `@Roles(Role.MSP_ADMIN, Role.CLIENT_ADMIN)`.
+
+| Rol | Sesión | `GET /api/audit-logs` y `GET /api/audit-logs/:id` | Visibilidad `ipAddress` / `userAgent` | `metadata.email` *(ej. `user.deleted`)* | `ticket.comment_added` (`isInternal: true`) |
+| --- | --- | --- | --- | --- | --- |
+| `PLATFORM_ADMIN` | Plataforma (`orgId = null`) | Prohibido (`403 Forbidden`). | N/A | N/A | N/A |
+| `MSP_ADMIN` | `MSP` (`orgId === mspId`) | Listado agregado de su `MSP` y todas sus `CLIENT` (`ACTIVE`, `SUSPENDED` y con `deleted_at IS NOT NULL`), filtrable por `?organizationId`. `:id` dentro de ese ámbito responde `200 OK`. | Visible (`string \| null`). | Enmascarado (`j***@dominio.com` o `'[REDACTED]'`). | Visible. |
+| `MSP_ADMIN` | `CLIENT` (`orgId !== mspId`) | Acotado estrictamente a `auth.orgId` (el claim `mspId` nunca amplía ámbito; `?organizationId` distinto responde `404` + `auth.cross_tenant_denied`). | Visible (`string \| null`). | Enmascarado (`j***@dominio.com` o `'[REDACTED]'`). | Visible. |
+| `MSP_TECHNICIAN` | `MSP` o `CLIENT` | Prohibido (`403 Forbidden`). | N/A | N/A | N/A |
+| `CLIENT_ADMIN` | `CLIENT` | Acotado estrictamente a `auth.orgId` (`?organizationId` distinto responde `404` + `auth.cross_tenant_denied`). | Oculto (`null` siempre). | Omitido de `metadata`. | Excluido de `items`/`COUNT(*)` y `404` sin `auth.cross_tenant_denied` en `:id`. |
+| `CLIENT_USER` | `CLIENT` | Prohibido (`403 Forbidden`). | N/A | N/A | N/A |
+
+- **Exclusión de eventos sin organización (`organization_id IS NULL`):** `GET /api/audit-logs` excluye siempre eventos globales o previos a selección de organización (`auth.login_failed`, `auth.login_succeeded`, `auth.refresh_reused` pendiente, `auth.cross_tenant_denied` global, etc.). Consultar uno existente por `GET /api/audit-logs/:id` responde `404` y registra `auth.cross_tenant_denied` fuera de la transacción.
+- **Preservación histórica (`withDeleted`) y `actorUserId` pasivo:** `actor` (`{ id, fullName, isDeleted }`) y `organization` (`{ id, name, slug, type, status, isDeleted }`) se cargan mediante `LEFT JOIN` con `withDeleted: true`, conservando la trazabilidad ante bajas lógicas (`ON DELETE RESTRICT`). El filtro `actorUserId` filtra pasivamente dentro del ámbito sin validar previamente existencia en `users`/`memberships` (evitando oráculos de enumeración de usuarios).
+- **Sanitización defensiva en lectura (`sanitizeAuditMetadata`):** sin mutar el objeto recibido ni alterar lo persistido en PostgreSQL, elimina recursivamente claves prohibidas (`password`, `token`, `secret`, `cookie`, `authorization`, `credential`, `apikey`, `bearer`, etc.) y trata `email` de forma case-insensitive en cualquier nivel de anidación (omitido para `CLIENT_ADMIN`, enmascarado con `maskEmail` para `MSP_ADMIN`), preservando `emailHash`, `familyId`, `attemptedOrganizationId`, `fromOrganizationId`, `reason` y `platform`.
+- **Consistencia MVCC y no recursión:** `AuditQueryService` ejecuta secuencialmente con `await` dentro de una transacción `REPEATABLE READ` con `SET TRANSACTION READ ONLY` la resolución opcional de `?organizationId`, la consulta paginada (`ORDER BY createdAt DESC, id DESC`) y el `COUNT(*)` validado con `Number.isSafeInteger()`. Las lecturas exitosas (`200`) y los `404` por UUID inexistente no generan nuevos eventos en `audit_logs`; únicamente los intentos cross-tenant verificados auditan `auth.cross_tenant_denied` fuera de la transacción `READ ONLY`.
+
+### Filtros, endpoints e índices SQL (`/api/audit-logs`)
+
+- **Query params de `GET /api/audit-logs` (`ListAuditLogsQueryDto`):**
+  - `organizationId` *(UUID v4 opcional)*, `actorUserId` *(UUID v4 opcional)*.
+  - `action` *(1–100 caracteres tras `trim`, patrón `^[a-z0-9._-]+$`)*.
+  - `entityType` *(1–64 caracteres tras `trim`, patrón `^[A-Za-z0-9_.-]+$`)*.
+  - `entityId` *(1–128 caracteres tras `trim`, sin caracteres de control; admite IDs UUID o textuales)*.
+  - `from` y `to` *(opcionales, formato ISO 8601 completo con hora y zona horaria explícita `Z` o `±HH:MM`, límites inclusivos; exige `from <= to` y ventana máxima de `90 días` cuando ambos están presentes)*.
+  - `page` *(entero `>= 1`, por defecto `1`)* y `limit` *(entero entre `1` y `100`, por defecto `20`)*, validando además `Number.isSafeInteger((page - 1) * limit)`. Parámetros desconocidos o cadenas vacías/espacios responden `400 Bad Request`.
+
+| Método y ruta | Propósito | Códigos de respuesta |
+| --- | --- | --- |
+| `GET /api/audit-logs` | Lista registros de auditoría del ámbito autorizado ordenados por `createdAt DESC, id DESC`, con filtros, paginación y sanitización por rol. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `GET /api/audit-logs/:id` | Obtiene el detalle de un registro de auditoría por UUID v4 dentro del ámbito autorizado. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+
+- **Índices SQL (`AddAuditLogsQueryIndexes`):** la migración `1796125400000-AddAuditLogsQueryIndexes.ts` añade cinco índices compuestos con ordenamiento descendente sobre `audit_logs` y elimina los dos índices iniciales redundantes sin `id DESC`:
+  - `idx_audit_logs_org_created_id` (`organization_id`, `created_at DESC`, `id DESC`)
+  - `idx_audit_logs_created_id` (`created_at DESC`, `id DESC`)
+  - `idx_audit_logs_action_created_id` (`action`, `created_at DESC`, `id DESC`)
+  - `idx_audit_logs_entity_created_id` (`entity_type`, `entity_id`, `created_at DESC`, `id DESC`)
+  - `idx_audit_logs_actor_created_id` (`actor_user_id`, `created_at DESC`, `id DESC`)
+
+### Política de retención de `AuditLog` (MVP)
+
+- **Conservación en el MVP y retención mínima garantizada:** durante el MVP los registros de `audit_logs` se conservan **indefinidamente** (sin purga automática), fijando **365 días** como retención operativa mínima garantizada (`AUDIT_RETENTION_DAYS = 365`, constante interna y documental en `backend/src/modules/audit/audit.constants.ts`, no expuesta en Swagger/OpenAPI).
+- **Inmutabilidad append-only:** la aplicación no ejecuta `UPDATE` ni `DELETE` sobre `AuditLog` (ni por endpoints HTTP ni mediante cron jobs, workers, Redis o colas). Cualquier archivado a almacenamiento frío o purga por lotes posterior a los 365 días queda diferido fuera del MVP mediante procedimiento administrativo controlado.
+
+---
+
 ## Comandos del backend
 
 Todos los comandos se ejecutan desde el directorio `backend/` (o mediante `npm --prefix backend <comando>`):
