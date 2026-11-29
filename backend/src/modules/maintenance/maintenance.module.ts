@@ -7,6 +7,7 @@ import { Organization } from '../../database/entities/organization.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { MaintenanceScopeService } from './maintenance-scope.service.js';
+import { MaintenanceController } from './maintenance.controller.js';
 import { MaintenanceService } from './maintenance.service.js';
 
 @Module({
@@ -20,7 +21,7 @@ import { MaintenanceService } from './maintenance.service.js';
     ]),
     AuditModule,
   ],
-  controllers: [],
+  controllers: [MaintenanceController],
   providers: [MaintenanceScopeService, MaintenanceService],
   exports: [MaintenanceScopeService, MaintenanceService],
 })
