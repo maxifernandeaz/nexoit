@@ -1,6 +1,6 @@
 # SPEC 09 — Dashboard operativo
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01, SPEC 02, SPEC 03, SPEC 04, SPEC 05, SPEC 06, SPEC 07, SPEC 08
 > **Fecha:** 2026-11-29
 > **Objetivo:** Implementar en el backend el módulo de Dashboard Operativo (`/api/dashboard`) de solo lectura con agregaciones SQL consistentes sobre organizaciones, activos, tickets y mantenimiento preventivo, respetando el aislamiento multi-tenant y los permisos de los cinco roles.
@@ -325,18 +325,18 @@ El endpoint `GET /api/dashboard` exige JWT válido (`JwtAuthGuard`, `TenantConte
 
 ## Criterios de aceptación
 
-- [ ] Existe el módulo `backend/src/modules/dashboard/` registrado en `AppModule` con el endpoint de solo lectura `GET /api/dashboard`, sin nuevas entidades, tablas ni migraciones SQL.
-- [ ] `GET /api/dashboard` calcula todos los KPIs mediante agregaciones SQL (`COUNT(*)`, `COUNT(*) FILTER (WHERE ...)`) sin `::int` y sin cargar colecciones de entidades en memoria; las consultas (incluida la búsqueda opcional de `Organization` en sesión `MSP`) se ejecutan secuencialmente con `await` sobre el mismo `EntityManager` dentro de una transacción `REPEATABLE READ` con `SET TRANSACTION READ ONLY` como primera sentencia, sin advisory locks ni escrituras.
-- [ ] `dashboard-rules.ts` valida y convierte todos los contadores con `Number.isSafeInteger()` (`>= 0`), y `dashboard-response.dto.ts` define clases DTO concretas con `@ApiProperty` para la raíz y todos los objetos anidados.
-- [ ] Todos los registros con `deleted_at IS NOT NULL` en `organizations`, `assets`, `tickets` y `maintenance_tasks` quedan excluidos de los conteos, y las tablas hijas incluyen los filtros explícitos `msp_id` y `organization_id` correspondientes además del `INNER JOIN organizations`.
-- [ ] `PLATFORM_ADMIN` recibe `403 Forbidden`; `MSP_ADMIN` y `MSP_TECHNICIAN` en sesión `MSP` obtienen `scope: 'MSP'` y `organizations: { total, active, suspended }` (incluyendo `CLIENT` `SUSPENDED`) o `scope: 'CLIENT'` y `organizations: null` al filtrar por `?organizationId`.
-- [ ] En sesión `CLIENT`, ningún rol (`MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`) puede ampliar su ámbito mediante `mspId`; cualquier `?organizationId` distinto de `auth.orgId` responde `404 Not Found` y registra `auth.cross_tenant_denied` fuera de la transacción `READ ONLY`.
-- [ ] En sesión `MSP`, consultar `?organizationId` perteneciente a otra MSP o a una organización de tipo `MSP` responde `404 Not Found` y registra `auth.cross_tenant_denied` únicamente tras finalizar la transacción `READ ONLY`; si el UUID no existe o corresponde a una organización eliminada lógicamente, responde `404` sin registrar `auth.cross_tenant_denied`.
-- [ ] `CLIENT_USER` obtiene `assets` y `maintenance` de su `CLIENT`, pero sus KPIs de `tickets` (`total`, `open`, `unassigned`, `byStatus`, `byPriority`) contabilizan exclusivamente tickets donde `requesterId === auth.userId`.
-- [ ] `assets.unassigned` contabiliza activos no retirados (`status <> 'RETIRED'`, es decir `ACTIVE`, `IN_STOCK` o `IN_MAINTENANCE`) con `assignedUserId IS NULL`; `tickets.open`, `tickets.unassigned` y `tickets.byPriority` operan sobre `status IN ('OPEN', 'IN_PROGRESS', 'WAITING_CLIENT')`; `maintenance.overdue`, `maintenance.upcoming7d`, `maintenance.unassigned` y `maintenance.byPriority` se evalúan contra el mismo `now` UTC reflejado en `generatedAt`; todas las invariantes matemáticas del contrato se cumplen en E2E.
-- [ ] `DashboardController` no inyecta ni utiliza `DataSource`, `EntityManager` ni repositorios TypeORM directamente.
-- [ ] Existen `dashboard-rules.spec.ts`, `dashboard-scope.spec.ts` y `dashboard.service.spec.ts`, y no existen archivos `*.controller.spec.ts` ni `*.dto.spec.ts` en `backend/src/modules/dashboard/`.
-- [ ] `npx tsc --noEmit`, `npm run lint`, `npm test` y `npm run test:e2e` (incluyendo `backend/test/dashboard.e2e-spec.ts`) pasan sin errores contra `nexoit_test`, y `README.md` queda actualizado.
+- [x] Existe el módulo `backend/src/modules/dashboard/` registrado en `AppModule` con el endpoint de solo lectura `GET /api/dashboard`, sin nuevas entidades, tablas ni migraciones SQL.
+- [x] `GET /api/dashboard` calcula todos los KPIs mediante agregaciones SQL (`COUNT(*)`, `COUNT(*) FILTER (WHERE ...)`) sin `::int` y sin cargar colecciones de entidades en memoria; las consultas (incluida la búsqueda opcional de `Organization` en sesión `MSP`) se ejecutan secuencialmente con `await` sobre el mismo `EntityManager` dentro de una transacción `REPEATABLE READ` con `SET TRANSACTION READ ONLY` como primera sentencia, sin advisory locks ni escrituras.
+- [x] `dashboard-rules.ts` valida y convierte todos los contadores con `Number.isSafeInteger()` (`>= 0`), y `dashboard-response.dto.ts` define clases DTO concretas con `@ApiProperty` para la raíz y todos los objetos anidados.
+- [x] Todos los registros con `deleted_at IS NOT NULL` en `organizations`, `assets`, `tickets` y `maintenance_tasks` quedan excluidos de los conteos, y las tablas hijas incluyen los filtros explícitos `msp_id` y `organization_id` correspondientes además del `INNER JOIN organizations`.
+- [x] `PLATFORM_ADMIN` recibe `403 Forbidden`; `MSP_ADMIN` y `MSP_TECHNICIAN` en sesión `MSP` obtienen `scope: 'MSP'` y `organizations: { total, active, suspended }` (incluyendo `CLIENT` `SUSPENDED`) o `scope: 'CLIENT'` y `organizations: null` al filtrar por `?organizationId`.
+- [x] En sesión `CLIENT`, ningún rol (`MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`) puede ampliar su ámbito mediante `mspId`; cualquier `?organizationId` distinto de `auth.orgId` responde `404 Not Found` y registra `auth.cross_tenant_denied` fuera de la transacción `READ ONLY`.
+- [x] En sesión `MSP`, consultar `?organizationId` perteneciente a otra MSP o a una organización de tipo `MSP` responde `404 Not Found` y registra `auth.cross_tenant_denied` únicamente tras finalizar la transacción `READ ONLY`; si el UUID no existe o corresponde a una organización eliminada lógicamente, responde `404` sin registrar `auth.cross_tenant_denied`.
+- [x] `CLIENT_USER` obtiene `assets` y `maintenance` de su `CLIENT`, pero sus KPIs de `tickets` (`total`, `open`, `unassigned`, `byStatus`, `byPriority`) contabilizan exclusivamente tickets donde `requesterId === auth.userId`.
+- [x] `assets.unassigned` contabiliza activos no retirados (`status <> 'RETIRED'`, es decir `ACTIVE`, `IN_STOCK` o `IN_MAINTENANCE`) con `assignedUserId IS NULL`; `tickets.open`, `tickets.unassigned` y `tickets.byPriority` operan sobre `status IN ('OPEN', 'IN_PROGRESS', 'WAITING_CLIENT')`; `maintenance.overdue`, `maintenance.upcoming7d`, `maintenance.unassigned` y `maintenance.byPriority` se evalúan contra el mismo `now` UTC reflejado en `generatedAt`; todas las invariantes matemáticas del contrato se cumplen en E2E.
+- [x] `DashboardController` no inyecta ni utiliza `DataSource`, `EntityManager` ni repositorios TypeORM directamente.
+- [x] Existen `dashboard-rules.spec.ts`, `dashboard-scope.spec.ts` y `dashboard.service.spec.ts`, y no existen archivos `*.controller.spec.ts` ni `*.dto.spec.ts` en `backend/src/modules/dashboard/`.
+- [x] `npx tsc --noEmit`, `npm run lint`, `npm test` y `npm run test:e2e` (incluyendo `backend/test/dashboard.e2e-spec.ts`) pasan sin errores contra `nexoit_test`, y `README.md` queda actualizado.
 
 ## Decisiones tomadas y descartadas
 
