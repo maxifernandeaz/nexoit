@@ -13,7 +13,13 @@ import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import { Asset } from '../../database/entities/asset.entity.js';
-import { OrganizationType, Role, TicketStatus } from '../../database/entities/enums.js';
+import {
+  MaintenanceStatus,
+  OrganizationType,
+  Role,
+  TicketStatus,
+} from '../../database/entities/enums.js';
+import { MaintenanceTask } from '../../database/entities/maintenance-task.entity.js';
 import { Ticket } from '../../database/entities/ticket.entity.js';
 import { Invitation } from '../../database/entities/invitation.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
@@ -388,6 +394,14 @@ export class UsersService {
                 'membership_deactivated',
                 context,
               );
+              await this.unassignMaintenanceTasksForUserInMsp(
+                manager,
+                auth,
+                targetUserId,
+                targetOrg.id,
+                'membership_deactivated',
+                context,
+              );
             }
 
             const affectedOrgIds = await this.resolveAffectedOrganizationIds(
@@ -654,6 +668,14 @@ export class UsersService {
               'user_deleted',
               context,
             );
+            await this.unassignMaintenanceTasksForUserInMsp(
+              manager,
+              auth,
+              targetUserId,
+              mspId,
+              'user_deleted',
+              context,
+            );
           }
 
           await manager
@@ -814,6 +836,58 @@ export class UsersService {
           organizationId: ticket.organizationId,
           metadata: {
             code: ticket.code,
+            previousAssignedToId: targetUserId,
+            reason,
+          },
+          ipAddress: context?.ipAddress ?? null,
+          userAgent: context?.userAgent ?? null,
+        },
+        manager,
+      );
+    }
+  }
+
+  private async unassignMaintenanceTasksForUserInMsp(
+    manager: EntityManager,
+    auth: AuthContext,
+    targetUserId: string,
+    mspId: string,
+    reason: 'user_deleted' | 'membership_deactivated',
+    context?: UserRequestContext,
+  ): Promise<void> {
+    const maintenanceRepo = manager.getRepository(MaintenanceTask);
+    const eligibleTasks = await maintenanceRepo.find({
+      where: {
+        mspId,
+        assignedToId: targetUserId,
+        status: In([
+          MaintenanceStatus.SCHEDULED,
+          MaintenanceStatus.IN_PROGRESS,
+        ]),
+      },
+      withDeleted: false,
+      order: { id: 'ASC' },
+    });
+
+    if (eligibleTasks.length === 0) {
+      return;
+    }
+
+    await maintenanceRepo.update(
+      { id: In(eligibleTasks.map((task) => task.id)) },
+      { assignedToId: null },
+    );
+
+    for (const task of eligibleTasks) {
+      await this.auditService.record(
+        {
+          action: 'maintenance.unassigned',
+          entityType: 'MaintenanceTask',
+          entityId: task.id,
+          actorUserId: auth.userId,
+          organizationId: task.organizationId,
+          metadata: {
+            code: task.code,
             previousAssignedToId: targetUserId,
             reason,
           },

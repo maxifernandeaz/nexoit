@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Asset } from '../../database/entities/asset.entity.js';
 import { Invitation } from '../../database/entities/invitation.entity.js';
+import { MaintenanceTask } from '../../database/entities/maintenance-task.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
@@ -26,6 +27,7 @@ import { UsersService } from './users.service.js';
       RefreshToken,
       Asset,
       Ticket,
+      MaintenanceTask,
     ]),
     AuditModule,
     AuthModule,

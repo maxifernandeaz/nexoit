@@ -25,6 +25,8 @@ export const CANNOT_DELETE_HAS_ASSETS_MESSAGE =
   'No se puede eliminar la organización porque tiene activos de inventario no eliminados';
 export const CANNOT_DELETE_HAS_TICKETS_MESSAGE =
   'No se puede eliminar la organización porque tiene tickets asociados no eliminados';
+export const CANNOT_DELETE_HAS_MAINTENANCE_TASKS_MESSAGE =
+  'No se puede eliminar la organización porque tiene tareas de mantenimiento asociadas no eliminadas';
 export const AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE =
   'Debe indicar al menos un campo editable';
 export const NULL_FIELDS_NOT_ALLOWED_MESSAGE =
