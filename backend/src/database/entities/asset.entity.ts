@@ -12,6 +12,7 @@ import {
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 import { AssetCategory, AssetStatus } from './enums.js';
+import { MaintenanceTask } from './maintenance-task.entity.js';
 import { Organization } from './organization.entity.js';
 import { Ticket } from './ticket.entity.js';
 import { User } from './user.entity.js';
@@ -100,4 +101,7 @@ export class Asset {
 
   @OneToMany(() => Ticket, (ticket) => ticket.asset)
   tickets: Relation<Ticket[]>;
+
+  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.asset)
+  maintenanceTasks: Relation<MaintenanceTask[]>;
 }

@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Asset } from './entities/asset.entity.js';
 import { AuditLog } from './entities/audit-log.entity.js';
 import { Invitation } from './entities/invitation.entity.js';
+import { MaintenanceTask } from './entities/maintenance-task.entity.js';
 import { Membership } from './entities/membership.entity.js';
 import { Organization } from './entities/organization.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
@@ -13,6 +14,7 @@ import { User } from './entities/user.entity.js';
 import { Init1794962942375 } from './migrations/1794962942375-Init.js';
 import { CreateAssets1795866200000 } from './migrations/1795866200000-CreateAssets.js';
 import { CreateTickets1795952600000 } from './migrations/1795952600000-CreateTickets.js';
+import { CreateMaintenanceTasks1796039000000 } from './migrations/1796039000000-CreateMaintenanceTasks.js';
 
 @Global()
 @Module({
@@ -34,11 +36,13 @@ import { CreateTickets1795952600000 } from './migrations/1795952600000-CreateTic
           Asset,
           Ticket,
           TicketComment,
+          MaintenanceTask,
         ],
         migrations: [
           Init1794962942375,
           CreateAssets1795866200000,
           CreateTickets1795952600000,
+          CreateMaintenanceTasks1796039000000,
         ],
         synchronize: false,
         migrationsRun: false,

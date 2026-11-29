@@ -63,6 +63,8 @@ describe('SessionService', () => {
     requestedTickets: [],
     assignedTickets: [],
     ticketComments: [],
+    createdMaintenanceTasks: [],
+    assignedMaintenanceTasks: [],
   };
 
   const platformAdminUser: User = {
@@ -89,6 +91,7 @@ describe('SessionService', () => {
     auditLogs: [],
     assets: [],
     tickets: [],
+    maintenanceTasks: [],
   };
 
   const clientOrg: Organization = {
@@ -109,6 +112,7 @@ describe('SessionService', () => {
     auditLogs: [],
     assets: [],
     tickets: [],
+    maintenanceTasks: [],
   };
 
   describe('Precedencia de Membership (Cuatro ejemplos de la Spec 01)', () => {
