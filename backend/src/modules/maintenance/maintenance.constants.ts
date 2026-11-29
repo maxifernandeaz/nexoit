@@ -60,8 +60,6 @@ export const CANCELLATION_REASON_ONLY_WHEN_CANCELLED_MESSAGE =
   'cancellationReason solo puede establecerse cuando el estado resultante es CANCELLED';
 export const AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE =
   'Debe indicar al menos un campo editable';
-export const NON_NULLABLE_CREATE_MAINTENANCE_FIELDS_MESSAGE =
-  'Los campos title y scheduledAt no pueden ser null';
 export const NON_NULLABLE_UPDATE_MAINTENANCE_FIELDS_MESSAGE =
   'Los campos title, status, priority, frequency y scheduledAt no pueden ser null';
 export const UNASSIGNED_AND_ASSIGNED_TO_MUTUALLY_EXCLUSIVE_MESSAGE =

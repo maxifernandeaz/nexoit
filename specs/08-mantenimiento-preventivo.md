@@ -1,6 +1,6 @@
 # SPEC 08 — Mantenimiento preventivo por empresa cliente
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01, SPEC 02, SPEC 03, SPEC 04, SPEC 05, SPEC 06
 > **Fecha:** 2026-11-29
 > **Objetivo:** Implementar en el backend el módulo de mantenimiento preventivo (`/api/maintenance`), la entidad `MaintenanceTask` con su migración SQL versionada, numeración secuencial y recurrencia por MSP, y la integración transaccional con activos, usuarios y organizaciones.
@@ -480,20 +480,20 @@ Todas las mutaciones exitosas emiten auditoría dentro de la misma transacción 
 
 ## Criterios de aceptación
 
-- [ ] La migración SQL `CreateMaintenanceTasks` aplica y revierte (`down`) limpiamente contra PostgreSQL 17 creando enums, tabla, FKs `ON DELETE RESTRICT`, los 7 `CHECK` constraints y los 3 índices únicos (`uq_maintenance_tasks_msp_id_task_number`, `uq_maintenance_tasks_msp_id_code`, `uq_maintenance_tasks_previous_task_id`), dejando `npm run migration:show` sin pendientes.
-- [ ] `PLATFORM_ADMIN` recibe `403` en todos los endpoints de `/api/maintenance`; `CLIENT_ADMIN` y `CLIENT_USER` pueden consultar (`GET`) tareas de su `CLIENT` y reciben `403` en `POST`, `PATCH` y `DELETE`; `MSP_TECHNICIAN` opera `POST`, `GET` y `PATCH` sobre su MSP y recibe `403` en `DELETE`.
-- [ ] `MSP_ADMIN` puede ejecutar `DELETE /api/maintenance/:id` en cualquier estado (incluidos `COMPLETED` y `CANCELLED`), fijando `deletedAt` sin romper `previousTaskId` de tareas sucesoras ni reutilizar `taskNumber`/`code`.
-- [ ] En sesión `CLIENT` de `MSP_*`, `organizationId` es opcional en `POST` y `GET` (usa `auth.orgId` por defecto y responde `404` + `auth.cross_tenant_denied` si difiere); acceso a recursos de otra MSP responde `404` + `auth.cross_tenant_denied`; mutaciones sobre `CLIENT` `SUSPENDED` responden `409`.
-- [ ] `POST /api/maintenance` genera `taskNumber` secuencial por MSP y `code` `MNT-XXXX` sin colisiones bajo concurrencia; `GET /api/maintenance` ordena por `scheduledAt ASC, id ASC`.
-- [ ] `scheduledAt` acepta fechas ISO 8601 válidas pasadas o futuras en UTC, y solo puede modificarse en `PATCH` cuando el estado resultante es `SCHEDULED` (`409` en `IN_PROGRESS` o estados terminales).
-- [ ] `completionNotes` solo se acepta no nulo con estado resultante `COMPLETED` y `cancellationReason` solo con estado resultante `CANCELLED` (`400` en otro caso); `COMPLETED` y `CANCELLED` rechazan cualquier `PATCH` posterior con `409 Conflict`.
-- [ ] Al transicionar una tarea con `frequency !== NONE` a `COMPLETED`, se crea exactamente una nueva tarea `SCHEDULED` en la misma transacción con `previousTaskId`, `scheduledAt` desplazado en UTC con clamping mensual, limpieza defensiva de `assetId`/`assignedToId` no vigentes, evento `maintenance.recurred` en `AuditLog` y respuesta de `PATCH` devolviendo la tarea actualizada.
-- [ ] `?overdue=true|false` y `isOverdue` se evalúan con el mismo `now` UTC por request (`scheduledAt < now AND status IN ('SCHEDULED', 'IN_PROGRESS')`); `unassigned` y `overdue` rechazan valores no booleanos con `400`.
-- [ ] `PATCH` sin cambios efectivos responde `200 OK` como `no-op` sin `save`, sin recurrencia ni auditoría; `null` explícito en campos no anulables responde `400`.
-- [ ] `UsersService` desasigna `assignedToId = null` en tareas `SCHEDULED`/`IN_PROGRESS` no eliminadas (independiente de `actorRole`) y audita `maintenance.unassigned`, preservando intactas las tareas `COMPLETED`/`CANCELLED` y `createdByUserId`.
-- [ ] `DELETE /api/organizations/:id` responde `409 Conflict` si la `CLIENT` (o `MSP` con hijas) posee tareas con `deletedAt IS NULL`.
-- [ ] No existen archivos `*.controller.spec.ts` ni `*.dto.spec.ts` en `backend/src/modules/maintenance/`.
-- [ ] `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e` (incluidos `database-constraints.e2e-spec.ts`, `maintenance.e2e-spec.ts` y `maintenance-concurrency.e2e-spec.ts`) y `npm run migration:show` pasan sin errores contra `nexoit_test`.
+- [x] La migración SQL `CreateMaintenanceTasks` aplica y revierte (`down`) limpiamente contra PostgreSQL 17 creando enums, tabla, FKs `ON DELETE RESTRICT`, los 7 `CHECK` constraints y los 3 índices únicos (`uq_maintenance_tasks_msp_id_task_number`, `uq_maintenance_tasks_msp_id_code`, `uq_maintenance_tasks_previous_task_id`), dejando `npm run migration:show` sin pendientes.
+- [x] `PLATFORM_ADMIN` recibe `403` en todos los endpoints de `/api/maintenance`; `CLIENT_ADMIN` y `CLIENT_USER` pueden consultar (`GET`) tareas de su `CLIENT` y reciben `403` en `POST`, `PATCH` y `DELETE`; `MSP_TECHNICIAN` opera `POST`, `GET` y `PATCH` sobre su MSP y recibe `403` en `DELETE`.
+- [x] `MSP_ADMIN` puede ejecutar `DELETE /api/maintenance/:id` en cualquier estado (incluidos `COMPLETED` y `CANCELLED`), fijando `deletedAt` sin romper `previousTaskId` de tareas sucesoras ni reutilizar `taskNumber`/`code`.
+- [x] En sesión `CLIENT` de `MSP_*`, `organizationId` es opcional en `POST` y `GET` (usa `auth.orgId` por defecto y responde `404` + `auth.cross_tenant_denied` si difiere); acceso a recursos de otra MSP responde `404` + `auth.cross_tenant_denied`; mutaciones sobre `CLIENT` `SUSPENDED` responden `409`.
+- [x] `POST /api/maintenance` genera `taskNumber` secuencial por MSP y `code` `MNT-XXXX` sin colisiones bajo concurrencia; `GET /api/maintenance` ordena por `scheduledAt ASC, id ASC`.
+- [x] `scheduledAt` acepta fechas ISO 8601 válidas pasadas o futuras en UTC, y solo puede modificarse en `PATCH` cuando el estado resultante es `SCHEDULED` (`409` en `IN_PROGRESS` o estados terminales).
+- [x] `completionNotes` solo se acepta no nulo con estado resultante `COMPLETED` y `cancellationReason` solo con estado resultante `CANCELLED` (`400` en otro caso); `COMPLETED` y `CANCELLED` rechazan cualquier `PATCH` posterior con `409 Conflict`.
+- [x] Al transicionar una tarea con `frequency !== NONE` a `COMPLETED`, se crea exactamente una nueva tarea `SCHEDULED` en la misma transacción con `previousTaskId`, `scheduledAt` desplazado en UTC con clamping mensual, limpieza defensiva de `assetId`/`assignedToId` no vigentes, evento `maintenance.recurred` en `AuditLog` y respuesta de `PATCH` devolviendo la tarea actualizada.
+- [x] `?overdue=true|false` y `isOverdue` se evalúan con el mismo `now` UTC por request (`scheduledAt < now AND status IN ('SCHEDULED', 'IN_PROGRESS')`); `unassigned` y `overdue` rechazan valores no booleanos con `400`.
+- [x] `PATCH` sin cambios efectivos responde `200 OK` como `no-op` sin `save`, sin recurrencia ni auditoría; `null` explícito en campos no anulables responde `400`.
+- [x] `UsersService` desasigna `assignedToId = null` en tareas `SCHEDULED`/`IN_PROGRESS` no eliminadas (independiente de `actorRole`) y audita `maintenance.unassigned`, preservando intactas las tareas `COMPLETED`/`CANCELLED` y `createdByUserId`.
+- [x] `DELETE /api/organizations/:id` responde `409 Conflict` si la `CLIENT` (o `MSP` con hijas) posee tareas con `deletedAt IS NULL`.
+- [x] No existen archivos `*.controller.spec.ts` ni `*.dto.spec.ts` en `backend/src/modules/maintenance/`.
+- [x] `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run test:e2e` (incluidos `database-constraints.e2e-spec.ts`, `maintenance.e2e-spec.ts` y `maintenance-concurrency.e2e-spec.ts`) y `npm run migration:show` pasan sin errores contra `nexoit_test`.
 
 ## Decisiones tomadas y descartadas
 
