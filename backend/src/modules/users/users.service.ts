@@ -13,7 +13,8 @@ import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import { Asset } from '../../database/entities/asset.entity.js';
-import { OrganizationType, Role } from '../../database/entities/enums.js';
+import { OrganizationType, Role, TicketStatus } from '../../database/entities/enums.js';
+import { Ticket } from '../../database/entities/ticket.entity.js';
 import { Invitation } from '../../database/entities/invitation.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
@@ -378,6 +379,17 @@ export class UsersService {
               );
             }
 
+            if (targetOrg.type === OrganizationType.MSP) {
+              await this.unassignTicketsForUserInMsp(
+                manager,
+                auth,
+                targetUserId,
+                targetOrg.id,
+                'membership_deactivated',
+                context,
+              );
+            }
+
             const affectedOrgIds = await this.resolveAffectedOrganizationIds(
               manager,
               targetUserId,
@@ -633,6 +645,17 @@ export class UsersService {
             context,
           );
 
+          if (mspId && inScopeOrgIds.has(mspId)) {
+            await this.unassignTicketsForUserInMsp(
+              manager,
+              auth,
+              targetUserId,
+              mspId,
+              'user_deleted',
+              context,
+            );
+          }
+
           await manager
             .getRepository(Invitation)
             .createQueryBuilder()
@@ -740,6 +763,58 @@ export class UsersService {
           organizationId: asset.organizationId,
           metadata: {
             previousAssignedUserId: targetUserId,
+            reason,
+          },
+          ipAddress: context?.ipAddress ?? null,
+          userAgent: context?.userAgent ?? null,
+        },
+        manager,
+      );
+    }
+  }
+
+  private async unassignTicketsForUserInMsp(
+    manager: EntityManager,
+    auth: AuthContext,
+    targetUserId: string,
+    mspId: string,
+    reason: 'user_deleted' | 'membership_deactivated',
+    context?: UserRequestContext,
+  ): Promise<void> {
+    const ticketRepo = manager.getRepository(Ticket);
+    const assignedTickets = await ticketRepo.find({
+      where: {
+        mspId,
+        assignedToId: targetUserId,
+      },
+      withDeleted: false,
+      order: { id: 'ASC' },
+    });
+
+    const eligibleTickets = assignedTickets.filter(
+      (ticket) => ticket.status !== TicketStatus.CLOSED,
+    );
+
+    if (eligibleTickets.length === 0) {
+      return;
+    }
+
+    await ticketRepo.update(
+      { id: In(eligibleTickets.map((ticket) => ticket.id)) },
+      { assignedToId: null },
+    );
+
+    for (const ticket of eligibleTickets) {
+      await this.auditService.record(
+        {
+          action: 'ticket.unassigned',
+          entityType: 'Ticket',
+          entityId: ticket.id,
+          actorUserId: auth.userId,
+          organizationId: ticket.organizationId,
+          metadata: {
+            code: ticket.code,
+            previousAssignedToId: targetUserId,
             reason,
           },
           ipAddress: context?.ipAddress ?? null,

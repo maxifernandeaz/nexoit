@@ -23,6 +23,7 @@ import {
 import { Asset } from '../../database/entities/asset.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
+import { Ticket } from '../../database/entities/ticket.entity.js';
 import { AuditService } from '../audit/audit.service.js';
 import { SessionService } from '../auth/session.service.js';
 import {
@@ -30,6 +31,7 @@ import {
   CANNOT_DELETE_HAS_ACTIVE_MEMBERSHIPS_MESSAGE,
   CANNOT_DELETE_HAS_ASSETS_MESSAGE,
   CANNOT_DELETE_HAS_CLIENTS_MESSAGE,
+  CANNOT_DELETE_HAS_TICKETS_MESSAGE,
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
   escapeLikePattern,
@@ -801,6 +803,7 @@ export class OrganizationsService {
 
             await this.assertNoActiveMemberships(manager, reloadedOrgIds);
             await this.assertNoNonDeletedAssets(manager, reloadedOrgIds);
+            await this.assertNoNonDeletedTickets(manager, reloadedOrgIds);
 
             const previousStatus = target.status;
             target.deletedAt = new Date();
@@ -858,6 +861,7 @@ export class OrganizationsService {
 
           await this.assertNoActiveMemberships(manager, [target.id]);
           await this.assertNoNonDeletedAssets(manager, [target.id]);
+          await this.assertNoNonDeletedTickets(manager, [target.id]);
 
           const previousStatus = target.status;
           target.deletedAt = new Date();
@@ -924,6 +928,32 @@ export class OrganizationsService {
       throw new ConflictException({
         statusCode: 409,
         message: CANNOT_DELETE_HAS_ASSETS_MESSAGE,
+      });
+    }
+  }
+
+  private async assertNoNonDeletedTickets(
+    manager: EntityManager,
+    organizationIds: string[],
+  ): Promise<void> {
+    if (organizationIds.length === 0) {
+      return;
+    }
+
+    const nonDeletedTicketsCount = await manager
+      .getRepository(Ticket)
+      .createQueryBuilder('ticket')
+      .where('ticket.deletedAt IS NULL')
+      .andWhere(
+        '(ticket.organizationId IN (:...orgIds) OR ticket.mspId IN (:...orgIds))',
+        { orgIds: organizationIds },
+      )
+      .getCount();
+
+    if (nonDeletedTicketsCount > 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: CANNOT_DELETE_HAS_TICKETS_MESSAGE,
       });
     }
   }
