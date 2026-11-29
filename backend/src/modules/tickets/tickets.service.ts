@@ -398,13 +398,6 @@ export class TicketsService {
   ): Promise<TicketResponseDto> {
     validateUpdateTicketPayload(dto);
 
-    const initialTicket = await this.ticketsScopeService.resolveTicketAccess(
-      auth,
-      ticketId,
-      { requireActiveOrg: true },
-      context,
-    );
-
     const buildLockKeys = (
       mspId: string,
       orgId: string,
@@ -433,17 +426,25 @@ export class TicketsService {
       return keys;
     };
 
-    const initialLockKeys = buildLockKeys(
-      initialTicket.mspId,
-      initialTicket.organizationId,
-      initialTicket.assignedToId,
-      dto.assignedToId,
-      dto.assetId,
-    );
-
     return runWithTransactionRetry(
-      () =>
-        this.dataSource.transaction(async (manager) => {
+      async () => {
+        const candidateTicket =
+          await this.ticketsScopeService.resolveTicketAccess(
+            auth,
+            ticketId,
+            { requireActiveOrg: true },
+            context,
+          );
+
+        const initialLockKeys = buildLockKeys(
+          candidateTicket.mspId,
+          candidateTicket.organizationId,
+          candidateTicket.assignedToId,
+          dto.assignedToId,
+          dto.assetId,
+        );
+
+        return this.dataSource.transaction(async (manager) => {
           await acquireAdvisoryLocks(manager, initialLockKeys);
 
           const ticketRepo = manager.getRepository(Ticket);
@@ -465,7 +466,7 @@ export class TicketsService {
             dto.assetId,
           );
 
-          if (!this.areLockSetsEqual(initialLockKeys, requiredLockKeys)) {
+          if (!this.areLockKeysCovered(initialLockKeys, requiredLockKeys)) {
             throw new LockSetChangedError();
           }
 
@@ -668,7 +669,8 @@ export class TicketsService {
             savedTicket.id,
           );
           return this.toTicketResponseDto(loaded);
-        }),
+        });
+      },
       { isRetryable: isRetryableTicketError },
     );
   }
@@ -1118,6 +1120,14 @@ export class TicketsService {
       isInternal: comment.isInternal,
       createdAt: comment.createdAt.toISOString(),
     };
+  }
+
+  private areLockKeysCovered(acquired: string[], required: string[]): boolean {
+    const acquiredSet = new Set(acquired);
+    for (const key of required) {
+      if (!acquiredSet.has(key)) return false;
+    }
+    return true;
   }
 
   private areLockSetsEqual(a: string[], b: string[]): boolean {
