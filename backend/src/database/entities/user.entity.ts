@@ -11,6 +11,7 @@ import type { Relation } from 'typeorm';
 import { Asset } from './asset.entity.js';
 import { AuditLog } from './audit-log.entity.js';
 import { Invitation } from './invitation.entity.js';
+import { MaintenanceTask } from './maintenance-task.entity.js';
 import { Membership } from './membership.entity.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { TicketComment } from './ticket-comment.entity.js';
@@ -81,4 +82,10 @@ export class User {
 
   @OneToMany(() => TicketComment, (comment) => comment.author)
   ticketComments: Relation<TicketComment[]>;
+
+  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.createdBy)
+  createdMaintenanceTasks: Relation<MaintenanceTask[]>;
+
+  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.assignedTo)
+  assignedMaintenanceTasks: Relation<MaintenanceTask[]>;
 }

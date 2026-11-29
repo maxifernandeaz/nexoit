@@ -5,6 +5,9 @@ import dataSource from '../src/database/data-source.js';
 import {
   AssetCategory,
   AssetStatus,
+  MaintenanceFrequency,
+  MaintenancePriority,
+  MaintenanceStatus,
   OrganizationType,
   Role,
   TicketCategory,
@@ -675,6 +678,555 @@ describe('Restricciones de base de datos (e2e)', () => {
       );
       expect(mspOrgErr.code).toBe('23503');
       expect(mspOrgErr.constraint).toBe('FK_tickets_msp_id');
+    } finally {
+      await queryRunner.rollbackTransaction();
+      await queryRunner.release();
+    }
+  });
+
+  it('valida los 7 CHECKs de maintenance_tasks (23514)', async () => {
+    const queryRunner = ds.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const { mspId, clientId, userId } = await seedOrgAndUserInTx(queryRunner);
+
+      const taskNumZeroErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_num_zero',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)`,
+            [
+              mspId,
+              clientId,
+              0,
+              'MNT-0000',
+              'Tarea inválida',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(taskNumZeroErr.code).toBe('23514');
+      expect(taskNumZeroErr.constraint).toBe('maintenance_tasks_task_number_check');
+
+      const sameMspOrgErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_same_msp_org',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)`,
+            [
+              mspId,
+              mspId,
+              1,
+              'MNT-0001',
+              'Tarea sobre MSP',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(sameMspOrgErr.code).toBe('23514');
+      expect(sameMspOrgErr.constraint).toBe(
+        'maintenance_tasks_msp_org_distinct_check',
+      );
+
+      const completedWithoutAtErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_completed_without_at',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "completed_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NULL, $9)`,
+            [
+              mspId,
+              clientId,
+              2,
+              'MNT-0002',
+              'Completada sin fecha',
+              MaintenanceStatus.COMPLETED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(completedWithoutAtErr.code).toBe('23514');
+      expect(completedWithoutAtErr.constraint).toBe(
+        'maintenance_tasks_completed_at_status_check',
+      );
+
+      const scheduledWithCompletedAtErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_scheduled_with_completed_at',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "completed_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9)`,
+            [
+              mspId,
+              clientId,
+              3,
+              'MNT-0003',
+              'Programada con completed_at',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(scheduledWithCompletedAtErr.code).toBe('23514');
+      expect(scheduledWithCompletedAtErr.constraint).toBe(
+        'maintenance_tasks_completed_at_status_check',
+      );
+
+      const cancelledWithoutAtErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_cancelled_without_at',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "cancelled_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NULL, $9)`,
+            [
+              mspId,
+              clientId,
+              4,
+              'MNT-0004',
+              'Cancelada sin fecha',
+              MaintenanceStatus.CANCELLED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(cancelledWithoutAtErr.code).toBe('23514');
+      expect(cancelledWithoutAtErr.constraint).toBe(
+        'maintenance_tasks_cancelled_at_status_check',
+      );
+
+      const scheduledWithCancelledAtErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_scheduled_with_cancelled_at',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "cancelled_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9)`,
+            [
+              mspId,
+              clientId,
+              5,
+              'MNT-0005',
+              'Programada con cancelled_at',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(scheduledWithCancelledAtErr.code).toBe('23514');
+      expect(scheduledWithCancelledAtErr.constraint).toBe(
+        'maintenance_tasks_cancelled_at_status_check',
+      );
+
+      const notesOnNonCompletedErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_notes_non_completed',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "completion_notes", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9, $10)`,
+            [
+              mspId,
+              clientId,
+              6,
+              'MNT-0006',
+              'Notas sin completar',
+              MaintenanceStatus.IN_PROGRESS,
+              MaintenancePriority.HIGH,
+              MaintenanceFrequency.NONE,
+              'Nota inválida',
+              userId,
+            ],
+          );
+        },
+      );
+      expect(notesOnNonCompletedErr.code).toBe('23514');
+      expect(notesOnNonCompletedErr.constraint).toBe(
+        'maintenance_tasks_completion_notes_status_check',
+      );
+
+      const reasonOnNonCancelledErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_reason_non_cancelled',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "completed_at", "cancellation_reason", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9, $10)`,
+            [
+              mspId,
+              clientId,
+              7,
+              'MNT-0007',
+              'Motivo en completada',
+              MaintenanceStatus.COMPLETED,
+              MaintenancePriority.HIGH,
+              MaintenanceFrequency.NONE,
+              'Motivo inválido',
+              userId,
+            ],
+          );
+        },
+      );
+      expect(reasonOnNonCancelledErr.code).toBe('23514');
+      expect(reasonOnNonCancelledErr.constraint).toBe(
+        'maintenance_tasks_cancellation_reason_status_check',
+      );
+
+      const selfId = randomUUID();
+      const selfRefErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_mnt_self_previous',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("id", "msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "previous_task_id", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $1, $10)`,
+            [
+              selfId,
+              mspId,
+              clientId,
+              8,
+              'MNT-0008',
+              'Auto-referencia',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.LOW,
+              MaintenanceFrequency.MONTHLY,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(selfRefErr.code).toBe('23514');
+      expect(selfRefErr.constraint).toBe(
+        'maintenance_tasks_previous_task_distinct_check',
+      );
+    } finally {
+      await queryRunner.rollbackTransaction();
+      await queryRunner.release();
+    }
+  });
+
+  it('valida índices únicos de maintenance_tasks (23505) incluso tras deleted_at y entre MSPs distintas', async () => {
+    const queryRunner = ds.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const { mspId, clientId, userId } = await seedOrgAndUserInTx(queryRunner);
+
+      const msp2Id = randomUUID();
+      const client2Id = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type")
+         VALUES ($1, $2, $3, $4)`,
+        [msp2Id, 'MSP 2 MNT', `msp2-mnt-${msp2Id.slice(0, 8)}`, OrganizationType.MSP],
+      );
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [client2Id, 'Client 2 MNT', `client2-mnt-${client2Id.slice(0, 8)}`, OrganizationType.CLIENT, msp2Id],
+      );
+
+      const firstTaskId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "maintenance_tasks" ("id", "msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "completed_at", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW(), $10)`,
+        [
+          firstTaskId,
+          mspId,
+          clientId,
+          1,
+          'MNT-0001',
+          'Preventivo 1',
+          MaintenanceStatus.COMPLETED,
+          MaintenancePriority.MEDIUM,
+          MaintenanceFrequency.MONTHLY,
+          userId,
+        ],
+      );
+
+      // Baja lógica NO libera task_number ni code dentro de la misma MSP
+      await queryRunner.manager.query(
+        `UPDATE "maintenance_tasks" SET "deleted_at" = NOW() WHERE "id" = $1`,
+        [firstTaskId],
+      );
+
+      const dupNumErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_dup_mnt_number',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)`,
+            [
+              mspId,
+              clientId,
+              1,
+              'MNT-9999',
+              'Dup task_number',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(dupNumErr.code).toBe('23505');
+      expect(dupNumErr.constraint).toBe('uq_maintenance_tasks_msp_id_task_number');
+
+      const dupCodeErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_dup_mnt_code',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)`,
+            [
+              mspId,
+              clientId,
+              2,
+              'MNT-0001',
+              'Dup code',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.NONE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(dupCodeErr.code).toBe('23505');
+      expect(dupCodeErr.constraint).toBe('uq_maintenance_tasks_msp_id_code');
+
+      // Múltiples tareas con previous_task_id NULL permitidas, pero no duplicar el mismo previous_task_id
+      await queryRunner.manager.query(
+        `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "previous_task_id", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9, $10)`,
+        [
+          mspId,
+          clientId,
+          2,
+          'MNT-0002',
+          'Sucesora 1',
+          MaintenanceStatus.SCHEDULED,
+          MaintenancePriority.MEDIUM,
+          MaintenanceFrequency.MONTHLY,
+          firstTaskId,
+          userId,
+        ],
+      );
+
+      const dupPrevErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_dup_mnt_prev',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "previous_task_id", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9, $10)`,
+            [
+              mspId,
+              clientId,
+              3,
+              'MNT-0003',
+              'Sucesora duplicada',
+              MaintenanceStatus.SCHEDULED,
+              MaintenancePriority.MEDIUM,
+              MaintenanceFrequency.MONTHLY,
+              firstTaskId,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(dupPrevErr.code).toBe('23505');
+      expect(dupPrevErr.constraint).toBe('uq_maintenance_tasks_previous_task_id');
+
+      // Otra MSP sí puede usar task_number = 1 y code = 'MNT-0001'
+      await queryRunner.manager.query(
+        `INSERT INTO "maintenance_tasks" ("msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9)`,
+        [
+          msp2Id,
+          client2Id,
+          1,
+          'MNT-0001',
+          'Preventivo MSP 2',
+          MaintenanceStatus.SCHEDULED,
+          MaintenancePriority.MEDIUM,
+          MaintenanceFrequency.NONE,
+          userId,
+        ],
+      );
+    } finally {
+      await queryRunner.rollbackTransaction();
+      await queryRunner.release();
+    }
+  });
+
+  it('valida FKs ON DELETE RESTRICT (23503) en maintenance_tasks', async () => {
+    const queryRunner = ds.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const { mspId, clientId, userId } = await seedOrgAndUserInTx(queryRunner);
+
+      const technicianId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "users" ("id", "email", "password_hash", "full_name")
+         VALUES ($1, $2, 'hash', 'MNT Tech FK')`,
+        [technicianId, `mnt-tech-${technicianId.slice(0, 8)}@example.test`],
+      );
+
+      const assetId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "assets" ("id", "organization_id", "name", "category", "status")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [assetId, clientId, 'UPS FK', AssetCategory.OTHER, AssetStatus.IN_STOCK],
+      );
+
+      const firstTaskId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "maintenance_tasks" ("id", "msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "completed_at", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW(), $10)`,
+        [
+          firstTaskId,
+          mspId,
+          clientId,
+          1,
+          'MNT-0001',
+          'Tarea origen FK',
+          MaintenanceStatus.COMPLETED,
+          MaintenancePriority.MEDIUM,
+          MaintenanceFrequency.MONTHLY,
+          userId,
+        ],
+      );
+
+      const secondTaskId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "maintenance_tasks" ("id", "msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id", "assigned_to_id", "asset_id", "previous_task_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10, $11, $12, $13)`,
+        [
+          secondTaskId,
+          mspId,
+          clientId,
+          2,
+          'MNT-0002',
+          'Tarea sucesora FK',
+          MaintenanceStatus.SCHEDULED,
+          MaintenancePriority.HIGH,
+          MaintenanceFrequency.MONTHLY,
+          userId,
+          technicianId,
+          assetId,
+          firstTaskId,
+        ],
+      );
+
+      const prevErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_mnt_prev',
+        async () => {
+          await queryRunner.manager.query(
+            `DELETE FROM "maintenance_tasks" WHERE "id" = $1`,
+            [firstTaskId],
+          );
+        },
+      );
+      expect(prevErr.code).toBe('23503');
+      expect(prevErr.constraint).toBe('FK_maintenance_tasks_previous_task_id');
+
+      const assetErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_mnt_asset',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [assetId]);
+        },
+      );
+      expect(assetErr.code).toBe('23503');
+      expect(assetErr.constraint).toBe('FK_maintenance_tasks_asset_id');
+
+      const techErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_mnt_tech',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [technicianId]);
+        },
+      );
+      expect(techErr.code).toBe('23503');
+      expect(techErr.constraint).toBe('FK_maintenance_tasks_assigned_to_id');
+
+      const creatorErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_mnt_creator',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [userId]);
+        },
+      );
+      expect(creatorErr.code).toBe('23503');
+      expect(creatorErr.constraint).toBe('FK_maintenance_tasks_created_by_user_id');
+
+      // Desvinculamos asset_id y eliminamos el activo para aislar FK_maintenance_tasks_organization_id y FK_maintenance_tasks_msp_id
+      await queryRunner.manager.query(
+        `UPDATE "maintenance_tasks" SET "asset_id" = NULL WHERE "id" = $1`,
+        [secondTaskId],
+      );
+      await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [assetId]);
+
+      const clientOrgErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_mnt_client',
+        async () => {
+          await queryRunner.manager.query(
+            `DELETE FROM "organizations" WHERE "id" = $1`,
+            [clientId],
+          );
+        },
+      );
+      expect(clientOrgErr.code).toBe('23503');
+      expect(clientOrgErr.constraint).toBe('FK_maintenance_tasks_organization_id');
+
+      const mspOrgErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_mnt_msp',
+        async () => {
+          await queryRunner.manager.query(
+            `DELETE FROM "organizations" WHERE "id" = $1`,
+            [mspId],
+          );
+        },
+      );
+      expect(mspOrgErr.code).toBe('23503');
+      expect(mspOrgErr.constraint).toBe('FK_maintenance_tasks_msp_id');
     } finally {
       await queryRunner.rollbackTransaction();
       await queryRunner.release();

@@ -193,6 +193,6 @@ export async function truncateAll(
 ): Promise<void> {
   await validateFailFastPhase2(dataSource);
   await dataSource.query(
-    'TRUNCATE TABLE ticket_comments, tickets, assets, audit_logs, refresh_tokens, invitations, memberships, organizations, users RESTART IDENTITY CASCADE;',
+    'TRUNCATE TABLE ticket_comments, tickets, maintenance_tasks, assets, audit_logs, refresh_tokens, invitations, memberships, organizations, users RESTART IDENTITY CASCADE;',
   );
 }

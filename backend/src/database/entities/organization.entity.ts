@@ -14,6 +14,7 @@ import type { Relation } from 'typeorm';
 import { Asset } from './asset.entity.js';
 import { AuditLog } from './audit-log.entity.js';
 import { Invitation } from './invitation.entity.js';
+import { MaintenanceTask } from './maintenance-task.entity.js';
 import { Membership } from './membership.entity.js';
 import { RefreshToken } from './refresh-token.entity.js';
 import { Ticket } from './ticket.entity.js';
@@ -88,4 +89,7 @@ export class Organization {
 
   @OneToMany(() => Ticket, (ticket) => ticket.organization)
   tickets: Relation<Ticket[]>;
+
+  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.organization)
+  maintenanceTasks: Relation<MaintenanceTask[]>;
 }
