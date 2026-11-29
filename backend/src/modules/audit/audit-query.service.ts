@@ -325,7 +325,7 @@ export class AuditQueryService {
 
     if (resolvedScope.actorRole === Role.CLIENT_ADMIN) {
       qb.andWhere(
-        "NOT (auditLog.action = :internalCommentAction AND COALESCE(auditLog.metadata->>'isInternal', 'false') = 'true')",
+        `NOT (auditLog.action = :internalCommentAction AND COALESCE("auditLog"."metadata"->>'isInternal', 'false') = 'true')`,
         {
           internalCommentAction: TICKET_COMMENT_ADDED_ACTION,
         },
