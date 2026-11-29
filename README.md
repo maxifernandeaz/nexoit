@@ -445,6 +445,54 @@ Todos los endpoints bajo `/api/maintenance` requieren JWT válido (`JwtAuthGuard
 
 ---
 
+## Dashboard operativo
+
+El módulo `dashboard` (`backend/src/modules/dashboard/`) expone un único endpoint de solo lectura (`GET /api/dashboard`) con agregaciones SQL consistentes sobre organizaciones cliente, activos, tickets y mantenimiento preventivo, sin nuevas tablas ni migraciones SQL y sin cargar colecciones de entidades en memoria.
+
+### Reglas de actor, matriz de permisos y aislamiento de ámbito
+
+`GET /api/dashboard` requiere JWT válido (`JwtAuthGuard`, `TenantContextGuard`, `RolesGuard`).
+
+| Actor y contexto | `GET /api/dashboard` (sin `?organizationId`) | `GET /api/dashboard?organizationId=<uuid>` |
+| --- | --- | --- |
+| `PLATFORM_ADMIN` | Prohibido (`403`). | Prohibido (`403`). |
+| `MSP_ADMIN` *(sesión `MSP`)* | `scope: 'MSP'`, `organizationId: null`. Agrega todas las `CLIENT` no eliminadas de su MSP (incluidas `SUSPENDED`) y devuelve `organizations: { total, active, suspended }`. | Si la `CLIENT` pertenece a su MSP (sea `ACTIVE` o `SUSPENDED`): `scope: 'CLIENT'`, `organizationId`, `organizations: null`. Si es otra MSP o una `MSP`: `404` + `auth.cross_tenant_denied`. Si no existe o está eliminada: `404` sin auditoría. |
+| `MSP_TECHNICIAN` *(sesión `MSP`)* | Igual que `MSP_ADMIN` en sesión `MSP`. | Igual que `MSP_ADMIN` en sesión `MSP`. |
+| `MSP_ADMIN` *(sesión `CLIENT`)* | `scope: 'CLIENT'`, `organizationId: auth.orgId`, `organizations: null` (el claim `mspId` nunca amplía ámbito). | Solo permite `organizationId === auth.orgId`; cualquier otro UUID (incluido `mspId`) responde `404` + `auth.cross_tenant_denied`. |
+| `MSP_TECHNICIAN` *(sesión `CLIENT`)* | Igual que `MSP_ADMIN` en sesión `CLIENT`. | Igual que `MSP_ADMIN` en sesión `CLIENT`. |
+| `CLIENT_ADMIN` *(sesión `CLIENT`)* | `scope: 'CLIENT'`, `organizationId: auth.orgId`, `organizations: null` con totales de `assets`, `tickets` y `maintenance` de su `CLIENT`. | Solo `organizationId === auth.orgId`; cualquier otro UUID responde `404` + `auth.cross_tenant_denied`. |
+| `CLIENT_USER` *(sesión `CLIENT`)* | `scope: 'CLIENT'`, `organizationId: auth.orgId`, `organizations: null`. Ve todos los `assets` y `maintenance` de su `CLIENT`, pero sus KPIs de `tickets` filtran obligatoriamente `requesterId === auth.userId`. | Solo `organizationId === auth.orgId`; cualquier otro UUID responde `404` + `auth.cross_tenant_denied`. |
+
+- **Consistencia de lectura sin bloqueos:** tras las validaciones síncronas iniciales, `DashboardService.getSummary` captura un único instante `now` UTC (`generatedAt`), abre una transacción `REPEATABLE READ` con `SET TRANSACTION READ ONLY` como primera sentencia y ejecuta secuencialmente con `await` la validación opcional de `Organization` (en sesión `MSP` con `?organizationId`) y las consultas agregadas (`COUNT(*)`, `COUNT(*) FILTER (WHERE ...)`), excluyendo siempre registros con `deleted_at IS NOT NULL` y aplicando filtros explícitos de `msp_id` y `organization_id`.
+- **Auditoría:** las consultas exitosas no generan registros en `AuditLog`. Únicamente los intentos de consultar un `organizationId` fuera de ámbito registran `auth.cross_tenant_denied` **fuera** de la transacción `READ ONLY`.
+
+### Parámetros, contrato de respuesta e invariantes
+
+- **Query params (`GetDashboardQueryDto`):**
+  - `organizationId` *(opcional)*: UUID v4 válido para acotar la vista al cliente indicado dentro del ámbito autorizado. Cualquier parámetro no declarado o UUID inválido responde `400 Bad Request`.
+- **Contrato de respuesta (`DashboardResponseDto`):**
+  - `scope`: `'MSP' | 'CLIENT'`.
+  - `organizationId`: `string | null` (`null` en vista `MSP` agregada; UUID de la `CLIENT` en vista `CLIENT`).
+  - `generatedAt`: timestamp ISO 8601 UTC único usado para evaluar ventanas temporales.
+  - `organizations`: `{ total, active, suspended } | null` (`null` cuando `scope === 'CLIENT'`).
+  - `assets`: `{ total, unassigned, byStatus, byCategory }`, donde `unassigned` contabiliza exclusivamente activos no retirados (`status <> 'RETIRED'`: `ACTIVE`, `IN_STOCK`, `IN_MAINTENANCE`) con `assignedUserId IS NULL`.
+  - `tickets`: `{ total, open, unassigned, byStatus, byPriority }`, donde `open`, `unassigned` (sin `assignedToId`) y `byPriority` evalúan exclusivamente los estados operativos abiertos (`OPEN`, `IN_PROGRESS`, `WAITING_CLIENT`).
+  - `maintenance`: `{ total, overdue, upcoming7d, unassigned, byStatus, byPriority }`, donde `overdue` evalúa tareas `SCHEDULED` o `IN_PROGRESS` con `scheduledAt < generatedAt`, `upcoming7d` evalúa tareas `SCHEDULED` con `generatedAt <= scheduledAt <= generatedAt + 7 días`, y `unassigned` / `byPriority` aplican sobre tareas no terminales (`SCHEDULED`, `IN_PROGRESS`).
+  - Todos los contadores se validan como enteros seguros no negativos (`Number.isSafeInteger(v) && v >= 0`) y nunca se exponen `mspId`, `deletedAt` ni listados de entidades.
+- **Invariantes matemáticas del payload:**
+  - Si `organizations !== null`: `organizations.total === organizations.active + organizations.suspended`.
+  - `assets.total === SUM(assets.byStatus)` y `assets.total === SUM(assets.byCategory)`.
+  - `tickets.total === SUM(tickets.byStatus)` y `tickets.open === tickets.byStatus.OPEN + tickets.byStatus.IN_PROGRESS + tickets.byStatus.WAITING_CLIENT === SUM(tickets.byPriority)`.
+  - `maintenance.total === SUM(maintenance.byStatus)` y `maintenance.byStatus.SCHEDULED + maintenance.byStatus.IN_PROGRESS === SUM(maintenance.byPriority)`.
+
+### Endpoint del dashboard (`/api/dashboard`)
+
+| Método y ruta | Propósito | Códigos de respuesta |
+| --- | --- | --- |
+| `GET /api/dashboard` | Obtiene el resumen operativo consolidado del ámbito activo (agregado MSP o acotado a una `CLIENT` mediante `?organizationId`). | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+
+---
+
 ## Comandos del backend
 
 Todos los comandos se ejecutan desde el directorio `backend/` (o mediante `npm --prefix backend <comando>`):
