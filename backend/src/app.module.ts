@@ -12,6 +12,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
+import { TicketsModule } from './modules/tickets/tickets.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
@@ -49,6 +50,7 @@ import { UsersModule } from './modules/users/users.module.js';
     OrganizationsModule,
     UsersModule,
     InventoryModule,
+    TicketsModule,
   ],
   providers: [
     {
