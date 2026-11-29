@@ -254,7 +254,7 @@ describe('Seguridad fail-fast de base de datos de pruebas', () => {
           'SELECT current_database() AS db',
         );
         expect(mockDataSource.query).toHaveBeenCalledWith(
-          'TRUNCATE TABLE ticket_comments, tickets, assets, audit_logs, refresh_tokens, invitations, memberships, organizations, users RESTART IDENTITY CASCADE;',
+          'TRUNCATE TABLE ticket_comments, tickets, maintenance_tasks, assets, audit_logs, refresh_tokens, invitations, memberships, organizations, users RESTART IDENTITY CASCADE;',
         );
       } finally {
         process.env.NODE_ENV = origNodeEnv;
