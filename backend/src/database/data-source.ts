@@ -6,9 +6,12 @@ import { Invitation } from './entities/invitation.entity.js';
 import { Membership } from './entities/membership.entity.js';
 import { Organization } from './entities/organization.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
+import { TicketComment } from './entities/ticket-comment.entity.js';
+import { Ticket } from './entities/ticket.entity.js';
 import { User } from './entities/user.entity.js';
 import { Init1794962942375 } from './migrations/1794962942375-Init.js';
 import { CreateAssets1795866200000 } from './migrations/1795866200000-CreateAssets.js';
+import { CreateTickets1795952600000 } from './migrations/1795952600000-CreateTickets.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -30,8 +33,14 @@ export default new DataSource({
     RefreshToken,
     AuditLog,
     Asset,
+    Ticket,
+    TicketComment,
   ],
-  migrations: [Init1794962942375, CreateAssets1795866200000],
+  migrations: [
+    Init1794962942375,
+    CreateAssets1795866200000,
+    CreateTickets1795952600000,
+  ],
   synchronize: false,
   migrationsRun: false,
   logging: false,

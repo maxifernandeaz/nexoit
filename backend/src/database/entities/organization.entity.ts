@@ -16,6 +16,7 @@ import { AuditLog } from './audit-log.entity.js';
 import { Invitation } from './invitation.entity.js';
 import { Membership } from './membership.entity.js';
 import { RefreshToken } from './refresh-token.entity.js';
+import { Ticket } from './ticket.entity.js';
 import { OrganizationStatus, OrganizationType } from './enums.js';
 
 @Entity({ name: 'organizations' })
@@ -84,4 +85,7 @@ export class Organization {
 
   @OneToMany(() => Asset, (asset) => asset.organization)
   assets: Relation<Asset[]>;
+
+  @OneToMany(() => Ticket, (ticket) => ticket.organization)
+  tickets: Relation<Ticket[]>;
 }

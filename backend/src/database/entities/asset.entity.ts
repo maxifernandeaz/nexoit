@@ -6,12 +6,14 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 import { AssetCategory, AssetStatus } from './enums.js';
 import { Organization } from './organization.entity.js';
+import { Ticket } from './ticket.entity.js';
 import { User } from './user.entity.js';
 
 export type AssetSpecificationValue = string | number | boolean | null;
@@ -95,4 +97,7 @@ export class Asset {
   })
   @JoinColumn({ name: 'assigned_user_id' })
   assignedUser: Relation<User | null>;
+
+  @OneToMany(() => Ticket, (ticket) => ticket.asset)
+  tickets: Relation<Ticket[]>;
 }

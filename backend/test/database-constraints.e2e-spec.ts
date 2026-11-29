@@ -7,6 +7,9 @@ import {
   AssetStatus,
   OrganizationType,
   Role,
+  TicketCategory,
+  TicketPriority,
+  TicketStatus,
 } from '../src/database/entities/enums.js';
 
 interface PostgresDriverError {
@@ -279,6 +282,399 @@ describe('Restricciones de base de datos (e2e)', () => {
       );
       expect(userRestrictErr.code).toBe('23503');
       expect(userRestrictErr.constraint).toBe('FK_assets_assigned_user_id');
+    } finally {
+      await queryRunner.rollbackTransaction();
+      await queryRunner.release();
+    }
+  });
+
+  it('valida CHECKs tickets_ticket_number_check, tickets_closed_at_status_check y tickets_msp_org_distinct_check (23514)', async () => {
+    const queryRunner = ds.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const { mspId, clientId, userId } = await seedOrgAndUserInTx(queryRunner);
+
+      const ticketNumZeroErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_ticket_num_zero',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              mspId,
+              clientId,
+              0,
+              'TKT-0000',
+              'Ticket inválido',
+              'Número cero',
+              TicketStatus.OPEN,
+              TicketPriority.MEDIUM,
+              TicketCategory.OTHER,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(ticketNumZeroErr.code).toBe('23514');
+      expect(ticketNumZeroErr.constraint).toBe('tickets_ticket_number_check');
+
+      const closedWithoutAtErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_ticket_closed_without_at',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id", "closed_at")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL)`,
+            [
+              mspId,
+              clientId,
+              1,
+              'TKT-0001',
+              'Cerrado sin fecha',
+              'Debe fallar CHECK',
+              TicketStatus.CLOSED,
+              TicketPriority.MEDIUM,
+              TicketCategory.SOFTWARE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(closedWithoutAtErr.code).toBe('23514');
+      expect(closedWithoutAtErr.constraint).toBe('tickets_closed_at_status_check');
+
+      const openWithClosedAtErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_ticket_open_with_closed_at',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id", "closed_at")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
+            [
+              mspId,
+              clientId,
+              2,
+              'TKT-0002',
+              'Abierto con closed_at',
+              'Debe fallar CHECK',
+              TicketStatus.OPEN,
+              TicketPriority.LOW,
+              TicketCategory.HARDWARE,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(openWithClosedAtErr.code).toBe('23514');
+      expect(openWithClosedAtErr.constraint).toBe('tickets_closed_at_status_check');
+
+      const sameOrgErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_ticket_same_msp_org',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              mspId,
+              mspId,
+              3,
+              'TKT-0003',
+              'Ticket sobre MSP',
+              'Debe fallar CHECK msp <> org',
+              TicketStatus.OPEN,
+              TicketPriority.HIGH,
+              TicketCategory.NETWORK,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(sameOrgErr.code).toBe('23514');
+      expect(sameOrgErr.constraint).toBe('tickets_msp_org_distinct_check');
+    } finally {
+      await queryRunner.rollbackTransaction();
+      await queryRunner.release();
+    }
+  });
+
+  it('valida índices únicos uq_tickets_msp_id_ticket_number y uq_tickets_msp_id_code (23505) incluso tras deleted_at y entre MSPs distintas', async () => {
+    const queryRunner = ds.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const { mspId, clientId, userId } = await seedOrgAndUserInTx(queryRunner);
+
+      const msp2Id = randomUUID();
+      const client2Id = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type")
+         VALUES ($1, $2, $3, $4)`,
+        [msp2Id, 'MSP 2 Constraint', `msp2-ct-${msp2Id.slice(0, 8)}`, OrganizationType.MSP],
+      );
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [client2Id, 'Client 2 Constraint', `client2-ct-${client2Id.slice(0, 8)}`, OrganizationType.CLIENT, msp2Id],
+      );
+
+      const firstTicketId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "tickets" ("id", "msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          firstTicketId,
+          mspId,
+          clientId,
+          1,
+          'TKT-0001',
+          'Ticket 1',
+          'Original',
+          TicketStatus.OPEN,
+          TicketPriority.MEDIUM,
+          TicketCategory.OTHER,
+          userId,
+        ],
+      );
+
+      // Baja lógica NO libera ticket_number ni code dentro de la misma MSP
+      await queryRunner.manager.query(
+        `UPDATE "tickets" SET "deleted_at" = NOW() WHERE "id" = $1`,
+        [firstTicketId],
+      );
+
+      const dupNumberErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_dup_ticket_number',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              mspId,
+              clientId,
+              1,
+              'TKT-9999',
+              'Ticket dup number',
+              'No debe reutilizar número',
+              TicketStatus.OPEN,
+              TicketPriority.MEDIUM,
+              TicketCategory.OTHER,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(dupNumberErr.code).toBe('23505');
+      expect(dupNumberErr.constraint).toBe('uq_tickets_msp_id_ticket_number');
+
+      const dupCodeErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_dup_ticket_code',
+        async () => {
+          await queryRunner.manager.query(
+            `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              mspId,
+              clientId,
+              2,
+              'TKT-0001',
+              'Ticket dup code',
+              'No debe reutilizar código',
+              TicketStatus.OPEN,
+              TicketPriority.MEDIUM,
+              TicketCategory.OTHER,
+              userId,
+            ],
+          );
+        },
+      );
+      expect(dupCodeErr.code).toBe('23505');
+      expect(dupCodeErr.constraint).toBe('uq_tickets_msp_id_code');
+
+      // Otra MSP sí puede usar ticket_number = 1 y code = 'TKT-0001'
+      await queryRunner.manager.query(
+        `INSERT INTO "tickets" ("msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          msp2Id,
+          client2Id,
+          1,
+          'TKT-0001',
+          'Ticket MSP 2',
+          'Independiente por MSP',
+          TicketStatus.OPEN,
+          TicketPriority.MEDIUM,
+          TicketCategory.OTHER,
+          userId,
+        ],
+      );
+    } finally {
+      await queryRunner.rollbackTransaction();
+      await queryRunner.release();
+    }
+  });
+
+  it('valida FKs ON DELETE RESTRICT (23503) en tickets y ticket_comments', async () => {
+    const queryRunner = ds.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const { mspId, clientId, userId } = await seedOrgAndUserInTx(queryRunner);
+
+      const requesterId = randomUUID();
+      const technicianId = randomUUID();
+      const authorId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "users" ("id", "email", "password_hash", "full_name")
+         VALUES
+           ($1, $2, 'hash', 'Requester FK'),
+           ($3, $4, 'hash', 'Tech FK'),
+           ($5, $6, 'hash', 'Author FK')`,
+        [
+          requesterId,
+          `req-${requesterId.slice(0, 8)}@example.test`,
+          technicianId,
+          `tech-${technicianId.slice(0, 8)}@example.test`,
+          authorId,
+          `auth-${authorId.slice(0, 8)}@example.test`,
+        ],
+      );
+
+      const assetId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "assets" ("id", "organization_id", "name", "category", "status")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [assetId, clientId, 'Server FK', AssetCategory.SERVER, AssetStatus.IN_STOCK],
+      );
+
+      const ticketId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "tickets" ("id", "msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id", "requester_id", "assigned_to_id", "asset_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [
+          ticketId,
+          mspId,
+          clientId,
+          1,
+          'TKT-0001',
+          'Ticket FK',
+          'Verificar ON DELETE RESTRICT',
+          TicketStatus.IN_PROGRESS,
+          TicketPriority.HIGH,
+          TicketCategory.HARDWARE,
+          userId,
+          requesterId,
+          technicianId,
+          assetId,
+        ],
+      );
+
+      await queryRunner.manager.query(
+        `INSERT INTO "ticket_comments" ("ticket_id", "organization_id", "author_user_id", "body", "is_internal")
+         VALUES ($1, $2, $3, $4, false)`,
+        [ticketId, clientId, authorId, 'Comentario FK'],
+      );
+
+      const commentAuthorErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_comment_author',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [authorId]);
+        },
+      );
+      expect(commentAuthorErr.code).toBe('23503');
+      expect(commentAuthorErr.constraint).toBe('FK_ticket_comments_author_user_id');
+
+      const commentTicketErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_comment_ticket',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "tickets" WHERE "id" = $1`, [ticketId]);
+        },
+      );
+      expect(commentTicketErr.code).toBe('23503');
+      expect(commentTicketErr.constraint).toBe('FK_ticket_comments_ticket_id');
+
+      const assetErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_ticket_asset',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [assetId]);
+        },
+      );
+      expect(assetErr.code).toBe('23503');
+      expect(assetErr.constraint).toBe('FK_tickets_asset_id');
+
+      const requesterErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_ticket_requester',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [requesterId]);
+        },
+      );
+      expect(requesterErr.code).toBe('23503');
+      expect(requesterErr.constraint).toBe('FK_tickets_requester_id');
+
+      const technicianErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_ticket_tech',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [technicianId]);
+        },
+      );
+      expect(technicianErr.code).toBe('23503');
+      expect(technicianErr.constraint).toBe('FK_tickets_assigned_to_id');
+
+      const creatorErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_ticket_creator',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [userId]);
+        },
+      );
+      expect(creatorErr.code).toBe('23503');
+      expect(creatorErr.constraint).toBe('FK_tickets_created_by_user_id');
+
+      // Eliminamos el comentario y el activo asociados para aislar FK_tickets_organization_id y FK_tickets_msp_id
+      await queryRunner.manager.query(
+        `DELETE FROM "ticket_comments" WHERE "ticket_id" = $1`,
+        [ticketId],
+      );
+      await queryRunner.manager.query(
+        `UPDATE "tickets" SET "asset_id" = NULL WHERE "id" = $1`,
+        [ticketId],
+      );
+      await queryRunner.manager.query(
+        `DELETE FROM "assets" WHERE "id" = $1`,
+        [assetId],
+      );
+
+      const clientOrgErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_ticket_client',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "organizations" WHERE "id" = $1`, [clientId]);
+        },
+      );
+      expect(clientOrgErr.code).toBe('23503');
+      expect(clientOrgErr.constraint).toBe('FK_tickets_organization_id');
+
+      const mspOrgErr = await runSavepointExpectingFailure(
+        queryRunner,
+        'sp_del_ticket_msp',
+        async () => {
+          await queryRunner.manager.query(`DELETE FROM "organizations" WHERE "id" = $1`, [mspId]);
+        },
+      );
+      expect(mspOrgErr.code).toBe('23503');
+      expect(mspOrgErr.constraint).toBe('FK_tickets_msp_id');
     } finally {
       await queryRunner.rollbackTransaction();
       await queryRunner.release();

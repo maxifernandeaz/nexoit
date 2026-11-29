@@ -222,7 +222,7 @@ Todos los endpoints bajo `/api/organizations` requieren un access token JWT vál
   - No reactiva `CLIENT` en cascada, no emite tokens ni revive familias de refresh revocadas.
 - **Baja lógica (`DELETE /api/organizations/:id`):**
   - Funciona desde `ACTIVE` o `SUSPENDED` y aplica `deletedAt` sin borrado físico ni restauración, manteniendo el `slug` reservado.
-  - Precondiciones: para una `MSP`, cero `CLIENT` no eliminadas (`409 No se puede eliminar la organización porque tiene empresas cliente asociadas`); para `MSP` o `CLIENT`, cero memberships activas (`409 No se puede eliminar la organización porque tiene memberships activas`) y cero activos de inventario no eliminados (`409 No se puede eliminar la organización porque tiene activos de inventario no eliminados`).
+  - Precondiciones: para una `MSP`, cero `CLIENT` no eliminadas (`409 No se puede eliminar la organización porque tiene empresas cliente asociadas`); para `MSP` o `CLIENT`, cero memberships activas (`409 No se puede eliminar la organización porque tiene memberships activas`), cero activos de inventario no eliminados (`409 No se puede eliminar la organización porque tiene activos de inventario no eliminados`) y cero tickets no eliminados (`409 No se puede eliminar la organización porque tiene tickets asociados no eliminados`).
   - Revoca en la misma transacción los `RefreshToken` activos ligados al ámbito afectado y audita `organization.deleted`.
 
 ### Endpoints de organizaciones
@@ -258,8 +258,8 @@ El módulo `users` (`backend/src/modules/users/`) gestiona el ciclo de vida de i
 
 - **Seguridad de invitaciones:** tokens criptográficos de 256 bits en `base64url` almacenados solo como hash SHA-256 (`tokenHash`), expiración configurable vía `INVITATION_TTL_HOURS` (168 h por defecto) y cabecera `Cache-Control: no-store` en creación y previsualización. Crear una nueva invitación revoca las pendientes previas del mismo `(organizationId, email)`.
 - **Previsualización y aceptación pública (`POST /api/invitations/preview`, `POST /api/invitations/accept`):** protegidas con `AuthThrottlerGuard` y respuesta genérica `404 Invitación inválida o expirada` ante token inexistente, expirado, revocado, aceptado u organización suspendida/eliminada. `accept` crea `User` + `Membership` si el usuario es nuevo o valida su contraseña actual si ya existe.
-- **Edición de membership (`PATCH /api/users/:id/membership`):** `no-op` (`200` sin `save` ni auditoría) si no hay cambios; prohíbe auto-modificación y desactivar/degradar al último `MSP_ADMIN` activo (`409`). Al desactivar, revoca selectivamente los `RefreshToken` del usuario objetivo en el ámbito afectado sin incrementar `sessionVersion`; si la desactivación ocurre sobre una organización `CLIENT`, desasigna automáticamente los activos no eliminados del usuario en esa `CLIENT` (`assignedUserId = null` sin alterar `status`) y audita `asset.unassigned`.
-- **Baja lógica (`DELETE /api/users/:id`):** rechaza con `409` auto-eliminación, último `MSP_ADMIN` activo o existencia de cualquier `Membership` (activa o inactiva) fuera del ámbito del actor. Al confirmar, desactiva memberships en ámbito, desasigna automáticamente los activos no eliminados del usuario en las organizaciones del ámbito (`assignedUserId = null` sin alterar `status`, auditando `asset.unassigned`), revoca invitaciones pendientes del email, marca `deletedAt`, incrementa `sessionVersion`, revoca todos los `RefreshToken` del usuario y audita `user.deleted`.
+- **Edición de membership (`PATCH /api/users/:id/membership`):** `no-op` (`200` sin `save` ni auditoría) si no hay cambios; prohíbe auto-modificación y desactivar/degradar al último `MSP_ADMIN` activo (`409`). Al desactivar, revoca selectivamente los `RefreshToken` del usuario objetivo en el ámbito afectado sin incrementar `sessionVersion`; si la desactivación ocurre sobre una organización `CLIENT`, desasigna automáticamente los activos no eliminados del usuario en esa `CLIENT` (`assignedUserId = null` sin alterar `status`) y audita `asset.unassigned`; si la desactivación ocurre sobre una organización `MSP`, desasigna automáticamente `assignedToId = null` en tickets no eliminados y no cerrados (`status <> CLOSED`) de esa `MSP` sin alterar `status` y audita `ticket.unassigned` (`reason: 'membership_deactivated'`).
+- **Baja lógica (`DELETE /api/users/:id`):** rechaza con `409` auto-eliminación, último `MSP_ADMIN` activo o existencia de cualquier `Membership` (activa o inactiva) fuera del ámbito del actor. Al confirmar, desactiva memberships en ámbito, desasigna automáticamente los activos no eliminados del usuario en las organizaciones del ámbito (`assignedUserId = null` sin alterar `status`, auditando `asset.unassigned`), desasigna `assignedToId = null` en tickets no eliminados y no cerrados (`status <> CLOSED`) cuando el ámbito alcanza la `MSP` del usuario (auditando `ticket.unassigned` con `reason: 'user_deleted'`, manteniendo intactos `assignedToId` en `CLOSED`, `requesterId`, `createdByUserId` y comentarios históricos), revoca invitaciones pendientes del email, marca `deletedAt`, incrementa `sessionVersion`, revoca todos los `RefreshToken` del usuario y audita `user.deleted`.
 - **Cambio de contraseña (`PATCH /api/users/me/password`):** verifica `currentPassword` (auditando `user.password_change_failed` fuera de transacción si falla), valida política de contraseña sin `trim()`, incrementa `sessionVersion` y revoca todas las familias de refresh tokens del usuario.
 
 ### Endpoints de invitaciones y usuarios
@@ -329,6 +329,61 @@ Todos los endpoints bajo `/api/assets` requieren JWT válido (`JwtAuthGuard`, `T
 | `GET /api/assets/:id` | Obtiene el detalle de un activo no eliminado dentro del ámbito (incluye `organization` y `assignedUser` resumidos; nunca expone `deletedAt`). | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
 | `PATCH /api/assets/:id` | Actualiza datos, estado o asignación (`no-op` si no hay cambios; auto-desasigna al pasar a `IN_STOCK` o `RETIRED`). | `200`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
 | `DELETE /api/assets/:id` | Baja lógica (`MSP_ADMIN` y `CLIENT_ADMIN`): limpia `assignedUserId = null` sin cambiar `status`, fija `deletedAt` y audita `asset.deleted`. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+
+---
+
+## Tickets de soporte
+
+El módulo `tickets` (`backend/src/modules/tickets/`) gestiona el ciclo de vida completo de los tickets de soporte (`Ticket`, tabla `tickets`) y sus comentarios `append-only` (`TicketComment`, tabla `ticket_comments`), manteniendo aislamiento multi-tenant estricto, numeración secuencial por MSP y trazabilidad histórica ante bajas lógicas de usuarios o activos.
+
+### Reglas de actor y aislamiento de ámbito
+
+Todos los endpoints bajo `/api/tickets` requieren JWT válido (`JwtAuthGuard`, `TenantContextGuard`, `RolesGuard`).
+
+| Actor y contexto | `GET /api/tickets`, `GET /api/tickets/:id` y `GET /api/tickets/:id/comments` | `POST /api/tickets` y `POST /api/tickets/:id/comments` | `PATCH /api/tickets/:id` | `DELETE /api/tickets/:id` |
+| --- | --- | --- | --- | --- |
+| `PLATFORM_ADMIN` | Prohibido (`403`). | Prohibido (`403`). | Prohibido (`403`). | Prohibido (`403`). |
+| `MSP_ADMIN` *(sesión `MSP`)* | Agregado de todas las `CLIENT` de su MSP (filtrable por `organizationId`), incluidas `CLIENT` `SUSPENDED`. Incluye notas internas (`isInternal = true`). | Sobre `CLIENT` `ACTIVE` de su MSP (`organizationId` obligatorio en `POST /api/tickets`; `409` si la `CLIENT` está `SUSPENDED`). Puede crear notas internas. | Sobre `CLIENT` `ACTIVE` de su MSP (`409` en `SUSPENDED` o `CLOSED`). Puede editar campos generales, asignar técnico/activo y transicionar estado. | Permitido sobre `CLIENT` `ACTIVE` de su MSP en cualquier estado (incluido `CLOSED`). |
+| `MSP_TECHNICIAN` *(sesión `MSP`)* | Igual que `MSP_ADMIN` en sesión `MSP`. | Igual que `MSP_ADMIN` en sesión `MSP`. | Igual que `MSP_ADMIN` en sesión `MSP`. | Prohibido (`403`). |
+| `MSP_ADMIN` *(sesión `CLIENT`)* | Acotado a `auth.orgId`. Incluye notas internas. | Acotado a `auth.orgId` (`organizationId` opcional en `POST /api/tickets`). Puede crear notas internas. | Acotado a `auth.orgId`. | Permitido en `auth.orgId`. |
+| `MSP_TECHNICIAN` *(sesión `CLIENT`)* | Acotado a `auth.orgId`. Incluye notas internas. | Acotado a `auth.orgId`. Puede crear notas internas. | Acotado a `auth.orgId`. | Prohibido (`403`). |
+| `CLIENT_ADMIN` *(sesión `CLIENT`)* | Todos los tickets de su `CLIENT`. Excluye notas internas (`isInternal = false`). | Sobre su `CLIENT` (`requesterId` se fija en `auth.userId`; enviar `requesterId`/`assignedToId` en `POST` o `isInternal: true` en comentarios responde `403`). | Solo `{ status: 'CLOSED' \| 'OPEN' }` desde `RESOLVED` (`403` si envía otros campos/estados; `409` si no está en `RESOLVED`). | Prohibido (`403`). |
+| `CLIENT_USER` *(sesión `CLIENT`)* | Únicamente tickets de su `CLIENT` donde `requesterId === auth.userId` (`403` sobre tickets ajenos o sin solicitante de su `CLIENT`). Excluye notas internas. | Crea tickets en su `CLIENT` (fija `requesterId = auth.userId`; enviar `requesterId`/`assignedToId` responde `403`). Comenta solo en tickets propios (`requesterId === auth.userId`, `403` en ajenos; `isInternal: true` responde `403`). | Solo `{ status: 'CLOSED' \| 'OPEN' }` desde `RESOLVED` sobre tickets propios (`403` en ajenos u otros campos/estados; `409` si no está en `RESOLVED`). | Prohibido (`403`). |
+
+- **Aislamiento cross-tenant vs denegación intra-tenant:** intentar consultar o mutar una `Organization` o `Ticket` de otro tenant (o enviar `organizationId !== auth.orgId` en sesión `CLIENT`) responde `404` y audita `auth.cross_tenant_denied` fuera de transacción. Los tickets inexistentes o con `deletedAt !== null` responden `404` sin auditoría cross-tenant. Las denegaciones por rol o propiedad dentro del mismo tenant (ej. `CLIENT_USER` consultando otro ticket de su `CLIENT` o `CLIENT_*` creando una nota interna) responden `403 Forbidden`.
+
+### Enums de dominio
+
+- **`TicketStatus` (`ticket_status`):** `OPEN` (por defecto al crear), `IN_PROGRESS`, `WAITING_CLIENT`, `RESOLVED`, `CLOSED`.
+- **`TicketPriority` (`ticket_priority`):** `LOW`, `MEDIUM` (por defecto al crear), `HIGH`, `URGENT`.
+- **`TicketCategory` (`ticket_category`):** `HARDWARE`, `SOFTWARE`, `NETWORK`, `ACCESS`, `OTHER`.
+
+### Numeración, ciclo de vida, comentarios e integración
+
+- **Numeración secuencial por MSP:** bajo advisory lock `org:${mspId}`, cada ticket recibe `ticketNumber` incremental desde `1` y `code` con formato `TKT-XXXX` (ej. `TKT-0001`), respaldados por los índices únicos `uq_tickets_msp_id_ticket_number` y `uq_tickets_msp_id_code`. La numeración es independiente por MSP y nunca se reutiliza tras una baja lógica (`DELETE /api/tickets/:id`).
+- **Orden y visibilidad de relaciones históricas:** `GET /api/tickets` ordena de forma determinística por `createdAt DESC, id DESC`. `TicketResponse` omite `mspId` y `deletedAt`, y `TicketUserSummary` expone exclusivamente `{ id, fullName }` (sin `email`) en `createdBy`, `requester`, `assignedTo` y `TicketComment.author`. Todas las relaciones históricas (`createdBy`, `requester`, `assignedTo`, `asset`, `organization`, `author`) se cargan con `withDeleted: true` manteniendo `ticket.deletedAt IS NULL`, preservando la trazabilidad si un usuario o activo es eliminado posteriormente.
+- **Solicitante (`requesterId`), técnico (`assignedToId`) y activo (`assetId`):**
+  - `createdByUserId` se fija siempre a `auth.userId`. `requesterId` solo puede definirse en `POST /api/tickets` (es inmutable en `PATCH`, donde su envío se rechaza con `400`): en sesión `CLIENT_*` se fija a `auth.userId` (`403` si se envía en el body); en sesión `MSP_*` es opcional/anulable y valida `Membership` activa con rol `CLIENT_ADMIN` o `CLIENT_USER` en la `CLIENT` destino (`400` en caso contrario).
+  - `assignedToId` solo puede ser establecido por `MSP_*` (`403` si lo envía `CLIENT_*`) y valida usuario activo con `Membership` activa `MSP_ADMIN` o `MSP_TECHNICIAN` en la `MSP` dueña (`400` en caso contrario).
+  - `assetId` es opcional (0 o 1 activo por ticket) y valida que el `Asset` exista, tenga `deletedAt IS NULL` y pertenezca a la misma `CLIENT` (`400` en caso contrario). `DELETE /api/assets/:id` sigue permitido conservando el vínculo histórico en el ticket.
+- **Ciclo de vida y estado terminal `CLOSED`:** respaldado en SQL por `tickets_closed_at_status_check` y `tickets_msp_org_distinct_check`. Al pasar a `RESOLVED` fija `resolvedAt = now` y `closedAt = null`; al volver desde `RESOLVED` a `OPEN`/`IN_PROGRESS`/`WAITING_CLIENT` limpia ambos timestamps; al pasar a `CLOSED` fija `closedAt = now`. `CLOSED` es estrictamente terminal para todos los roles (incluido `MSP_ADMIN`): cualquier `PATCH /api/tickets/:id` o `POST /api/tickets/:id/comments` responde `409 Conflict`. Si `PATCH` no produce cambios tras normalizar, responde `200 OK` en modo `no-op` sin auditar.
+- **Comentarios `append-only` (`TicketComment`):** ordenados cronológicamente por `createdAt ASC, id ASC`. Comentar nunca modifica el estado del ticket. Las notas internas (`isInternal: true`) solo pueden ser creadas y leídas por `MSP_ADMIN` y `MSP_TECHNICIAN`.
+- **Auditoría e integración transaccional:**
+  - Las mutaciones registran en la misma transacción `ticket.created`, `ticket.updated`, `ticket.status_changed`, `ticket.assigned`, `ticket.unassigned`, `ticket.comment_added` y `ticket.deleted`.
+  - **Desasignación automática desde `UsersService`:** en `DELETE /api/users/:id` (`reason: 'user_deleted'`, cuando el ámbito incluye la `MSP`) y en `PATCH /api/users/:id/membership` al desactivar una `Membership` en una `MSP` (`reason: 'membership_deactivated'`), se limpia `assignedToId = null` en tickets con `deletedAt IS NULL` y `status <> CLOSED` sin modificar su estado, conservando intactos `assignedToId` en `CLOSED`, `requesterId`, `createdByUserId` y `TicketComment.authorUserId`.
+  - **Restricción de baja en `OrganizationsService`:** `DELETE /api/organizations/:id` verifica en la misma transacción que las organizaciones objetivo no posean tickets con `deletedAt IS NULL` (`409 No se puede eliminar la organización porque tiene tickets asociados no eliminados`).
+
+### Endpoints de tickets (`/api/tickets`)
+
+| Método y ruta | Propósito | Códigos de respuesta |
+| --- | --- | --- |
+| `POST /api/tickets` | Crea un ticket en estado `OPEN` con numeración secuencial `TKT-XXXX` por MSP (`organizationId` obligatorio en sesión `MSP`). | `201`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `GET /api/tickets` | Lista tickets paginados (orden `createdAt DESC, id DESC`) con filtros `organizationId`, `status`, `priority`, `category`, `assignedToId`, `unassigned` (mutuamente excluyente con `assignedToId`), `requesterId`, `assetId`, `search`, `page` y `limit`. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `GET /api/tickets/:id` | Obtiene el detalle de un ticket no eliminado dentro del ámbito (conserva resúmenes históricos y omite `mspId` y `deletedAt`). | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `PATCH /api/tickets/:id` | Actualiza datos, asignación, activo o estado (`no-op` si no hay cambios; `CLOSED` terminal `409`; clientes acotados a `RESOLVED -> CLOSED \| OPEN`). | `200`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `DELETE /api/tickets/:id` | Baja lógica (exclusivamente `MSP_ADMIN`) permitida en cualquier estado, preservando comentarios y numeración. | `204`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
+| `GET /api/tickets/:id/comments` | Lista comentarios cronológicos (`createdAt ASC, id ASC`); filtra `isInternal = false` para roles `CLIENT_*`. | `200`, `400`, `401`, `403`, `404`, `429`, `503` |
+| `POST /api/tickets/:id/comments` | Agrega un comentario `append-only` (`409` en ticket `CLOSED` o `CLIENT` `SUSPENDED`; `isInternal: true` exclusivo de `MSP_*`). | `201`, `400`, `401`, `403`, `404`, `409`, `429`, `503` |
 
 ---
 

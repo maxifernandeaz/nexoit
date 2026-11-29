@@ -5,6 +5,7 @@ import { Invitation } from '../../database/entities/invitation.entity.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { Organization } from '../../database/entities/organization.entity.js';
 import { RefreshToken } from '../../database/entities/refresh-token.entity.js';
+import { Ticket } from '../../database/entities/ticket.entity.js';
 import { User } from '../../database/entities/user.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -24,6 +25,7 @@ import { UsersService } from './users.service.js';
       Organization,
       RefreshToken,
       Asset,
+      Ticket,
     ]),
     AuditModule,
     AuthModule,
