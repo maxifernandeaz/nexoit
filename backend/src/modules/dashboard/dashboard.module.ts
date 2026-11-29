@@ -6,13 +6,14 @@ import { Organization } from '../../database/entities/organization.entity.js';
 import { Ticket } from '../../database/entities/ticket.entity.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { DashboardScopeService } from './dashboard-scope.service.js';
+import { DashboardService } from './dashboard.service.js';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Organization, Asset, Ticket, MaintenanceTask]),
     AuditModule,
   ],
-  providers: [DashboardScopeService],
-  exports: [DashboardScopeService],
+  providers: [DashboardScopeService, DashboardService],
+  exports: [DashboardScopeService, DashboardService],
 })
 export class DashboardModule {}
