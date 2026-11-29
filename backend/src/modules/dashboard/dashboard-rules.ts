@@ -7,89 +7,21 @@ import {
   TicketPriority,
   TicketStatus,
 } from '../../database/entities/enums.js';
+import { DASHBOARD_AGGREGATION_ERROR_MESSAGE, UPCOMING_WINDOW_MS } from './dashboard.constants.js';
 import {
-  DASHBOARD_AGGREGATION_ERROR_MESSAGE,
-  UPCOMING_WINDOW_MS,
-} from './dashboard.constants.js';
+  DashboardAssetsByCategoryDto,
+  DashboardAssetsByStatusDto,
+  DashboardAssetsSummaryDto,
+  DashboardMaintenanceByPriorityDto,
+  DashboardMaintenanceByStatusDto,
+  DashboardMaintenanceSummaryDto,
+  DashboardOrganizationsSummaryDto,
+  DashboardTicketsByPriorityDto,
+  DashboardTicketsByStatusDto,
+  DashboardTicketsSummaryDto,
+} from './dto/dashboard-response.dto.js';
 
 export type DashboardScope = 'MSP' | 'CLIENT';
-
-export type DashboardOrganizationsSummary = {
-  total: number;
-  active: number;
-  suspended: number;
-};
-
-export type DashboardAssetsByStatus = {
-  ACTIVE: number;
-  IN_STOCK: number;
-  IN_MAINTENANCE: number;
-  RETIRED: number;
-};
-
-export type DashboardAssetsByCategory = {
-  WORKSTATION: number;
-  LAPTOP: number;
-  SERVER: number;
-  NETWORK: number;
-  PRINTER: number;
-  PERIPHERAL: number;
-  MOBILE: number;
-  OTHER: number;
-};
-
-export type DashboardAssetsSummary = {
-  total: number;
-  unassigned: number;
-  byStatus: DashboardAssetsByStatus;
-  byCategory: DashboardAssetsByCategory;
-};
-
-export type DashboardTicketsByStatus = {
-  OPEN: number;
-  IN_PROGRESS: number;
-  WAITING_CLIENT: number;
-  RESOLVED: number;
-  CLOSED: number;
-};
-
-export type DashboardTicketsByPriority = {
-  LOW: number;
-  MEDIUM: number;
-  HIGH: number;
-  URGENT: number;
-};
-
-export type DashboardTicketsSummary = {
-  total: number;
-  open: number;
-  unassigned: number;
-  byStatus: DashboardTicketsByStatus;
-  byPriority: DashboardTicketsByPriority;
-};
-
-export type DashboardMaintenanceByStatus = {
-  SCHEDULED: number;
-  IN_PROGRESS: number;
-  COMPLETED: number;
-  CANCELLED: number;
-};
-
-export type DashboardMaintenanceByPriority = {
-  LOW: number;
-  MEDIUM: number;
-  HIGH: number;
-  URGENT: number;
-};
-
-export type DashboardMaintenanceSummary = {
-  total: number;
-  overdue: number;
-  upcoming7d: number;
-  unassigned: number;
-  byStatus: DashboardMaintenanceByStatus;
-  byPriority: DashboardMaintenanceByPriority;
-};
 
 export type RawOrganizationsSummaryRow = {
   total?: unknown;
@@ -196,87 +128,93 @@ function readOptionalCount(rawValue: unknown): number {
 
 export function mapOrganizationsSummary(
   row?: RawOrganizationsSummaryRow | null,
-): DashboardOrganizationsSummary {
-  return {
+): DashboardOrganizationsSummaryDto {
+  return Object.assign(new DashboardOrganizationsSummaryDto(), {
     total: readOptionalCount(row?.total),
     active: readOptionalCount(row?.active),
     suspended: readOptionalCount(row?.suspended),
-  };
+  });
 }
 
 export function mapAssetsSummary(
   row?: RawAssetsSummaryRow | null,
-): DashboardAssetsSummary {
-  return {
+): DashboardAssetsSummaryDto {
+  const byStatus = Object.assign(new DashboardAssetsByStatusDto(), {
+    [AssetStatus.ACTIVE]: readOptionalCount(row?.status_active),
+    [AssetStatus.IN_STOCK]: readOptionalCount(row?.status_in_stock),
+    [AssetStatus.IN_MAINTENANCE]: readOptionalCount(row?.status_in_maintenance),
+    [AssetStatus.RETIRED]: readOptionalCount(row?.status_retired),
+  });
+
+  const byCategory = Object.assign(new DashboardAssetsByCategoryDto(), {
+    [AssetCategory.WORKSTATION]: readOptionalCount(row?.category_workstation),
+    [AssetCategory.LAPTOP]: readOptionalCount(row?.category_laptop),
+    [AssetCategory.SERVER]: readOptionalCount(row?.category_server),
+    [AssetCategory.NETWORK]: readOptionalCount(row?.category_network),
+    [AssetCategory.PRINTER]: readOptionalCount(row?.category_printer),
+    [AssetCategory.PERIPHERAL]: readOptionalCount(row?.category_peripheral),
+    [AssetCategory.MOBILE]: readOptionalCount(row?.category_mobile),
+    [AssetCategory.OTHER]: readOptionalCount(row?.category_other),
+  });
+
+  return Object.assign(new DashboardAssetsSummaryDto(), {
     total: readOptionalCount(row?.total),
     unassigned: readOptionalCount(row?.unassigned),
-    byStatus: {
-      [AssetStatus.ACTIVE]: readOptionalCount(row?.status_active),
-      [AssetStatus.IN_STOCK]: readOptionalCount(row?.status_in_stock),
-      [AssetStatus.IN_MAINTENANCE]: readOptionalCount(
-        row?.status_in_maintenance,
-      ),
-      [AssetStatus.RETIRED]: readOptionalCount(row?.status_retired),
-    },
-    byCategory: {
-      [AssetCategory.WORKSTATION]: readOptionalCount(row?.category_workstation),
-      [AssetCategory.LAPTOP]: readOptionalCount(row?.category_laptop),
-      [AssetCategory.SERVER]: readOptionalCount(row?.category_server),
-      [AssetCategory.NETWORK]: readOptionalCount(row?.category_network),
-      [AssetCategory.PRINTER]: readOptionalCount(row?.category_printer),
-      [AssetCategory.PERIPHERAL]: readOptionalCount(row?.category_peripheral),
-      [AssetCategory.MOBILE]: readOptionalCount(row?.category_mobile),
-      [AssetCategory.OTHER]: readOptionalCount(row?.category_other),
-    },
-  };
+    byStatus,
+    byCategory,
+  });
 }
 
 export function mapTicketsSummary(
   row?: RawTicketsSummaryRow | null,
-): DashboardTicketsSummary {
-  return {
+): DashboardTicketsSummaryDto {
+  const byStatus = Object.assign(new DashboardTicketsByStatusDto(), {
+    [TicketStatus.OPEN]: readOptionalCount(row?.status_open),
+    [TicketStatus.IN_PROGRESS]: readOptionalCount(row?.status_in_progress),
+    [TicketStatus.WAITING_CLIENT]: readOptionalCount(row?.status_waiting_client),
+    [TicketStatus.RESOLVED]: readOptionalCount(row?.status_resolved),
+    [TicketStatus.CLOSED]: readOptionalCount(row?.status_closed),
+  });
+
+  const byPriority = Object.assign(new DashboardTicketsByPriorityDto(), {
+    [TicketPriority.LOW]: readOptionalCount(row?.priority_low),
+    [TicketPriority.MEDIUM]: readOptionalCount(row?.priority_medium),
+    [TicketPriority.HIGH]: readOptionalCount(row?.priority_high),
+    [TicketPriority.URGENT]: readOptionalCount(row?.priority_urgent),
+  });
+
+  return Object.assign(new DashboardTicketsSummaryDto(), {
     total: readOptionalCount(row?.total),
     open: readOptionalCount(row?.open),
     unassigned: readOptionalCount(row?.unassigned),
-    byStatus: {
-      [TicketStatus.OPEN]: readOptionalCount(row?.status_open),
-      [TicketStatus.IN_PROGRESS]: readOptionalCount(row?.status_in_progress),
-      [TicketStatus.WAITING_CLIENT]: readOptionalCount(
-        row?.status_waiting_client,
-      ),
-      [TicketStatus.RESOLVED]: readOptionalCount(row?.status_resolved),
-      [TicketStatus.CLOSED]: readOptionalCount(row?.status_closed),
-    },
-    byPriority: {
-      [TicketPriority.LOW]: readOptionalCount(row?.priority_low),
-      [TicketPriority.MEDIUM]: readOptionalCount(row?.priority_medium),
-      [TicketPriority.HIGH]: readOptionalCount(row?.priority_high),
-      [TicketPriority.URGENT]: readOptionalCount(row?.priority_urgent),
-    },
-  };
+    byStatus,
+    byPriority,
+  });
 }
 
 export function mapMaintenanceSummary(
   row?: RawMaintenanceSummaryRow | null,
-): DashboardMaintenanceSummary {
-  return {
+): DashboardMaintenanceSummaryDto {
+  const byStatus = Object.assign(new DashboardMaintenanceByStatusDto(), {
+    [MaintenanceStatus.SCHEDULED]: readOptionalCount(row?.status_scheduled),
+    [MaintenanceStatus.IN_PROGRESS]: readOptionalCount(row?.status_in_progress),
+    [MaintenanceStatus.COMPLETED]: readOptionalCount(row?.status_completed),
+    [MaintenanceStatus.CANCELLED]: readOptionalCount(row?.status_cancelled),
+  });
+
+  const byPriority = Object.assign(new DashboardMaintenanceByPriorityDto(), {
+    [MaintenancePriority.LOW]: readOptionalCount(row?.priority_low),
+    [MaintenancePriority.MEDIUM]: readOptionalCount(row?.priority_medium),
+    [MaintenancePriority.HIGH]: readOptionalCount(row?.priority_high),
+    [MaintenancePriority.URGENT]: readOptionalCount(row?.priority_urgent),
+  });
+
+  return Object.assign(new DashboardMaintenanceSummaryDto(), {
     total: readOptionalCount(row?.total),
     overdue: readOptionalCount(row?.overdue),
     upcoming7d: readOptionalCount(row?.upcoming_7d),
     unassigned: readOptionalCount(row?.unassigned),
-    byStatus: {
-      [MaintenanceStatus.SCHEDULED]: readOptionalCount(row?.status_scheduled),
-      [MaintenanceStatus.IN_PROGRESS]: readOptionalCount(
-        row?.status_in_progress,
-      ),
-      [MaintenanceStatus.COMPLETED]: readOptionalCount(row?.status_completed),
-      [MaintenanceStatus.CANCELLED]: readOptionalCount(row?.status_cancelled),
-    },
-    byPriority: {
-      [MaintenancePriority.LOW]: readOptionalCount(row?.priority_low),
-      [MaintenancePriority.MEDIUM]: readOptionalCount(row?.priority_medium),
-      [MaintenancePriority.HIGH]: readOptionalCount(row?.priority_high),
-      [MaintenancePriority.URGENT]: readOptionalCount(row?.priority_urgent),
-    },
-  };
+    byStatus,
+    byPriority,
+  });
 }
