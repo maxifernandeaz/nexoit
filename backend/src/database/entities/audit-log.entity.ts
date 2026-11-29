@@ -12,8 +12,16 @@ import { Organization } from './organization.entity.js';
 import { User } from './user.entity.js';
 
 @Entity({ name: 'audit_logs' })
-@Index('idx_audit_logs_organization_id_created_at', ['organizationId', 'createdAt'])
-@Index('idx_audit_logs_actor_user_id_created_at', ['actorUserId', 'createdAt'])
+@Index('idx_audit_logs_org_created_id', ['organizationId', 'createdAt', 'id'])
+@Index('idx_audit_logs_created_id', ['createdAt', 'id'])
+@Index('idx_audit_logs_action_created_id', ['action', 'createdAt', 'id'])
+@Index('idx_audit_logs_entity_created_id', [
+  'entityType',
+  'entityId',
+  'createdAt',
+  'id',
+])
+@Index('idx_audit_logs_actor_created_id', ['actorUserId', 'createdAt', 'id'])
 export class AuditLog {
   @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
   id: string;

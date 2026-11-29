@@ -14,6 +14,7 @@ import { Init1794962942375 } from './migrations/1794962942375-Init.js';
 import { CreateAssets1795866200000 } from './migrations/1795866200000-CreateAssets.js';
 import { CreateTickets1795952600000 } from './migrations/1795952600000-CreateTickets.js';
 import { CreateMaintenanceTasks1796039000000 } from './migrations/1796039000000-CreateMaintenanceTasks.js';
+import { AddAuditLogsQueryIndexes1796125400000 } from './migrations/1796125400000-AddAuditLogsQueryIndexes.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -44,6 +45,7 @@ export default new DataSource({
     CreateAssets1795866200000,
     CreateTickets1795952600000,
     CreateMaintenanceTasks1796039000000,
+    AddAuditLogsQueryIndexes1796125400000,
   ],
   synchronize: false,
   migrationsRun: false,
