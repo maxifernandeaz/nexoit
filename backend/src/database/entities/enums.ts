@@ -33,3 +33,26 @@ export enum AssetStatus {
   IN_MAINTENANCE = 'IN_MAINTENANCE',
   RETIRED = 'RETIRED',
 }
+
+export enum TicketStatus {
+  OPEN = 'OPEN',
+  IN_PROGRESS = 'IN_PROGRESS',
+  WAITING_CLIENT = 'WAITING_CLIENT',
+  RESOLVED = 'RESOLVED',
+  CLOSED = 'CLOSED',
+}
+
+export enum TicketPriority {
+  LOW = 'LOW',
+  MEDIUM = 'MEDIUM',
+  HIGH = 'HIGH',
+  URGENT = 'URGENT',
+}
+
+export enum TicketCategory {
+  HARDWARE = 'HARDWARE',
+  SOFTWARE = 'SOFTWARE',
+  NETWORK = 'NETWORK',
+  ACCESS = 'ACCESS',
+  OTHER = 'OTHER',
+}

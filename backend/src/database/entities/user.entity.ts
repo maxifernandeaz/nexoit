@@ -13,6 +13,8 @@ import { AuditLog } from './audit-log.entity.js';
 import { Invitation } from './invitation.entity.js';
 import { Membership } from './membership.entity.js';
 import { RefreshToken } from './refresh-token.entity.js';
+import { TicketComment } from './ticket-comment.entity.js';
+import { Ticket } from './ticket.entity.js';
 import { Role } from './enums.js';
 
 @Entity({ name: 'users' })
@@ -67,4 +69,16 @@ export class User {
 
   @OneToMany(() => Asset, (asset) => asset.assignedUser)
   assignedAssets: Relation<Asset[]>;
+
+  @OneToMany(() => Ticket, (ticket) => ticket.createdBy)
+  createdTickets: Relation<Ticket[]>;
+
+  @OneToMany(() => Ticket, (ticket) => ticket.requester)
+  requestedTickets: Relation<Ticket[]>;
+
+  @OneToMany(() => Ticket, (ticket) => ticket.assignedTo)
+  assignedTickets: Relation<Ticket[]>;
+
+  @OneToMany(() => TicketComment, (comment) => comment.author)
+  ticketComments: Relation<TicketComment[]>;
 }
