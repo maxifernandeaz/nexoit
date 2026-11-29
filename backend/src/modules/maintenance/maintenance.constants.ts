@@ -13,6 +13,8 @@ export const MAX_LIMIT = 100;
 export const NO_CONTROL_CHARACTERS_REGEX = /^[^\p{Cc}]+$/u;
 export const NO_CONTROL_CHARACTERS_EXCEPT_NEWLINES_TABS_REGEX =
   /^(?:[^\p{Cc}]|[\n\r\t])+$/u;
+export const ISO_8601_WITH_TIMEZONE_REGEX =
+  /T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)$/;
 
 export const MAINTENANCE_NUMBER_UNIQUE_INDEX_NAME =
   'uq_maintenance_tasks_msp_id_task_number';
