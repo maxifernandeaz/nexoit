@@ -11,7 +11,12 @@ interface AppShellProps {
   navItems: NavItem[];
   scope: TenantScope;
   activeOrganization: OrganizationOption | null;
+  organizations?: OrganizationOption[];
+  isSwitchingOrganization?: boolean;
+  onSelectOrganization?: (organizationId: string) => void;
   user: UserSummary | null;
+  isLoggingOut?: boolean;
+  onLogout?: () => void;
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   contextBanner: ContextBannerState | null;
@@ -24,7 +29,12 @@ export function AppShell({
   navItems,
   scope,
   activeOrganization,
+  organizations,
+  isSwitchingOrganization,
+  onSelectOrganization,
   user,
+  isLoggingOut,
+  onLogout,
   sidebarCollapsed,
   mobileNavOpen,
   contextBanner,
@@ -52,7 +62,12 @@ export function AppShell({
         <AppTopbar
           scope={scope}
           activeOrganization={activeOrganization}
+          organizations={organizations}
+          isSwitchingOrganization={isSwitchingOrganization}
+          onSelectOrganization={onSelectOrganization}
           user={user}
+          isLoggingOut={isLoggingOut}
+          onLogout={onLogout}
           sidebarCollapsed={sidebarCollapsed}
           mobileNavOpen={mobileNavOpen}
           onToggleSidebarCollapsed={onToggleSidebarCollapsed}

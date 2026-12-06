@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,12 +18,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { TenantScope } from '@/permissions/permissions';
-import { ScopeBadge } from './scope-badge';
+import { OrgSwitcher } from './org-switcher';
 
 interface AppTopbarProps {
   scope: TenantScope;
   activeOrganization: OrganizationOption | null;
+  organizations?: OrganizationOption[];
+  isSwitchingOrganization?: boolean;
+  onSelectOrganization?: (organizationId: string) => void;
   user: UserSummary | null;
+  isLoggingOut?: boolean;
+  onLogout?: () => void;
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   onToggleSidebarCollapsed: () => void;
@@ -32,17 +38,17 @@ interface AppTopbarProps {
 export function AppTopbar({
   scope,
   activeOrganization,
+  organizations = [],
+  isSwitchingOrganization = false,
+  onSelectOrganization,
   user,
+  isLoggingOut = false,
+  onLogout,
   sidebarCollapsed,
   mobileNavOpen,
   onToggleSidebarCollapsed,
   onMobileNavOpenChange,
 }: AppTopbarProps) {
-  const organizationLabel =
-    scope === 'PLATFORM'
-      ? 'Administración de Plataforma'
-      : (activeOrganization?.name ?? 'Sin organización activa');
-
   const roleLabel =
     activeOrganization?.role ?? user?.platformRole ?? 'Sin sesión activa';
 
@@ -81,15 +87,13 @@ export function AppTopbar({
           )}
         </Button>
 
-        <div
-          aria-label="Contexto de organización"
-          className="flex min-w-0 items-center gap-2"
-        >
-          <ScopeBadge scope={scope} />
-          <span className="truncate text-sm font-medium text-text-primary">
-            {organizationLabel}
-          </span>
-        </div>
+        <OrgSwitcher
+          scope={scope}
+          activeOrganization={activeOrganization}
+          organizations={organizations}
+          isSwitching={isSwitchingOrganization}
+          onSelectOrganization={onSelectOrganization}
+        />
       </div>
 
       <div className="flex items-center gap-2">
@@ -126,6 +130,15 @@ export function AppTopbar({
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link to="/profile">Mi perfil</Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={isLoggingOut}
+              onSelect={() => onLogout?.()}
+              className="text-status-danger-text focus:text-status-danger-text"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+              {isLoggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

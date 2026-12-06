@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/card';
 import { authApi } from '@/features/auth/api/auth-api';
 import { OrgSelectorList } from '@/features/auth/components/org-selector-list';
+import { useLogout } from '@/features/auth/hooks/use-logout';
 import { resetTenantSessionCache } from '@/lib/query-client';
 import { buildPermissionContext, can } from '@/permissions/permissions';
 import { isCurrentSessionEpoch, useAuthStore } from '@/stores/auth.store';
@@ -56,7 +57,7 @@ export function SelectOrganizationPage() {
     locationState?.autoSelectError ?? null,
   );
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const { logout, isLoggingOut } = useLogout();
 
   const selectMutation = useMutation({
     mutationFn: async (organizationId: string) => {
@@ -142,24 +143,7 @@ export function SelectOrganizationPage() {
     if (isLoggingOut || selectMutation.isPending) {
       return;
     }
-
-    setIsLoggingOut(true);
-    try {
-      await authApi.logout();
-    } catch {
-      // Best-effort: el bloque finally garantiza limpieza local aunque falle la red o el lock
-    } finally {
-      await resetTenantSessionCache({
-        queryClient,
-        applySessionTransition: () => {
-          useAuthStore.getState().clearSession();
-          useUiStore.getState().setContextBanner(null);
-        },
-      });
-      publishAuthEvent({ type: 'LOGOUT' });
-      setIsLoggingOut(false);
-      navigate(ROUTE_PATHS.LOGIN, { replace: true });
-    }
+    await logout();
   };
 
   return (
