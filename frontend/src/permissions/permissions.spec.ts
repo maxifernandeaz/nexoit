@@ -325,4 +325,53 @@ describe('permissions RBAC', () => {
     expect(can(mspInClientScope, 'organizations', 'reactivate')).toBe(false);
     expect(can(mspInClientScope, 'organizations', 'delete')).toBe(false);
   });
+
+  it('impide a MSP_ADMIN editar o mutar otra MSP distinta a su organización activa (aislamiento multi-tenant)', () => {
+    const activeMsp = makeOrg('MSP', 'MSP_ADMIN');
+
+    const ownMspCtx = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: activeMsp,
+      },
+      { id: activeMsp.id, type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(ownMspCtx.organizationId).toBe(activeMsp.id);
+    expect(can(ownMspCtx, 'organizations', 'edit')).toBe(true);
+    expect(can(ownMspCtx, 'organizations', 'mutate')).toBe(true);
+    expect(can(ownMspCtx, 'organizations', 'suspend')).toBe(false);
+    expect(can(ownMspCtx, 'organizations', 'reactivate')).toBe(false);
+    expect(can(ownMspCtx, 'organizations', 'delete')).toBe(false);
+
+    const foreignActiveMspCtx = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: activeMsp,
+      },
+      { id: 'org-other-msp', type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(can(foreignActiveMspCtx, 'organizations', 'edit')).toBe(false);
+    expect(can(foreignActiveMspCtx, 'organizations', 'mutate')).toBe(false);
+    expect(can(foreignActiveMspCtx, 'organizations', 'suspend')).toBe(false);
+    expect(can(foreignActiveMspCtx, 'organizations', 'reactivate')).toBe(false);
+    expect(can(foreignActiveMspCtx, 'organizations', 'delete')).toBe(false);
+
+    const foreignSuspendedMspCtx = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: activeMsp,
+      },
+      { id: 'org-other-msp', type: 'MSP', status: 'SUSPENDED' },
+    );
+    expect(can(foreignSuspendedMspCtx, 'organizations', 'edit')).toBe(false);
+    expect(can(foreignSuspendedMspCtx, 'organizations', 'mutate')).toBe(false);
+    expect(can(foreignSuspendedMspCtx, 'organizations', 'suspend')).toBe(false);
+    expect(can(foreignSuspendedMspCtx, 'organizations', 'reactivate')).toBe(
+      false,
+    );
+    expect(can(foreignSuspendedMspCtx, 'organizations', 'delete')).toBe(false);
+  });
 });

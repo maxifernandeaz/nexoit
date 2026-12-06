@@ -40,6 +40,7 @@ export interface PermissionContext {
   scope: TenantScope;
   role: Role | null;
   platformRole: PlatformRole | null;
+  organizationId: string | null;
   organizationType: OrganizationType | null;
   targetOrganization: TargetOrganizationContext | null;
 }
@@ -53,6 +54,7 @@ export function buildPermissionContext(
       scope: 'NONE',
       role: null,
       platformRole: null,
+      organizationId: null,
       organizationType: null,
       targetOrganization: null,
     };
@@ -63,6 +65,7 @@ export function buildPermissionContext(
       scope: 'PLATFORM',
       role: null,
       platformRole: 'PLATFORM_ADMIN',
+      organizationId: null,
       organizationType: null,
       targetOrganization,
     };
@@ -73,6 +76,7 @@ export function buildPermissionContext(
       scope: auth.activeOrganization.type === 'MSP' ? 'MSP' : 'CLIENT',
       role: auth.activeOrganization.role,
       platformRole: null,
+      organizationId: auth.activeOrganization.id,
       organizationType: auth.activeOrganization.type,
       targetOrganization,
     };
@@ -82,6 +86,7 @@ export function buildPermissionContext(
     scope: 'NONE',
     role: null,
     platformRole: null,
+    organizationId: null,
     organizationType: null,
     targetOrganization: null,
   };
@@ -107,13 +112,16 @@ function canAccessOrganizations(
     return action === 'mutate';
   }
 
-  const { type, status } = ctx.targetOrganization;
+  const { id, type, status } = ctx.targetOrganization;
 
   if (isPlatformAdmin && type !== 'MSP') {
     return false;
   }
 
   if (isMspAdmin && type === 'MSP') {
+    if (ctx.organizationId !== id) {
+      return false;
+    }
     if (action === 'edit') {
       return true;
     }
