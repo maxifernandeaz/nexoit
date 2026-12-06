@@ -4,6 +4,7 @@ import { ForbiddenPage } from '@/components/shared/forbidden-page';
 import { NotFoundPage } from '@/components/shared/not-found-page';
 import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
+import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
 import {
   DefaultSessionRedirect,
@@ -53,11 +54,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.ORGANIZATIONS}
           element={
             <RequirePermission resource="organizations">
-              <PlaceholderPage
-                title="Organizaciones"
-                description="Gestión de organizaciones MSP y empresas cliente."
-                routePath={ROUTE_PATHS.ORGANIZATIONS}
-              />
+              <OrganizationsPage />
             </RequirePermission>
           }
         />
