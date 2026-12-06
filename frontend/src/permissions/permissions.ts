@@ -1,4 +1,5 @@
 import type {
+  MembershipRole,
   OrganizationStatus,
   OrganizationType,
   PlatformRole,
@@ -20,15 +21,12 @@ export type PermissionResource =
   | 'profile';
 
 export type OrganizationAction =
-  | 'read'
-  | 'create'
-  | 'edit'
-  | 'suspend'
-  | 'reactivate'
-  | 'delete'
-  | 'mutate';
+  'read' | 'create' | 'edit' | 'suspend' | 'reactivate' | 'delete' | 'mutate';
+export type UserAction = 'read' | 'updateMembership' | 'delete';
+export type InvitationAction = 'read' | 'create' | 'revoke';
 export type RouteAccessAction = 'read';
-export type PermissionAction = OrganizationAction | RouteAccessAction;
+export type PermissionAction =
+  OrganizationAction | UserAction | InvitationAction | RouteAccessAction;
 
 export interface TargetOrganizationContext {
   id: string;
@@ -145,6 +143,53 @@ function canAccessOrganizations(
   }
 }
 
+function canAccessUsers(ctx: PermissionContext, action: UserAction): boolean {
+  const isMspAdmin = ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN';
+  const isClientAdmin = ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN';
+
+  if (!isMspAdmin && !isClientAdmin) {
+    return false;
+  }
+
+  if (!ctx.targetOrganization) {
+    return action === 'read';
+  }
+
+  if (action === 'read') {
+    return true;
+  }
+
+  return ctx.targetOrganization.status !== 'SUSPENDED';
+}
+
+function canAccessInvitations(
+  ctx: PermissionContext,
+  action: InvitationAction,
+): boolean {
+  const isPlatformAdmin =
+    ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN';
+  const isMspAdmin = ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN';
+  const isClientAdmin = ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN';
+
+  if (!isPlatformAdmin && !isMspAdmin && !isClientAdmin) {
+    return false;
+  }
+
+  if (!ctx.targetOrganization) {
+    return action === 'read';
+  }
+
+  if (isPlatformAdmin && ctx.targetOrganization.type !== 'MSP') {
+    return false;
+  }
+
+  if (action === 'read') {
+    return true;
+  }
+
+  return ctx.targetOrganization.status !== 'SUSPENDED';
+}
+
 export function can(
   ctx: PermissionContext,
   resource: PermissionResource,
@@ -156,6 +201,24 @@ export function can(
 
   if (resource === 'organizations') {
     return canAccessOrganizations(ctx, action);
+  }
+
+  if (resource === 'users') {
+    if (
+      action === 'read' ||
+      action === 'updateMembership' ||
+      action === 'delete'
+    ) {
+      return canAccessUsers(ctx, action);
+    }
+    return false;
+  }
+
+  if (resource === 'invitations') {
+    if (action === 'read' || action === 'create' || action === 'revoke') {
+      return canAccessInvitations(ctx, action);
+    }
+    return false;
   }
 
   if (action !== 'read') {
@@ -172,19 +235,6 @@ export function can(
     case 'maintenance':
       return ctx.scope === 'MSP' || ctx.scope === 'CLIENT';
 
-    case 'users':
-      return (
-        (ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN') ||
-        (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN')
-      );
-
-    case 'invitations':
-      return (
-        (ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN') ||
-        (ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN') ||
-        (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN')
-      );
-
     case 'audit':
       return (
         ((ctx.scope === 'MSP' || ctx.scope === 'CLIENT') &&
@@ -192,4 +242,39 @@ export function can(
         (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN')
       );
   }
+
+  return false;
+}
+
+export function canManageUser(
+  targetCtx: PermissionContext,
+  targetMembershipRole: MembershipRole,
+  action: 'updateMembership' | 'delete',
+): boolean {
+  if (!can(targetCtx, 'users', action)) {
+    return false;
+  }
+  if (targetCtx.scope === 'CLIENT' && targetCtx.role === 'CLIENT_ADMIN') {
+    return targetMembershipRole === 'CLIENT_USER';
+  }
+  return true;
+}
+
+export function canRevokeInvitation(
+  targetCtx: PermissionContext,
+  invitationRole: MembershipRole,
+): boolean {
+  if (!can(targetCtx, 'invitations', 'revoke')) {
+    return false;
+  }
+  if (
+    targetCtx.scope === 'PLATFORM' &&
+    targetCtx.platformRole === 'PLATFORM_ADMIN'
+  ) {
+    return invitationRole === 'MSP_ADMIN';
+  }
+  if (targetCtx.scope === 'CLIENT' && targetCtx.role === 'CLIENT_ADMIN') {
+    return invitationRole === 'CLIENT_USER';
+  }
+  return true;
 }

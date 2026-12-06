@@ -3,6 +3,8 @@ import type { OrganizationOption, UserSummary } from '@/api/generated';
 import {
   buildPermissionContext,
   can,
+  canManageUser,
+  canRevokeInvitation,
   type PermissionResource,
 } from './permissions';
 
@@ -373,5 +375,329 @@ describe('permissions RBAC', () => {
       false,
     );
     expect(can(foreignSuspendedMspCtx, 'organizations', 'delete')).toBe(false);
+  });
+});
+
+describe('permissions de usuarios (SPEC 14)', () => {
+  it('PLATFORM_ADMIN no accede a usuarios en ningún contexto', () => {
+    const ctx = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'msp-1', type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(can(ctx, 'users', 'read')).toBe(false);
+    expect(can(ctx, 'users', 'updateMembership')).toBe(false);
+    expect(can(ctx, 'users', 'delete')).toBe(false);
+  });
+
+  it('MSP_ADMIN con targetOrganization null solo lee (nav/ruta)', () => {
+    const ctx = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+    });
+    expect(can(ctx, 'users', 'read')).toBe(true);
+    expect(can(ctx, 'users', 'updateMembership')).toBe(false);
+    expect(can(ctx, 'users', 'delete')).toBe(false);
+  });
+
+  it('MSP_ADMIN muta sobre MSP/CLIENT activos y solo lee sobre SUSPENDED', () => {
+    const ownMsp = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'org-msp', type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(can(ownMsp, 'users', 'read')).toBe(true);
+    expect(can(ownMsp, 'users', 'updateMembership')).toBe(true);
+    expect(can(ownMsp, 'users', 'delete')).toBe(true);
+
+    const clientActive = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(clientActive, 'users', 'updateMembership')).toBe(true);
+    expect(can(clientActive, 'users', 'delete')).toBe(true);
+
+    const clientSuspended = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-2', type: 'CLIENT', status: 'SUSPENDED' },
+    );
+    expect(can(clientSuspended, 'users', 'read')).toBe(true);
+    expect(can(clientSuspended, 'users', 'updateMembership')).toBe(false);
+    expect(can(clientSuspended, 'users', 'delete')).toBe(false);
+  });
+
+  it('MSP_ADMIN en sesión CLIENT no accede a usuarios', () => {
+    const ctx = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(ctx, 'users', 'read')).toBe(false);
+    expect(can(ctx, 'users', 'updateMembership')).toBe(false);
+    expect(can(ctx, 'users', 'delete')).toBe(false);
+  });
+
+  it('CLIENT_ADMIN con target null solo lee; CLIENT activo muta; SUSPENDED solo lee', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+    });
+    expect(can(noTarget, 'users', 'read')).toBe(true);
+    expect(can(noTarget, 'users', 'updateMembership')).toBe(false);
+    expect(can(noTarget, 'users', 'delete')).toBe(false);
+
+    const active = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(active, 'users', 'updateMembership')).toBe(true);
+    expect(can(active, 'users', 'delete')).toBe(true);
+
+    const suspended = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'SUSPENDED' },
+    );
+    expect(can(suspended, 'users', 'read')).toBe(true);
+    expect(can(suspended, 'users', 'updateMembership')).toBe(false);
+    expect(can(suspended, 'users', 'delete')).toBe(false);
+  });
+
+  it('roles no autorizados no acceden a usuarios', () => {
+    const tech = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_TECHNICIAN'),
+    });
+    expect(can(tech, 'users', 'read')).toBe(false);
+    expect(can(tech, 'users', 'updateMembership')).toBe(false);
+
+    const clientUser = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('CLIENT', 'CLIENT_USER'),
+    });
+    expect(can(clientUser, 'users', 'read')).toBe(false);
+  });
+});
+
+describe('permissions de invitaciones (SPEC 14)', () => {
+  it('PLATFORM_ADMIN: nav solo lectura; MSP activa muta; MSP suspendida solo lee; CLIENT denegada', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: platformUser,
+      activeOrganization: null,
+    });
+    expect(can(noTarget, 'invitations', 'read')).toBe(true);
+    expect(can(noTarget, 'invitations', 'create')).toBe(false);
+    expect(can(noTarget, 'invitations', 'revoke')).toBe(false);
+
+    const mspActive = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'msp-1', type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(can(mspActive, 'invitations', 'read')).toBe(true);
+    expect(can(mspActive, 'invitations', 'create')).toBe(true);
+    expect(can(mspActive, 'invitations', 'revoke')).toBe(true);
+
+    const mspSuspended = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'msp-1', type: 'MSP', status: 'SUSPENDED' },
+    );
+    expect(can(mspSuspended, 'invitations', 'read')).toBe(true);
+    expect(can(mspSuspended, 'invitations', 'create')).toBe(false);
+    expect(can(mspSuspended, 'invitations', 'revoke')).toBe(false);
+
+    const clientTarget = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(clientTarget, 'invitations', 'read')).toBe(false);
+    expect(can(clientTarget, 'invitations', 'create')).toBe(false);
+    expect(can(clientTarget, 'invitations', 'revoke')).toBe(false);
+  });
+
+  it('MSP_ADMIN: nav solo lectura; target activo muta; suspendido solo lee', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+    });
+    expect(can(noTarget, 'invitations', 'read')).toBe(true);
+    expect(can(noTarget, 'invitations', 'create')).toBe(false);
+    expect(can(noTarget, 'invitations', 'revoke')).toBe(false);
+
+    const active = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(active, 'invitations', 'create')).toBe(true);
+    expect(can(active, 'invitations', 'revoke')).toBe(true);
+
+    const suspended = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'SUSPENDED' },
+    );
+    expect(can(suspended, 'invitations', 'read')).toBe(true);
+    expect(can(suspended, 'invitations', 'create')).toBe(false);
+    expect(can(suspended, 'invitations', 'revoke')).toBe(false);
+  });
+
+  it('CLIENT_ADMIN: nav solo lectura; CLIENT activo muta; suspendido solo lee', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+    });
+    expect(can(noTarget, 'invitations', 'read')).toBe(true);
+    expect(can(noTarget, 'invitations', 'create')).toBe(false);
+    expect(can(noTarget, 'invitations', 'revoke')).toBe(false);
+
+    const active = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(active, 'invitations', 'create')).toBe(true);
+    expect(can(active, 'invitations', 'revoke')).toBe(true);
+
+    const suspended = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'SUSPENDED' },
+    );
+    expect(can(suspended, 'invitations', 'create')).toBe(false);
+    expect(can(suspended, 'invitations', 'revoke')).toBe(false);
+  });
+
+  it('roles no autorizados no acceden a invitaciones', () => {
+    const tech = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_TECHNICIAN'),
+    });
+    expect(can(tech, 'invitations', 'read')).toBe(false);
+
+    const clientUser = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('CLIENT', 'CLIENT_USER'),
+    });
+    expect(can(clientUser, 'invitations', 'read')).toBe(false);
+  });
+});
+
+describe('helpers por fila (SPEC 14)', () => {
+  const mspActiveCtx = buildPermissionContext(
+    {
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+    },
+    { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+  );
+  const clientActiveCtx = buildPermissionContext(
+    {
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+    },
+    { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+  );
+  const platformMspCtx = buildPermissionContext(
+    { status: 'authenticated', user: platformUser, activeOrganization: null },
+    { id: 'msp-1', type: 'MSP', status: 'ACTIVE' },
+  );
+  const noTargetCtx = buildPermissionContext({
+    status: 'authenticated',
+    user: tenantUser,
+    activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+  });
+
+  it('canManageUser: CLIENT_ADMIN solo gestiona CLIENT_USER', () => {
+    expect(
+      canManageUser(clientActiveCtx, 'CLIENT_USER', 'updateMembership'),
+    ).toBe(true);
+    expect(canManageUser(clientActiveCtx, 'CLIENT_USER', 'delete')).toBe(true);
+    expect(
+      canManageUser(clientActiveCtx, 'CLIENT_ADMIN', 'updateMembership'),
+    ).toBe(false);
+    expect(canManageUser(clientActiveCtx, 'MSP_ADMIN', 'delete')).toBe(false);
+  });
+
+  it('canManageUser: MSP_ADMIN gestiona cualquier rol con target activo y nada sin target', () => {
+    expect(canManageUser(mspActiveCtx, 'CLIENT_USER', 'updateMembership')).toBe(
+      true,
+    );
+    expect(canManageUser(mspActiveCtx, 'CLIENT_ADMIN', 'delete')).toBe(true);
+    expect(canManageUser(noTargetCtx, 'MSP_ADMIN', 'updateMembership')).toBe(
+      false,
+    );
+    expect(canManageUser(noTargetCtx, 'MSP_ADMIN', 'delete')).toBe(false);
+  });
+
+  it('canRevokeInvitation: PLATFORM_ADMIN solo revoca MSP_ADMIN', () => {
+    expect(canRevokeInvitation(platformMspCtx, 'MSP_ADMIN')).toBe(true);
+    expect(canRevokeInvitation(platformMspCtx, 'CLIENT_USER')).toBe(false);
+  });
+
+  it('canRevokeInvitation: CLIENT_ADMIN solo revoca CLIENT_USER', () => {
+    expect(canRevokeInvitation(clientActiveCtx, 'CLIENT_USER')).toBe(true);
+    expect(canRevokeInvitation(clientActiveCtx, 'CLIENT_ADMIN')).toBe(false);
+  });
+
+  it('canRevokeInvitation: MSP_ADMIN revoca cualquier rol con target activo y nada sin target', () => {
+    expect(canRevokeInvitation(mspActiveCtx, 'CLIENT_USER')).toBe(true);
+    expect(canRevokeInvitation(mspActiveCtx, 'MSP_TECHNICIAN')).toBe(true);
+    expect(canRevokeInvitation(noTargetCtx, 'CLIENT_USER')).toBe(false);
+  });
+
+  it('canManageUser/canRevokeInvitation respetan organización SUSPENDED', () => {
+    const suspended = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'SUSPENDED' },
+    );
+    expect(canManageUser(suspended, 'CLIENT_USER', 'delete')).toBe(false);
+    expect(canRevokeInvitation(suspended, 'CLIENT_USER')).toBe(false);
   });
 });
