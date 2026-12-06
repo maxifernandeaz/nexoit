@@ -196,7 +196,7 @@ describe('query-client retry policy & resetTenantSessionCache', () => {
     expect(qc.getDefaultOptions().queries?.refetchOnWindowFocus).toBe(false);
   });
 
-  it('ejecuta resetTenantSessionCache en el orden exacto e invalida sessionEpoch previo', async () => {
+  it('ejecuta resetTenantSessionCache en el orden exacto manteniendo el bloqueo activo en cada fase e invalidando sessionEpoch previo', async () => {
     const qc = createAppQueryClient();
     const events: string[] = [];
 
@@ -215,16 +215,22 @@ describe('query-client retry policy & resetTenantSessionCache', () => {
         events.push('cancelQueries');
       });
 
+    const originalClear = qc.clear.bind(qc);
     const clearSpy = vi.spyOn(qc, 'clear').mockImplementation(() => {
+      expect(useAuthStore.getState().isTransitioningContext).toBe(true);
+      expect(isCurrentSessionEpoch(capturedEpoch)).toBe(false);
       events.push('clear');
+      originalClear();
     });
 
     await resetTenantSessionCache({
       queryClient: qc,
       applySessionTransition: () => {
         expect(useAuthStore.getState().isTransitioningContext).toBe(true);
-        events.push('applySessionTransition');
+        expect(isCurrentSessionEpoch(capturedEpoch)).toBe(false);
         useAuthStore.getState().clearSession();
+        expect(useAuthStore.getState().isTransitioningContext).toBe(true);
+        events.push('applySessionTransition');
       },
     });
 
@@ -238,9 +244,12 @@ describe('query-client retry policy & resetTenantSessionCache', () => {
     expect(useAuthStore.getState().isTransitioningContext).toBe(false);
     expect(useAuthStore.getState().status).toBe('unauthenticated');
     expect(isCurrentSessionEpoch(capturedEpoch)).toBe(false);
+    expect(
+      qc.getQueryData(queryKeys.dashboard.summary('user-a:MSP_ADMIN:org-1')),
+    ).toBeUndefined();
   });
 
-  it('limpia queryClient y libera isTransitioningContext incluso si cancelQueries o applySessionTransition fallan', async () => {
+  it('limpia queryClient y libera isTransitioningContext si cancelQueries, applySessionTransition o queryClient.clear fallan', async () => {
     const qc1 = createAppQueryClient();
     qc1.setQueryData(['test', 'tenant-a'], { secret: 123 });
     vi.spyOn(qc1, 'cancelQueries').mockRejectedValue(
@@ -270,6 +279,23 @@ describe('query-client retry policy & resetTenantSessionCache', () => {
     ).rejects.toThrow('transition failure');
 
     expect(qc2.getQueryData(['test', 'tenant-b'])).toBeUndefined();
+    expect(useAuthStore.getState().isTransitioningContext).toBe(false);
+
+    const qc3 = createAppQueryClient();
+    vi.spyOn(qc3, 'clear').mockImplementation(() => {
+      expect(useAuthStore.getState().isTransitioningContext).toBe(true);
+      throw new Error('clear failure');
+    });
+
+    await expect(
+      resetTenantSessionCache({
+        queryClient: qc3,
+        applySessionTransition: () => {
+          useAuthStore.getState().clearSession();
+        },
+      }),
+    ).rejects.toThrow('clear failure');
+
     expect(useAuthStore.getState().isTransitioningContext).toBe(false);
   });
 

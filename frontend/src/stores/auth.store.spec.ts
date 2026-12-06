@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { OrganizationOption, SessionResponse } from '@/api/generated';
+import type {
+  OrganizationOption,
+  SessionResponse,
+  UserSummary,
+} from '@/api/generated';
 import { isCurrentSessionEpoch, useAuthStore } from './auth.store';
 
 const mspOrg: OrganizationOption = {
@@ -20,7 +24,7 @@ const clientOrg: OrganizationOption = {
   role: 'MSP_ADMIN',
 };
 
-const baseUser = {
+const baseUser: UserSummary = {
   id: 'user-1',
   email: 'admin@nexoit.local',
   fullName: 'Admin MSP',
@@ -30,13 +34,14 @@ const baseUser = {
 function makeAuthenticatedSession(
   org: OrganizationOption = mspOrg,
   token = 'jwt-token-1',
+  user = baseUser,
 ): SessionResponse {
   return {
     accessToken: token,
     expiresIn: 900,
     tokenType: 'Bearer',
     requiresOrganizationSelection: false,
-    user: baseUser,
+    user,
     activeOrganization: org,
     organizations: [mspOrg, clientOrg],
   };
@@ -93,37 +98,75 @@ describe('useAuthStore', () => {
     expect(isCurrentSessionEpoch(1)).toBe(true);
   });
 
-  it('transiciona a authenticated e incrementa sessionEpoch cuando cambia la sesión o la organización activa', () => {
+  it('incrementa sessionEpoch al cambiar user.platformRole con el mismo userId y organización', () => {
     useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
-    expect(useAuthStore.getState().status).toBe('authenticated');
     expect(useAuthStore.getState().sessionEpoch).toBe(1);
 
-    // Refresh silencioso en la misma organización y usuario: mantiene sessionEpoch
-    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't2'));
-    expect(useAuthStore.getState().accessToken).toBe('t2');
-    expect(useAuthStore.getState().sessionEpoch).toBe(1);
+    useAuthStore.getState().setSession(
+      makeAuthenticatedSession(mspOrg, 't2', {
+        ...baseUser,
+        platformRole: 'PLATFORM_ADMIN',
+      }),
+    );
 
-    // Cambio de organización activa: incrementa sessionEpoch
-    useAuthStore
-      .getState()
-      .setSession(makeAuthenticatedSession(clientOrg, 't3'));
-    expect(useAuthStore.getState().activeOrganization?.id).toBe('org-client-1');
     expect(useAuthStore.getState().sessionEpoch).toBe(2);
     expect(isCurrentSessionEpoch(1)).toBe(false);
     expect(isCurrentSessionEpoch(2)).toBe(true);
   });
 
-  it('incrementa sessionEpoch en setBootstrappedUnauthenticated, bumpSessionEpoch y clearSession', () => {
-    useAuthStore.getState().setBootstrappedUnauthenticated();
-    expect(useAuthStore.getState().status).toBe('unauthenticated');
+  it('incrementa sessionEpoch al cambiar activeOrganization.role con el mismo userId y organizationId', () => {
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
     expect(useAuthStore.getState().sessionEpoch).toBe(1);
 
-    const bumped = useAuthStore.getState().bumpSessionEpoch();
-    expect(bumped).toBe(2);
-    expect(isCurrentSessionEpoch(2)).toBe(true);
+    useAuthStore.getState().setSession(
+      makeAuthenticatedSession(
+        {
+          ...mspOrg,
+          role: 'MSP_TECHNICIAN',
+        },
+        't2',
+      ),
+    );
 
+    expect(useAuthStore.getState().sessionEpoch).toBe(2);
+    expect(isCurrentSessionEpoch(1)).toBe(false);
+    expect(isCurrentSessionEpoch(2)).toBe(true);
+  });
+
+  it('no incrementa sessionEpoch en un refresh que solo renueva accessToken manteniendo iguales estado, usuario, roles y organización', () => {
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
+    expect(useAuthStore.getState().sessionEpoch).toBe(1);
+
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't2'));
+    expect(useAuthStore.getState().accessToken).toBe('t2');
+    expect(useAuthStore.getState().sessionEpoch).toBe(1);
+    expect(isCurrentSessionEpoch(1)).toBe(true);
+  });
+
+  it('incrementa sessionEpoch en clearSession y nunca lo reinicia ni reduce en secuencias de transiciones', () => {
+    const epochs: number[] = [useAuthStore.getState().sessionEpoch];
+
+    useAuthStore.getState().setBootstrappedUnauthenticated();
+    epochs.push(useAuthStore.getState().sessionEpoch);
+
+    useAuthStore.getState().setSession(makePendingSession());
+    epochs.push(useAuthStore.getState().sessionEpoch);
+
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
+    epochs.push(useAuthStore.getState().sessionEpoch);
+
+    useAuthStore
+      .getState()
+      .setSession(makeAuthenticatedSession(clientOrg, 't2'));
+    epochs.push(useAuthStore.getState().sessionEpoch);
+
+    useAuthStore.getState().bumpSessionEpoch();
+    epochs.push(useAuthStore.getState().sessionEpoch);
+
+    // clearSession no debe liberar prematuramente un bloqueo activo de transición
     useAuthStore.getState().setTransitioningContext(true);
     useAuthStore.getState().clearSession();
+    epochs.push(useAuthStore.getState().sessionEpoch);
 
     const cleared = useAuthStore.getState();
     expect(cleared.status).toBe('unauthenticated');
@@ -131,8 +174,11 @@ describe('useAuthStore', () => {
     expect(cleared.user).toBeNull();
     expect(cleared.activeOrganization).toBeNull();
     expect(cleared.organizations).toEqual([]);
-    expect(cleared.isTransitioningContext).toBe(false);
-    expect(cleared.sessionEpoch).toBe(3);
+    expect(cleared.isTransitioningContext).toBe(true);
+
+    for (let i = 1; i < epochs.length; i += 1) {
+      expect(epochs[i]!).toBeGreaterThan(epochs[i - 1]!);
+    }
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });

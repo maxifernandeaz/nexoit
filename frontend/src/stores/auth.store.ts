@@ -51,7 +51,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const contextChanged =
         state.status !== nextStatus ||
         state.user?.id !== session.user.id ||
-        state.activeOrganization?.id !== nextActiveOrg?.id;
+        state.user?.platformRole !== session.user.platformRole ||
+        state.activeOrganization?.id !== nextActiveOrg?.id ||
+        state.activeOrganization?.role !== nextActiveOrg?.role;
 
       return {
         status: nextStatus,
@@ -97,7 +99,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: null,
       activeOrganization: null,
       organizations: [],
-      isTransitioningContext: false,
     })),
 }));
 

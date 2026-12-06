@@ -55,4 +55,77 @@ describe('apiClient', () => {
 
     expect(authHeader).toBe('Bearer token-abc-123');
   });
+
+  it('elimina una cabecera Authorization residual cuando no hay token (null), preservando otros headers', async () => {
+    useAuthStore.setState({ accessToken: null });
+
+    let authHeader: unknown;
+    let customHeader: unknown;
+    await apiClient.get('/dashboard', {
+      headers: {
+        Authorization: 'Bearer stale-token-from-previous-session',
+        'X-Custom-Header': 'keep-me',
+      },
+      adapter: async (config) => {
+        authHeader = config.headers.get('Authorization');
+        customHeader = config.headers.get('X-Custom-Header');
+        return {
+          data: {},
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      },
+    });
+
+    expect(authHeader).toBeUndefined();
+    expect(customHeader).toBe('keep-me');
+  });
+
+  it('elimina una cabecera Authorization residual cuando accessToken es string vacío o espacios', async () => {
+    useAuthStore.setState({ accessToken: '' });
+
+    let authHeader: unknown;
+    await apiClient.get('/dashboard', {
+      headers: {
+        Authorization: 'Bearer stale-token',
+      },
+      adapter: async (config) => {
+        authHeader = config.headers.get('Authorization');
+        return {
+          data: {},
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      },
+    });
+
+    expect(authHeader).toBeUndefined();
+  });
+
+  it('reemplaza cualquier cabecera Authorization residual por el token actual cuando existe uno nuevo', async () => {
+    useAuthStore.setState({ accessToken: 'fresh-current-token' });
+
+    let authHeader: unknown;
+    await apiClient.get('/dashboard', {
+      headers: {
+        Authorization: 'Bearer old-residual-token',
+      },
+      adapter: async (config) => {
+        authHeader = config.headers.get('Authorization');
+        return {
+          data: {},
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      },
+    });
+
+    expect(authHeader).toBe('Bearer fresh-current-token');
+  });
 });

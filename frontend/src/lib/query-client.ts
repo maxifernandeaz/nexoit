@@ -58,7 +58,10 @@ export async function resetTenantSessionCache(options: {
     await options.queryClient.cancelQueries();
     await options.applySessionTransition();
   } finally {
-    options.queryClient.clear();
-    useAuthStore.getState().setTransitioningContext(false);
+    try {
+      options.queryClient.clear();
+    } finally {
+      useAuthStore.getState().setTransitioningContext(false);
+    }
   }
 }

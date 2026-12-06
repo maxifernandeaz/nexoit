@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router';
 import { AppShell } from '@/components/layout/app-shell';
 import { ErrorBoundary } from '@/components/shared/error-boundary';
-import { getVisibleNavigation, NAV_ITEMS } from '@/permissions/navigation';
+import { getVisibleNavigation } from '@/permissions/navigation';
 import { buildPermissionContext } from '@/permissions/permissions';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUiStore } from '@/stores/ui.store';
@@ -26,9 +26,7 @@ export function AppShellLayout() {
   });
 
   const navItems =
-    status === 'authenticated'
-      ? getVisibleNavigation(permissionContext)
-      : [...NAV_ITEMS];
+    status === 'authenticated' ? getVisibleNavigation(permissionContext) : [];
 
   return (
     <AppShell

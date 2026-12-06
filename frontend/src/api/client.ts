@@ -26,8 +26,10 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
-  if (typeof token === 'string' && token.length > 0) {
+  if (typeof token === 'string' && token.trim().length > 0) {
     config.headers.set('Authorization', `Bearer ${token}`);
+  } else {
+    config.headers.delete('Authorization');
   }
   return config;
 });
