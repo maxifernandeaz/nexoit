@@ -25,8 +25,10 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
-  const token = useAuthStore.getState().accessToken;
-  if (typeof token === 'string' && token.trim().length > 0) {
+  const rawToken = useAuthStore.getState().accessToken;
+  // Normaliza con trim() para evitar enviar tokens compuestos solo por espacios o con espacios accidentales.
+  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
+  if (token.length > 0) {
     config.headers.set('Authorization', `Bearer ${token}`);
   } else {
     config.headers.delete('Authorization');

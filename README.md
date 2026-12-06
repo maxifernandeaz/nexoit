@@ -7,8 +7,12 @@ NexoIT es una plataforma SaaS multi-tenant para proveedores de servicios gestion
 - **Backend:** NestJS 12 (ESM) con TypeScript estricto.
 - **Persistencia:** PostgreSQL 17 mediante TypeORM 0.3 y el driver `pg`.
 - **Base de datos local:** Docker Compose con un único servicio PostgreSQL y volumen persistente.
-- **Calidad y pruebas:** ESLint, Prettier y Vitest + Supertest.
+- **Calidad y pruebas (Backend):** ESLint, Prettier y Vitest + Supertest.
 - **Documentación de API:** Swagger en `/api/docs` con esquemas `bearerAuth` y `cookieAuth`.
+- **Frontend:** React 19, Vite y TypeScript estricto (`strict: true`, `noUncheckedIndexedAccess: true`).
+- **UI y estilos (Frontend):** Tailwind CSS v4 y `shadcn/ui`.
+- **Estado y comunicación HTTP (Frontend):** Axios, TanStack Query y Zustand.
+- **Pruebas (Frontend):** Vitest y Testing Library.
 
 ## Requisitos
 
@@ -605,3 +609,73 @@ El endpoint `GET /api/health` es público y comprueba la conectividad operativa 
 - `docker compose down -v` elimina el volumen persistente de PostgreSQL y reinicia los datos locales de desarrollo.
 - Los archivos `.env` reales contienen credenciales y secretos; nunca deben versionarse en el repositorio Git (solo los `.env.example`).
 - Las migraciones TypeORM son la única vía autorizada de creación y evolución del esquema de la base de datos; está expresamente prohibido el uso de `synchronize: true` en TypeORM.
+
+---
+
+## Frontend — Puesta en marcha
+
+El frontend es un proyecto Node independiente ubicado en `frontend/` (sin npm workspaces).
+
+### Requisitos
+
+- Node.js 22 LTS (ver `.nvmrc`).
+- npm.
+
+### Pasos de inicio en desarrollo
+
+1. Asegurar el prerrequisito obligatorio en `backend/.env` para que `CsrfGuard` permita peticiones con `Origin`/`Referer` desde Vite:
+
+   ```env
+   CORS_ORIGIN=http://localhost:5173,http://localhost:4173
+   ```
+
+2. Crear el archivo de entorno del frontend a partir del ejemplo:
+
+   ```bash
+   cp frontend/.env.example frontend/.env
+   ```
+
+3. Instalar dependencias desde `frontend/`:
+
+   ```bash
+   cd frontend
+   npm install
+   ```
+
+4. Iniciar el servidor de desarrollo Vite (con el backend corriendo en `http://localhost:3000`):
+
+   ```bash
+   npm run dev
+   ```
+
+El frontend queda disponible en `http://localhost:5173`. Vite redirige automáticamente las peticiones `/api` hacia `http://localhost:3000` (`changeOrigin: false`).
+
+### Variables de entorno del frontend
+
+Configuradas en `frontend/.env` (valores base en `frontend/.env.example`):
+
+| Variable | Valor por defecto (`frontend/.env.example`) | Propósito |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | `/api` | Prefijo base usado por `authClient` y `apiClient` para comunicarse con el backend a través del proxy `/api`. |
+| `VITE_OPENAPI_URL` | `http://localhost:3000/api/docs-json` | URL del documento OpenAPI de Swagger consumida por `npm run api:types` para regenerar `src/api/generated/openapi.ts`. |
+
+### Comandos del frontend
+
+Todos los comandos se ejecutan desde `frontend/`:
+
+| Comando | Descripción |
+| --- | --- |
+| `npm run dev` | Inicia el servidor de desarrollo Vite en `http://localhost:5173`. |
+| `npm run build` | Genera el bundle de producción en `frontend/dist/`. |
+| `npm run typecheck` | Ejecuta la verificación estricta de tipos de TypeScript (`tsc --noEmit && tsc -p tsconfig.node.json --noEmit`). |
+| `npm run lint` | Ejecuta ESLint sobre el proyecto (incluye `@typescript-eslint/no-explicit-any: 'error'`). |
+| `npm run format` | Da formato automático al código con Prettier. |
+| `npm run format:check` | Verifica el formato de Prettier sin modificar archivos. |
+| `npm test` | Ejecuta la suite de pruebas unitarias y de componentes con Vitest (`vitest run`). |
+| `npm run test:watch` | Ejecuta Vitest en modo interactivo (`watch`). |
+| `npm run api:types` | Regenera `src/api/generated/openapi.ts` desde `VITE_OPENAPI_URL` (requiere backend accesible). |
+
+### Estado del roadmap (Frontend)
+
+- **SPEC 11 (Infraestructura base, capa API y AppShell):** incluye configuración de `frontend/`, Tailwind CSS v4, primitivos `shadcn/ui`, generación de tipos OpenAPI, clientes HTTP (`authClient` y `apiClient`), refresh *single-flight*, aislamiento multi-tenant en TanStack Query, motor RBAC base y `AppShell` navegable con rutas placeholder.
+- **SPECs 12–19 (Pendientes):** aún **no** están implementados el login, el selector funcional de organización, los guards funcionales de rutas ni los módulos operativos (Dashboard, Organizaciones, Usuarios, Inventario, Tickets, Mantenimiento y Auditoría).

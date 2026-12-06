@@ -83,8 +83,31 @@ describe('apiClient', () => {
     expect(customHeader).toBe('keep-me');
   });
 
-  it('elimina una cabecera Authorization residual cuando accessToken es string vacío o espacios', async () => {
+  it('elimina una cabecera Authorization residual cuando accessToken es string vacío', async () => {
     useAuthStore.setState({ accessToken: '' });
+
+    let authHeader: unknown;
+    await apiClient.get('/dashboard', {
+      headers: {
+        Authorization: 'Bearer stale-token',
+      },
+      adapter: async (config) => {
+        authHeader = config.headers.get('Authorization');
+        return {
+          data: {},
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      },
+    });
+
+    expect(authHeader).toBeUndefined();
+  });
+
+  it('elimina una cabecera Authorization residual cuando accessToken está compuesto exclusivamente por espacios', async () => {
+    useAuthStore.setState({ accessToken: '   \t\n  ' });
 
     let authHeader: unknown;
     await apiClient.get('/dashboard', {
