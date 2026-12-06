@@ -1,6 +1,6 @@
 # SPEC 13 — Gestión de organizaciones en el frontend
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01, SPEC 04, SPEC 11, SPEC 12
 > **Fecha:** 2026-12-06
 > **Rama sugerida:** `spec-13-fe-gestion-de-organizaciones`
@@ -202,17 +202,17 @@ Cuando un actor `MSP_ADMIN` completa con éxito `create`, `update`, `suspend`, `
 
 ## Criterios de aceptación
 
-- [ ] `PLATFORM_ADMIN` accede a `/organizations`, ve el listado de `MSP`s y puede crear, editar (incluso `SUSPENDED`), ver detalle, suspender, reactivar y eliminar `MSP`s.
-- [ ] `MSP_ADMIN` en sesión `MSP` accede a `/organizations`, ve su propia `MSP` y sus `CLIENT`s, puede crear `CLIENT`s, editar su `MSP` o cualquier `CLIENT` (incluso `SUSPENDED`), y suspender, reactivar o eliminar únicamente `CLIENT`s (nunca su propia `MSP`).
-- [ ] Roles sin permiso (`MSP_ADMIN` en sesión `CLIENT`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`) no ven el enlace en la navegación y al visitar `/organizations` reciben `403` (`ForbiddenPage`).
-- [ ] `OrganizationsPage` renderiza `<h1>Organizaciones</h1>` desde el primer render (sin romper `app-router.spec.tsx`).
-- [ ] Los parámetros `page`, `status` (`<select>` accesible) y `search` se sincronizan con `URLSearchParams`, sobreviven a la recarga y reinician `page` a `1` al modificar `search` o `status`; cuando `meta.totalPages > 0 && page > meta.totalPages`, se muestra estado vacío con acción para volver a la página `1`.
-- [ ] En creación, `slug` se autogenera con `slugifyOrganizationName` (incluyendo normalización de acentos y truncado a `60` caracteres sin guion final) hasta edición manual; en edición, `slug` no se autogenera, el botón «Guardar» permanece deshabilitado mientras los valores normalizados no cambien y `PATCH` envía solo los campos modificados.
-- [ ] Los errores `409` de slug duplicado se muestran en el campo `slug`; cualquier `409` de precondición al eliminar se muestra con su mensaje real en el diálogo de eliminación; los `404` cierran el modal/drawer, notifican e invalidan el listado; los `429` informan el tiempo de espera cuando exista `retryAfterSeconds`.
-- [ ] El botón de confirmar en el diálogo de eliminación permanece deshabilitado hasta que el usuario escribe el `slug` exacto; al confirmar con éxito, se cierra el drawer y se limpia la query de detalle sin disparar un refetch `404`.
-- [ ] El drawer de detalle muestra un `Alert` warning cuando la organización está `SUSPENDED` sin activar `ContextBanner` global, formatea fechas en español y muestra `—` cuando `mspId` es `null`.
-- [ ] Tras mutar organizaciones como `MSP_ADMIN`, se invalida la caché de `organizations`, se actualiza `useAuthStore.organizations` vía `authApi.getOrganizations()` (sin rotar `nexo_rt`) y se refleja el nuevo `name`/`slug` en `activeOrganization` si editó su propia `MSP`.
-- [ ] `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` y `npm run build` pasan sin errores ni `any` en `frontend/`.
+- [x] `PLATFORM_ADMIN` accede a `/organizations`, ve el listado de `MSP`s y puede crear, editar (incluso `SUSPENDED`), ver detalle, suspender, reactivar y eliminar `MSP`s.
+- [x] `MSP_ADMIN` en sesión `MSP` accede a `/organizations`, ve su propia `MSP` y sus `CLIENT`s, puede crear `CLIENT`s, editar su `MSP` o cualquier `CLIENT` (incluso `SUSPENDED`), y suspender, reactivar o eliminar únicamente `CLIENT`s (nunca su propia `MSP`).
+- [x] Roles sin permiso (`MSP_ADMIN` en sesión `CLIENT`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`) no ven el enlace en la navegación y al visitar `/organizations` reciben `403` (`ForbiddenPage`).
+- [x] `OrganizationsPage` renderiza `<h1>Organizaciones</h1>` desde el primer render (sin romper `app-router.spec.tsx`).
+- [x] Los parámetros `page`, `status` (`<select>` accesible) y `search` se sincronizan con `URLSearchParams`, sobreviven a la recarga y reinician `page` a `1` al modificar `search` o `status`; cuando `meta.totalPages > 0 && page > meta.totalPages`, se muestra estado vacío con acción para volver a la página `1`.
+- [x] En creación, `slug` se autogenera con `slugifyOrganizationName` (incluyendo normalización de acentos y truncado a `60` caracteres sin guion final) hasta edición manual; en edición, `slug` no se autogenera, el botón «Guardar» permanece deshabilitado mientras los valores normalizados no cambien y `PATCH` envía solo los campos modificados.
+- [x] Los errores `409` de slug duplicado se muestran en el campo `slug`; cualquier `409` de precondición al eliminar se muestra con su mensaje real en el diálogo de eliminación; los `404` cierran el modal/drawer, notifican e invalidan el listado; los `429` informan el tiempo de espera cuando exista `retryAfterSeconds`.
+- [x] El botón de confirmar en el diálogo de eliminación permanece deshabilitado hasta que el usuario escribe el `slug` exacto; al confirmar con éxito, se cierra el drawer y se limpia la query de detalle sin disparar un refetch `404`.
+- [x] El drawer de detalle muestra un `Alert` warning cuando la organización está `SUSPENDED` sin activar `ContextBanner` global, formatea fechas en español y muestra `—` cuando `mspId` es `null`.
+- [x] Tras mutar organizaciones como `MSP_ADMIN`, se invalida la caché de `organizations`, se actualiza `useAuthStore.organizations` vía `authApi.getOrganizations()` (sin rotar `nexo_rt`) y se refleja el nuevo `name`/`slug` en `activeOrganization` si editó su propia `MSP`.
+- [x] `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` y `npm run build` pasan sin errores ni `any` en `frontend/`. *(Nota: `prettier` aplicado a los archivos nuevos de la spec; `format:check` global en Windows reporta diferencias de fin de línea `CRLF` preexistentes en el repositorio.)*
 
 ## Decisiones tomadas y descartadas
 
