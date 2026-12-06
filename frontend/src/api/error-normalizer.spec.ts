@@ -1,0 +1,163 @@
+import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
+import { describe, expect, it } from 'vitest';
+import { normalizeApiError, type ApiError } from './error-normalizer';
+
+function makeAxiosResponseError(
+  status: number,
+  data: unknown,
+): AxiosError<unknown> {
+  const headers = new AxiosHeaders();
+  return new AxiosError(
+    `Request failed with status code ${status}`,
+    'ERR_BAD_REQUEST',
+    { headers },
+    {},
+    {
+      status,
+      statusText: 'Error',
+      headers,
+      config: { headers },
+      data,
+    },
+  );
+}
+
+describe('normalizeApiError', () => {
+  it('normaliza errores de validación 400 con arreglo de mensajes NestJS', () => {
+    const error = makeAxiosResponseError(400, {
+      statusCode: 400,
+      message: ['  El email es obligatorio  ', '', 'La contraseña es corta'],
+      error: 'Bad Request',
+    });
+
+    const normalized = normalizeApiError(error);
+
+    expect(normalized).toEqual({
+      status: 400,
+      message: 'El email es obligatorio',
+      messages: ['El email es obligatorio', 'La contraseña es corta'],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    });
+  });
+
+  it('normaliza respuestas estándar NestJS { statusCode, message } incluyendo 401 de JwtAuthGuard', () => {
+    const error = makeAxiosResponseError(401, {
+      statusCode: 401,
+      message: 'Token de acceso inválido o expirado.',
+      error: 'Unauthorized',
+    });
+
+    const normalized = normalizeApiError(error);
+
+    expect(normalized).toEqual({
+      status: 401,
+      message: 'Token de acceso inválido o expirado.',
+      messages: ['Token de acceso inválido o expirado.'],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    });
+  });
+
+  it('usa fallback en español cuando la respuesta HTTP no tiene data.message interpretable', () => {
+    const error = makeAxiosResponseError(502, '<html>Bad Gateway</html>');
+
+    const normalized = normalizeApiError(error);
+
+    expect(normalized).toEqual({
+      status: 502,
+      message: 'Error interno del servidor',
+      messages: ['Error interno del servidor'],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    });
+  });
+
+  it('normaliza fallos de red sin respuesta HTTP', () => {
+    const headers = new AxiosHeaders();
+    const error = new AxiosError('Network Error', 'ERR_NETWORK', { headers });
+
+    const normalized = normalizeApiError(error);
+
+    expect(normalized).toEqual({
+      status: null,
+      message: 'No se pudo conectar con el servidor',
+      messages: ['No se pudo conectar con el servidor'],
+      isNetworkError: true,
+      isTimeout: false,
+      isAborted: false,
+    });
+  });
+
+  it('normaliza timeouts de Axios (ECONNABORTED / ETIMEDOUT)', () => {
+    const headers = new AxiosHeaders();
+    const error = new AxiosError(
+      'timeout of 15000ms exceeded',
+      'ECONNABORTED',
+      {
+        headers,
+      },
+    );
+
+    const normalized = normalizeApiError(error);
+
+    expect(normalized).toEqual({
+      status: null,
+      message: 'La solicitud excedió el tiempo de espera',
+      messages: ['La solicitud excedió el tiempo de espera'],
+      isNetworkError: true,
+      isTimeout: true,
+      isAborted: false,
+    });
+  });
+
+  it('normaliza cancelaciones de AbortController y Axios CanceledError', () => {
+    const canceled = new CanceledError('canceled');
+    const abortErr = new DOMException('Aborted', 'AbortError');
+
+    expect(normalizeApiError(canceled)).toEqual({
+      status: null,
+      message: 'Solicitud cancelada',
+      messages: [],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: true,
+    });
+
+    expect(normalizeApiError(abortErr)).toEqual({
+      status: null,
+      message: 'Solicitud cancelada',
+      messages: [],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: true,
+    });
+  });
+
+  it('es idempotente si recibe un ApiError ya normalizado', () => {
+    const existing: ApiError = {
+      status: 403,
+      message: 'Origen no permitido',
+      messages: ['Origen no permitido'],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    };
+
+    expect(normalizeApiError(existing)).toBe(existing);
+  });
+
+  it('normaliza errores desconocidos no Axios', () => {
+    expect(normalizeApiError(new Error('Fallo interno'))).toEqual({
+      status: null,
+      message: 'Ocurrió un error inesperado',
+      messages: [],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    });
+  });
+});
