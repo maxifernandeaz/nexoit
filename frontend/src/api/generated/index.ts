@@ -1,4 +1,4 @@
-import type { components } from './openapi';
+import type { components, operations } from './openapi';
 
 /**
  * Re-exports semánticos de contratos OpenAPI para el dominio frontend.
@@ -39,9 +39,15 @@ export type OrganizationsResponse = {
 };
 
 export type OrganizationResponse = RawSchemas['OrganizationResponseDto'];
+export type OrganizationListMeta = RawSchemas['OrganizationListMetaDto'];
 export type OrganizationListResponse =
   RawSchemas['OrganizationListResponseDto'];
 export type DashboardResponse = RawSchemas['DashboardResponseDto'];
 
 export type LoginRequest = RawSchemas['LoginDto'];
 export type SelectOrganizationRequest = RawSchemas['SelectOrganizationDto'];
+export type CreateOrganizationRequest = RawSchemas['CreateOrganizationDto'];
+export type UpdateOrganizationRequest = RawSchemas['UpdateOrganizationDto'];
+export type ListOrganizationsQuery = NonNullable<
+  operations['OrganizationsController_list']['parameters']['query']
+>;
