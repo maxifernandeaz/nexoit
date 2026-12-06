@@ -51,3 +51,23 @@ export type UpdateOrganizationRequest = RawSchemas['UpdateOrganizationDto'];
 export type ListOrganizationsQuery = NonNullable<
   operations['OrganizationsController_list']['parameters']['query']
 >;
+
+export type MembershipRole = RawSchemas['UserMembershipDto']['role'];
+export type UserMembership = RawSchemas['UserMembershipDto'];
+export type UserMemberResponse = RawSchemas['UserMemberResponseDto'];
+export type UserListMeta = RawSchemas['UserListMetaDto'];
+export type UserListResponse = RawSchemas['UserListResponseDto'];
+export type UpdateMembershipRequest = RawSchemas['UpdateMembershipDto'];
+export type ListUsersQuery = NonNullable<
+  operations['UsersController_list']['parameters']['query']
+>;
+
+export type InvitationStatus = RawSchemas['InvitationResponseDto']['status'];
+export type InvitationResponse = RawSchemas['InvitationResponseDto'];
+export type CreateInvitationRequest = RawSchemas['CreateInvitationDto'];
+export type CreateInvitationResponse = RawSchemas['CreateInvitationResponseDto'];
+export type InvitationListMeta = RawSchemas['InvitationListMetaDto'];
+export type InvitationListResponse = RawSchemas['InvitationListResponseDto'];
+export type ListInvitationsQuery = NonNullable<
+  operations['InvitationsController_list']['parameters']['query']
+>;
