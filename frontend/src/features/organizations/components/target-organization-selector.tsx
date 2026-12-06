@@ -1,0 +1,103 @@
+import { useState } from 'react';
+import { ChevronDownIcon } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ScopeBadge } from '@/components/layout/scope-badge';
+import {
+  TARGET_ORGANIZATIONS_PAGE_SIZE,
+  useTargetOrganizationsList,
+  type TargetOrganizationContext,
+} from '../hooks/use-target-organizations';
+import { TargetOrganizationPickerDialog } from './target-organization-picker-dialog';
+
+export interface TargetOrganizationSelectorProps {
+  organization: TargetOrganizationContext | null;
+  canSelect: boolean;
+  isResolving?: boolean;
+  onSelect: (organization: TargetOrganizationContext) => void;
+}
+
+function OrganizationSummary({
+  organization,
+}: {
+  organization: TargetOrganizationContext;
+}) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
+      <span className="text-text-primary truncate text-sm font-medium">
+        {organization.name}
+      </span>
+      <ScopeBadge scope={organization.type} />
+      <Badge variant={organization.status === 'ACTIVE' ? 'active' : 'warning'}>
+        {organization.status === 'ACTIVE' ? 'Activa' : 'Suspendida'}
+      </Badge>
+    </span>
+  );
+}
+
+export function TargetOrganizationSelector({
+  organization,
+  canSelect,
+  isResolving = false,
+  onSelect,
+}: TargetOrganizationSelectorProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const initialQuery = useTargetOrganizationsList(
+    { page: 1, limit: TARGET_ORGANIZATIONS_PAGE_SIZE },
+    canSelect,
+  );
+
+  const total = initialQuery.data?.meta.total ?? 0;
+  const isStatic = !canSelect || (initialQuery.isSuccess && total <= 1);
+
+  const fallbackLabel = isResolving
+    ? 'Resolviendo organización...'
+    : 'Sin organización seleccionada';
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-text-secondary text-xs font-medium">
+        Organización objetivo
+      </span>
+
+      {isStatic ? (
+        <div
+          className="border-border bg-bg-subtle flex min-h-9 items-center rounded-md border px-3 py-1.5"
+          data-testid="target-organization-static"
+        >
+          {organization ? (
+            <OrganizationSummary organization={organization} />
+          ) : (
+            <span className="text-text-secondary text-sm">{fallbackLabel}</span>
+          )}
+        </div>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          aria-haspopup="dialog"
+          aria-expanded={pickerOpen}
+          onClick={() => setPickerOpen(true)}
+          className="justify-between"
+        >
+          {organization ? (
+            <OrganizationSummary organization={organization} />
+          ) : (
+            <span className="text-text-secondary text-sm">{fallbackLabel}</span>
+          )}
+          <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0" />
+        </Button>
+      )}
+
+      {canSelect && (
+        <TargetOrganizationPickerDialog
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          selectedOrganizationId={organization?.id ?? null}
+          onSelect={onSelect}
+        />
+      )}
+    </div>
+  );
+}
