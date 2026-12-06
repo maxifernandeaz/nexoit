@@ -678,4 +678,5 @@ Todos los comandos se ejecutan desde `frontend/`:
 ### Estado del roadmap (Frontend)
 
 - **SPEC 11 (Infraestructura base, capa API y AppShell):** incluye configuración de `frontend/`, Tailwind CSS v4, primitivos `shadcn/ui`, generación de tipos OpenAPI, clientes HTTP (`authClient` y `apiClient`), refresh *single-flight*, aislamiento multi-tenant en TanStack Query, motor RBAC base y `AppShell` navegable con rutas placeholder.
-- **SPECs 12–19 (Pendientes):** aún **no** están implementados el login, el selector funcional de organización, los guards funcionales de rutas ni los módulos operativos (Dashboard, Organizaciones, Usuarios, Inventario, Tickets, Mantenimiento y Auditoría).
+- **SPEC 12 (Autenticación, gestión de sesión y protección de rutas):** incluye bootstrap inicial de sesión, login split-screen con validación `react-hook-form` + `zod` y auto-selección de organización única, selección de organización (`/select-organization`), `OrgSwitcher` en `AppTopbar`, logout idempotente, coordinación multi-pestaña (`Web Locks` + `BroadcastChannel` sin secretos) y guards de rutas con RBAC (`PublicOnlyRoute`, `PendingOrganizationRoute`, `ProtectedRoute`, `RequirePermission`).
+- **SPECs 13–19 (Pendientes):** aún **no** están implementados los módulos operativos (Dashboard, Organizaciones, Usuarios, Invitaciones, Inventario, Tickets, Mantenimiento y Auditoría).

@@ -30,6 +30,7 @@ const sampleUser: UserSummary = {
 function renderAppShell(options?: {
   initialRoute?: string;
   sidebarCollapsed?: boolean;
+  organizations?: OrganizationOption[];
   contextBanner?: {
     variant: 'warning' | 'danger' | 'info';
     title: string;
@@ -38,6 +39,8 @@ function renderAppShell(options?: {
 }) {
   const onToggleSidebarCollapsed = vi.fn();
   const onMobileNavOpenChange = vi.fn();
+  const onSelectOrganization = vi.fn();
+  const onLogout = vi.fn();
 
   const utils = render(
     <MemoryRouter initialEntries={[options?.initialRoute ?? '/tickets']}>
@@ -45,7 +48,10 @@ function renderAppShell(options?: {
         navItems={[...NAV_ITEMS]}
         scope="MSP"
         activeOrganization={mspOrg}
+        organizations={options?.organizations ?? [mspOrg]}
+        onSelectOrganization={onSelectOrganization}
         user={sampleUser}
+        onLogout={onLogout}
         sidebarCollapsed={options?.sidebarCollapsed ?? false}
         mobileNavOpen={false}
         contextBanner={options?.contextBanner ?? null}
@@ -57,7 +63,13 @@ function renderAppShell(options?: {
     </MemoryRouter>,
   );
 
-  return { ...utils, onToggleSidebarCollapsed, onMobileNavOpenChange };
+  return {
+    ...utils,
+    onToggleSidebarCollapsed,
+    onMobileNavOpenChange,
+    onSelectOrganization,
+    onLogout,
+  };
 }
 
 describe('AppShell y accesibilidad base', () => {
@@ -211,5 +223,43 @@ describe('AppShell y accesibilidad base', () => {
 
     expect(screen.getByText('Recuperado correctamente')).toBeInTheDocument();
     consoleSpy.mockRestore();
+  });
+
+  it('muestra OrgSwitcher interactivo con >1 organización y acción Cerrar sesión en el menú de usuario', async () => {
+    const user = userEvent.setup();
+    const clientOrg: OrganizationOption = {
+      id: 'org-client-1',
+      name: 'Acme Corp',
+      slug: 'acme-corp',
+      type: 'CLIENT',
+      mspId: 'org-msp-1',
+      role: 'CLIENT_ADMIN',
+    };
+
+    const { onSelectOrganization, onLogout } = renderAppShell({
+      organizations: [mspOrg, clientOrg],
+    });
+
+    const switcherTrigger = screen.getByRole('button', {
+      name: 'Cambiar organización activa',
+    });
+    await user.click(switcherTrigger);
+
+    const activeOption = await screen.findByRole('menuitem', {
+      name: /NexoIT MSP/i,
+    });
+    expect(activeOption).toHaveAttribute('aria-current', 'true');
+    expect(activeOption).toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(
+      screen.getByRole('menuitem', { name: /Acme Corp/i }),
+    );
+    expect(onSelectOrganization).toHaveBeenCalledWith('org-client-1');
+
+    await user.click(screen.getByRole('button', { name: 'Menú de usuario' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Cerrar sesión' }),
+    );
+    expect(onLogout).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { SessionLockError } from './session-coordinator';
 
 export interface ApiError {
   status: number | null;
@@ -7,6 +8,7 @@ export interface ApiError {
   isNetworkError: boolean;
   isTimeout: boolean;
   isAborted: boolean;
+  retryAfterSeconds?: number | null;
 }
 
 const HTTP_FALLBACK_MESSAGES: Record<number, string> = {
@@ -43,8 +45,68 @@ export function isApiError(value: unknown): value is ApiError {
     candidate.messages.every((item) => typeof item === 'string') &&
     typeof candidate.isNetworkError === 'boolean' &&
     typeof candidate.isTimeout === 'boolean' &&
-    typeof candidate.isAborted === 'boolean'
+    typeof candidate.isAborted === 'boolean' &&
+    (candidate.retryAfterSeconds === undefined ||
+      candidate.retryAfterSeconds === null ||
+      typeof candidate.retryAfterSeconds === 'number')
   );
+}
+
+function readRetryAfterHeader(headers: unknown): string | null {
+  if (typeof headers !== 'object' || headers === null) {
+    return null;
+  }
+
+  const headerAccessor = headers as { get?: unknown };
+  if (typeof headerAccessor.get === 'function') {
+    const value = (
+      headerAccessor as { get: (name: string) => unknown }
+    ).get('retry-after');
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (typeof value === 'number') {
+      return String(value);
+    }
+  }
+
+  const record = headers as Record<string, unknown>;
+  for (const [key, value] of Object.entries(record)) {
+    if (key.toLowerCase() === 'retry-after') {
+      if (typeof value === 'string') {
+        return value;
+      }
+      if (typeof value === 'number') {
+        return String(value);
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseRetryAfterSeconds(rawHeader: string | null): number | null {
+  if (rawHeader === null) {
+    return null;
+  }
+
+  const trimmed = rawHeader.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number.parseInt(trimmed, 10);
+    return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
+  }
+
+  const parsedDateMs = Date.parse(trimmed);
+  if (Number.isNaN(parsedDateMs)) {
+    return null;
+  }
+
+  const deltaSeconds = Math.ceil((parsedDateMs - Date.now()) / 1000);
+  return deltaSeconds > 0 ? deltaSeconds : null;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -113,6 +175,17 @@ export function normalizeApiError(error: unknown): ApiError {
     return error;
   }
 
+  if (error instanceof SessionLockError) {
+    return {
+      status: null,
+      message: error.message,
+      messages: [error.message],
+      isNetworkError: false,
+      isTimeout: error.code === 'LOCK_TIMEOUT',
+      isAborted: false,
+    };
+  }
+
   if (isAbortError(error)) {
     return {
       status: null,
@@ -149,10 +222,11 @@ export function normalizeApiError(error: unknown): ApiError {
       };
     }
 
-    const { status, data } = error.response;
+    const { status, data, headers } = error.response;
     const extracted = extractNestMessages(data, status);
+    const rawRetryAfter = readRetryAfterHeader(headers);
 
-    return {
+    const normalizedError: ApiError = {
       status,
       message: extracted.message,
       messages: extracted.messages,
@@ -160,6 +234,12 @@ export function normalizeApiError(error: unknown): ApiError {
       isTimeout: false,
       isAborted: false,
     };
+
+    if (status === 429 || rawRetryAfter !== null) {
+      normalizedError.retryAfterSeconds = parseRetryAfterSeconds(rawRetryAfter);
+    }
+
+    return normalizedError;
   }
 
   return {

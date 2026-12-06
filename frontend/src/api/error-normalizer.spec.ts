@@ -1,12 +1,14 @@
 import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeApiError, type ApiError } from './error-normalizer';
+import { SessionLockError } from './session-coordinator';
 
 function makeAxiosResponseError(
   status: number,
   data: unknown,
+  headerValues?: Record<string, string>,
 ): AxiosError<unknown> {
-  const headers = new AxiosHeaders();
+  const headers = new AxiosHeaders(headerValues);
   return new AxiosError(
     `Request failed with status code ${status}`,
     'ERR_BAD_REQUEST',
@@ -158,6 +160,81 @@ describe('normalizeApiError', () => {
       isNetworkError: false,
       isTimeout: false,
       isAborted: false,
+    });
+  });
+
+  it('preserva mensaje y marca isTimeout correctamente al normalizar SessionLockError', () => {
+    const unavailable = new SessionLockError('LOCK_UNAVAILABLE');
+    const timeout = new SessionLockError('LOCK_TIMEOUT');
+
+    expect(normalizeApiError(unavailable)).toEqual({
+      status: null,
+      message: unavailable.message,
+      messages: [unavailable.message],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    });
+
+    expect(normalizeApiError(timeout)).toEqual({
+      status: null,
+      message: timeout.message,
+      messages: [timeout.message],
+      isNetworkError: false,
+      isTimeout: true,
+      isAborted: false,
+    });
+  });
+
+  describe('Retry-After en respuestas 429', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('extrae retryAfterSeconds como entero positivo cuando Retry-After es numérico', () => {
+      const error = makeAxiosResponseError(
+        429,
+        { statusCode: 429, message: 'Demasiadas solicitudes' },
+        { 'Retry-After': '45' },
+      );
+
+      expect(normalizeApiError(error)).toEqual({
+        status: 429,
+        message: 'Demasiadas solicitudes',
+        messages: ['Demasiadas solicitudes'],
+        isNetworkError: false,
+        isTimeout: false,
+        isAborted: false,
+        retryAfterSeconds: 45,
+      });
+    });
+
+    it('calcula retryAfterSeconds redondeado hacia arriba cuando Retry-After es una fecha HTTP futura', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-06T12:00:00.000Z'));
+
+      const error = makeAxiosResponseError(
+        429,
+        { statusCode: 429, message: 'Demasiadas solicitudes' },
+        { 'retry-after': 'Sun, 06 Dec 2026 12:00:12 GMT' },
+      );
+
+      expect(normalizeApiError(error).retryAfterSeconds).toBe(12);
+    });
+
+    it('degrada retryAfterSeconds a null si falta la cabecera o no es interpretable', () => {
+      const missingHeader = makeAxiosResponseError(429, {
+        statusCode: 429,
+        message: 'Demasiadas solicitudes',
+      });
+      const invalidHeader = makeAxiosResponseError(
+        429,
+        { statusCode: 429, message: 'Demasiadas solicitudes' },
+        { 'retry-after': '0' },
+      );
+
+      expect(normalizeApiError(missingHeader).retryAfterSeconds).toBeNull();
+      expect(normalizeApiError(invalidHeader).retryAfterSeconds).toBeNull();
     });
   });
 });

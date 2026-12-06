@@ -10,6 +10,7 @@ import {
   registerOrganizationSelectionRequiredHandler,
   registerSessionInvalidatedHandler,
 } from './refresh-manager';
+import { SessionLockError } from './session-coordinator';
 
 const mspOrg: OrganizationOption = {
   id: 'org-msp-1',
@@ -76,6 +77,21 @@ describe('refresh-manager (single-flight)', () => {
   beforeEach(() => {
     cleanups = [];
     originalAuthAdapter = authClient.defaults.adapter;
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async <T>(
+          _name: string,
+          optionsOrCallback: LockOptions | (() => Promise<T>),
+          maybeCallback?: () => Promise<T>,
+        ): Promise<T> => {
+          const callback =
+            typeof optionsOrCallback === 'function'
+              ? optionsOrCallback
+              : maybeCallback!;
+          return callback();
+        },
+      },
+    });
     useAuthStore.setState({
       status: 'authenticated',
       sessionEpoch: 1,
@@ -93,6 +109,7 @@ describe('refresh-manager (single-flight)', () => {
       cleanup();
     }
     authClient.defaults.adapter = originalAuthAdapter;
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -292,5 +309,29 @@ describe('refresh-manager (single-flight)', () => {
     const recovered = await refreshSession();
     expect(recovered.accessToken).toBe('recovered-token');
     expect(useAuthStore.getState().accessToken).toBe('recovered-token');
+  });
+
+  it('rechaza fail-closed sin enviar POST /auth/refresh cuando navigator.locks no está disponible', async () => {
+    vi.stubGlobal('navigator', {});
+    const adapterSpy = vi.fn(async (config: InternalAxiosRequestConfig) => ({
+      data: makeAuthenticatedSession('should-not-run'),
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    }));
+    authClient.defaults.adapter = adapterSpy;
+
+    const expectedLockError = new SessionLockError('LOCK_UNAVAILABLE');
+
+    await expect(refreshSession()).rejects.toSatisfy(
+      (err: unknown) =>
+        isApiError(err) &&
+        err.status === null &&
+        err.message === expectedLockError.message,
+    );
+    expect(adapterSpy).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe('authenticated');
+    expect(useAuthStore.getState().accessToken).toBe('expired-token');
   });
 });
