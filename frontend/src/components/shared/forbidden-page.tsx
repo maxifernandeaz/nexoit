@@ -1,5 +1,6 @@
 import { ShieldAlert } from 'lucide-react';
 import { Link } from 'react-router';
+import { getDefaultRouteForSession } from '@/app/router/route-access';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -8,8 +9,18 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { buildPermissionContext } from '@/permissions/permissions';
+import { useAuthStore } from '@/stores/auth.store';
 
 export function ForbiddenPage() {
+  const status = useAuthStore((state) => state.status);
+  const user = useAuthStore((state) => state.user);
+  const activeOrganization = useAuthStore((state) => state.activeOrganization);
+
+  const defaultRoute = getDefaultRouteForSession(
+    buildPermissionContext({ status, user, activeOrganization }),
+  );
+
   return (
     <div className="flex min-h-[60vh] items-center justify-center p-4">
       <Card className="w-full max-w-md">
@@ -30,7 +41,7 @@ export function ForbiddenPage() {
         </CardHeader>
         <CardFooter>
           <Button asChild>
-            <Link to="/dashboard">Volver al inicio</Link>
+            <Link to={defaultRoute}>Volver al inicio</Link>
           </Button>
         </CardFooter>
       </Card>

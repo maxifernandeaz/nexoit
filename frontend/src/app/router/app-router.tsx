@@ -1,106 +1,148 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { AppShellLayout } from '@/app/layouts/app-shell-layout';
 import { ForbiddenPage } from '@/components/shared/forbidden-page';
 import { NotFoundPage } from '@/components/shared/not-found-page';
+import { LoginPage } from '@/features/auth/pages/login-page';
+import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
+import {
+  DefaultSessionRedirect,
+  PendingOrganizationRoute,
+  ProtectedRoute,
+  PublicOnlyRoute,
+  RequirePermission,
+} from './route-guards';
 import { ROUTE_PATHS } from './route-paths';
 
 export function AppRouter() {
   return (
     <Routes>
-      <Route path={ROUTE_PATHS.ROOT} element={<AppShellLayout />}>
+      <Route element={<PublicOnlyRoute />}>
+        <Route path={ROUTE_PATHS.LOGIN} element={<LoginPage />} />
+      </Route>
+
+      <Route element={<PendingOrganizationRoute />}>
         <Route
-          index
-          element={<Navigate to={ROUTE_PATHS.DASHBOARD} replace />}
+          path={ROUTE_PATHS.SELECT_ORGANIZATION}
+          element={<SelectOrganizationPage />}
         />
+      </Route>
+
+      <Route
+        path={ROUTE_PATHS.ROOT}
+        element={
+          <ProtectedRoute>
+            <AppShellLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<DefaultSessionRedirect />} />
         <Route
           path={ROUTE_PATHS.DASHBOARD}
           element={
-            <PlaceholderPage
-              title="Dashboard"
-              description="Resumen operativo multi-tenant y métricas clave."
-              routePath={ROUTE_PATHS.DASHBOARD}
-            />
+            <RequirePermission resource="dashboard">
+              <PlaceholderPage
+                title="Dashboard"
+                description="Resumen operativo multi-tenant y métricas clave."
+                routePath={ROUTE_PATHS.DASHBOARD}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.ORGANIZATIONS}
           element={
-            <PlaceholderPage
-              title="Organizaciones"
-              description="Gestión de organizaciones MSP y empresas cliente."
-              routePath={ROUTE_PATHS.ORGANIZATIONS}
-            />
+            <RequirePermission resource="organizations">
+              <PlaceholderPage
+                title="Organizaciones"
+                description="Gestión de organizaciones MSP y empresas cliente."
+                routePath={ROUTE_PATHS.ORGANIZATIONS}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.USERS}
           element={
-            <PlaceholderPage
-              title="Usuarios"
-              description="Administración de usuarios y roles por ámbito."
-              routePath={ROUTE_PATHS.USERS}
-            />
+            <RequirePermission resource="users">
+              <PlaceholderPage
+                title="Usuarios"
+                description="Administración de usuarios y roles por ámbito."
+                routePath={ROUTE_PATHS.USERS}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.INVITATIONS}
           element={
-            <PlaceholderPage
-              title="Invitaciones"
-              description="Emisión y seguimiento de invitaciones pendientes."
-              routePath={ROUTE_PATHS.INVITATIONS}
-            />
+            <RequirePermission resource="invitations">
+              <PlaceholderPage
+                title="Invitaciones"
+                description="Emisión y seguimiento de invitaciones pendientes."
+                routePath={ROUTE_PATHS.INVITATIONS}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.ASSETS}
           element={
-            <PlaceholderPage
-              title="Inventario IT"
-              description="Activos tecnológicos, asignaciones y estados."
-              routePath={ROUTE_PATHS.ASSETS}
-            />
+            <RequirePermission resource="assets">
+              <PlaceholderPage
+                title="Inventario IT"
+                description="Activos tecnológicos, asignaciones y estados."
+                routePath={ROUTE_PATHS.ASSETS}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.TICKETS}
           element={
-            <PlaceholderPage
-              title="Tickets"
-              description="Mesa de ayuda, incidentes y notas internas MSP."
-              routePath={ROUTE_PATHS.TICKETS}
-            />
+            <RequirePermission resource="tickets">
+              <PlaceholderPage
+                title="Tickets"
+                description="Mesa de ayuda, incidentes y notas internas MSP."
+                routePath={ROUTE_PATHS.TICKETS}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.MAINTENANCE}
           element={
-            <PlaceholderPage
-              title="Mantenimiento"
-              description="Planes y órdenes de mantenimiento preventivo."
-              routePath={ROUTE_PATHS.MAINTENANCE}
-            />
+            <RequirePermission resource="maintenance">
+              <PlaceholderPage
+                title="Mantenimiento"
+                description="Planes y órdenes de mantenimiento preventivo."
+                routePath={ROUTE_PATHS.MAINTENANCE}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.AUDIT_LOGS}
           element={
-            <PlaceholderPage
-              title="Auditoría"
-              description="Registro inmutable de eventos y trazabilidad."
-              routePath={ROUTE_PATHS.AUDIT_LOGS}
-            />
+            <RequirePermission resource="audit">
+              <PlaceholderPage
+                title="Auditoría"
+                description="Registro inmutable de eventos y trazabilidad."
+                routePath={ROUTE_PATHS.AUDIT_LOGS}
+              />
+            </RequirePermission>
           }
         />
         <Route
           path={ROUTE_PATHS.PROFILE}
           element={
-            <PlaceholderPage
-              title="Mi perfil"
-              description="Datos de cuenta y preferencias del usuario."
-              routePath={ROUTE_PATHS.PROFILE}
-            />
+            <RequirePermission resource="profile">
+              <PlaceholderPage
+                title="Mi perfil"
+                description="Datos de cuenta y preferencias del usuario."
+                routePath={ROUTE_PATHS.PROFILE}
+              />
+            </RequirePermission>
           }
         />
         <Route path={ROUTE_PATHS.FORBIDDEN} element={<ForbiddenPage />} />
