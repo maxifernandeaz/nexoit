@@ -86,9 +86,7 @@ export function OrganizationDetailSheet({
       )
     : null;
 
-  const canEdit = targetCtx
-    ? can(targetCtx, 'organizations', 'edit')
-    : false;
+  const canEdit = targetCtx ? can(targetCtx, 'organizations', 'edit') : false;
   const canSuspend = targetCtx
     ? can(targetCtx, 'organizations', 'suspend')
     : false;
@@ -119,7 +117,9 @@ export function OrganizationDetailSheet({
           )}
 
           {detailQuery.isError &&
-            !(isApiError(detailQuery.error) && detailQuery.error.status === 404) && (
+            !(
+              isApiError(detailQuery.error) && detailQuery.error.status === 404
+            ) && (
               <Alert variant="destructive">
                 <AlertCircleIcon className="size-4" />
                 <AlertTitle>Error al cargar el detalle</AlertTitle>
@@ -217,52 +217,53 @@ export function OrganizationDetailSheet({
           )}
         </div>
 
-        {organization && (canEdit || canSuspend || canReactivate || canDelete) && (
-          <SheetFooter className="border-border border-t">
-            <div className="flex flex-wrap gap-2">
-              {canEdit && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onEdit(organization)}
-                >
-                  <PencilIcon className="size-4" />
-                  Editar
-                </Button>
-              )}
-              {canSuspend && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onSuspend(organization)}
-                >
-                  <PauseCircleIcon className="size-4" />
-                  Suspender
-                </Button>
-              )}
-              {canReactivate && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onReactivate(organization)}
-                >
-                  <PlayCircleIcon className="size-4" />
-                  Reactivar
-                </Button>
-              )}
-              {canDelete && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => onDelete(organization)}
-                >
-                  <Trash2Icon className="size-4" />
-                  Eliminar
-                </Button>
-              )}
-            </div>
-          </SheetFooter>
-        )}
+        {organization &&
+          (canEdit || canSuspend || canReactivate || canDelete) && (
+            <SheetFooter className="border-border border-t">
+              <div className="flex flex-wrap gap-2">
+                {canEdit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onEdit(organization)}
+                  >
+                    <PencilIcon className="size-4" />
+                    Editar
+                  </Button>
+                )}
+                {canSuspend && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onSuspend(organization)}
+                  >
+                    <PauseCircleIcon className="size-4" />
+                    Suspender
+                  </Button>
+                )}
+                {canReactivate && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onReactivate(organization)}
+                  >
+                    <PlayCircleIcon className="size-4" />
+                    Reactivar
+                  </Button>
+                )}
+                {canDelete && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => onDelete(organization)}
+                  >
+                    <Trash2Icon className="size-4" />
+                    Eliminar
+                  </Button>
+                )}
+              </div>
+            </SheetFooter>
+          )}
       </SheetContent>
     </Sheet>
   );

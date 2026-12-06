@@ -126,11 +126,7 @@ export function OrganizationsTable({
         <p className="text-text-secondary mt-1 max-w-md text-sm">
           La página {page} supera el total disponible ({meta.totalPages}).
         </p>
-        <Button
-          variant="outline"
-          className="mt-4"
-          onClick={onResetToFirstPage}
-        >
+        <Button variant="outline" className="mt-4" onClick={onResetToFirstPage}>
           Volver a la página 1
         </Button>
       </div>

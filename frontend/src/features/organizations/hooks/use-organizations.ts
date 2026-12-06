@@ -5,7 +5,11 @@ import type {
   UpdateOrganizationRequest,
 } from '@/api/generated';
 import { authApi } from '@/features/auth/api/auth-api';
-import { deriveScopeKey, getCurrentScopeKey, queryKeys } from '@/lib/query-keys';
+import {
+  deriveScopeKey,
+  getCurrentScopeKey,
+  queryKeys,
+} from '@/lib/query-keys';
 import { useAuthStore } from '@/stores/auth.store';
 import {
   organizationsApi,
@@ -87,7 +91,9 @@ export function useOrganizationDetail(id: string | null) {
     queryKey: queryKeys.organizations.detail(scopeKey, id ?? ''),
     queryFn: ({ signal }) => {
       if (!id) {
-        return Promise.reject(new Error('Identificador de organización requerido'));
+        return Promise.reject(
+          new Error('Identificador de organización requerido'),
+        );
       }
       return organizationsApi.getOrganization(id, signal);
     },

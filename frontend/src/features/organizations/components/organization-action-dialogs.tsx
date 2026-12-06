@@ -174,7 +174,11 @@ function OrganizationActionDialogContent({
         {isDelete && (
           <div className="space-y-1.5">
             <Label htmlFor="delete-organization-confirm-slug">
-              Escribí <code className="font-mono font-semibold">{organization.slug}</code> para confirmar
+              Escribí{' '}
+              <code className="font-mono font-semibold">
+                {organization.slug}
+              </code>{' '}
+              para confirmar
             </Label>
             <Input
               id="delete-organization-confirm-slug"

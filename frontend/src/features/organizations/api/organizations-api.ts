@@ -23,7 +23,8 @@ export interface ListOrganizationsParams {
 function buildListQuery(
   params: ListOrganizationsParams,
 ): ListOrganizationsQuery {
-  const page = Number.isInteger(params.page) && params.page >= 1 ? params.page : 1;
+  const page =
+    Number.isInteger(params.page) && params.page >= 1 ? params.page : 1;
   const query: ListOrganizationsQuery = {
     page,
     limit: params.limit,

@@ -103,9 +103,7 @@ function OrganizationFormDialogContent({
   const watchedSlug = useWatch({ control, name: 'slug' }) ?? '';
 
   const normalizedInitialName = (organization?.name ?? '').trim();
-  const normalizedInitialSlug = (organization?.slug ?? '')
-    .trim()
-    .toLowerCase();
+  const normalizedInitialSlug = (organization?.slug ?? '').trim().toLowerCase();
 
   const hasEditChanges =
     mode === 'edit' &&
@@ -204,7 +202,11 @@ function OrganizationFormDialogContent({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className="space-y-4"
+          noValidate
+        >
           {formError && (
             <Alert variant="destructive">
               <AlertCircleIcon className="size-4" />
@@ -278,9 +280,7 @@ function OrganizationFormDialogContent({
             </Button>
             <Button
               type="submit"
-              disabled={
-                isSubmitting || (mode === 'edit' && !hasEditChanges)
-              }
+              disabled={isSubmitting || (mode === 'edit' && !hasEditChanges)}
             >
               {isSubmitting
                 ? 'Guardando...'
