@@ -15,14 +15,9 @@ export function useBootstrapSession() {
   const [bootstrapError, setBootstrapError] = useState<ApiError | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
 
-  const runBootstrap = useCallback(async (manualRetry: boolean) => {
+  const executeBootstrap = useCallback(() => {
     if (useAuthStore.getState().status !== 'unknown') {
       return;
-    }
-
-    if (manualRetry) {
-      setIsRetrying(true);
-      setBootstrapError(null);
     }
 
     if (activeBootstrapPromise === null) {
@@ -45,19 +40,22 @@ export function useBootstrapSession() {
           setIsRetrying(false);
         });
     }
-
-    await activeBootstrapPromise;
   }, []);
 
   useEffect(() => {
     if (status === 'unknown') {
-      void runBootstrap(false);
+      executeBootstrap();
     }
-  }, [runBootstrap, status]);
+  }, [executeBootstrap, status]);
 
   const retry = useCallback(() => {
-    void runBootstrap(true);
-  }, [runBootstrap]);
+    if (useAuthStore.getState().status !== 'unknown') {
+      return;
+    }
+    setIsRetrying(true);
+    setBootstrapError(null);
+    executeBootstrap();
+  }, [executeBootstrap]);
 
   return {
     status,

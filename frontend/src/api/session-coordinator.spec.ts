@@ -5,6 +5,7 @@ import {
   publishAuthEvent,
   runWithSessionLock,
   SESSION_LOCK_NAME,
+  SessionLockError,
   subscribeAuthEvents,
   type AuthBroadcastEvent,
 } from './session-coordinator';
@@ -170,7 +171,7 @@ describe('session-coordinator', () => {
     expect(second).toBe('select-ok');
   });
 
-  it('aborta la espera del lock si supera timeoutMs cuando otra operación lo retiene', async () => {
+  it('aborta la espera del lock con SessionLockError(LOCK_TIMEOUT) sin ejecutar fn si supera timeoutMs', async () => {
     const lockManager = createQueuedLockManager();
     vi.stubGlobal('navigator', { locks: lockManager });
 
@@ -182,19 +183,30 @@ describe('session-coordinator', () => {
         }),
     );
 
+    const timedOutFn = vi.fn(async () => 'should-timeout');
+
     await expect(
-      runWithSessionLock(async () => 'should-timeout', { timeoutMs: 25 }),
-    ).rejects.toThrow();
+      runWithSessionLock(timedOutFn, { timeoutMs: 25 }),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof SessionLockError && error.code === 'LOCK_TIMEOUT',
+    );
+    expect(timedOutFn).not.toHaveBeenCalled();
 
     releaseFirst();
     await blocking;
   });
 
-  it('ejecuta la función directamente como fallback seguro cuando navigator.locks no está disponible', async () => {
+  it('rechaza en modo fail-closed con SessionLockError(LOCK_UNAVAILABLE) y nunca ejecuta fn cuando navigator.locks no está disponible', async () => {
     vi.stubGlobal('navigator', {});
 
-    const result = await runWithSessionLock(async () => 42);
-    expect(result).toBe(42);
+    const unexecutedFn = vi.fn(async () => 'must-not-run');
+
+    await expect(runWithSessionLock(unexecutedFn)).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof SessionLockError && error.code === 'LOCK_UNAVAILABLE',
+    );
+    expect(unexecutedFn).not.toHaveBeenCalled();
   });
 
   it('filtra eventos propios por senderId y recibe eventos válidos de otras pestañas sin tokens ni secretos', () => {

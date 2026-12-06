@@ -2,6 +2,25 @@ export const AUTH_BROADCAST_CHANNEL = 'nexoit:auth:channel';
 export const SESSION_LOCK_NAME = 'nexoit:auth:session-lock';
 export const DEFAULT_SESSION_LOCK_TIMEOUT_MS = 10_000;
 
+export type SessionLockErrorCode = 'LOCK_UNAVAILABLE' | 'LOCK_TIMEOUT';
+
+const SESSION_LOCK_ERROR_MESSAGES: Record<SessionLockErrorCode, string> = {
+  LOCK_UNAVAILABLE:
+    'No es posible coordinar la sesión de forma segura porque Web Locks API no está disponible en este navegador.',
+  LOCK_TIMEOUT:
+    'Tiempo de espera agotado al coordinar la sesión. Intentá nuevamente.',
+};
+
+export class SessionLockError extends Error {
+  readonly code: SessionLockErrorCode;
+
+  constructor(code: SessionLockErrorCode, message?: string) {
+    super(message ?? SESSION_LOCK_ERROR_MESSAGES[code]);
+    this.name = 'SessionLockError';
+    this.code = code;
+  }
+}
+
 export type AuthBroadcastEvent =
   | {
       type: 'SESSION_ESTABLISHED';
@@ -74,22 +93,18 @@ export async function runWithSessionLock<T>(
     !navigator.locks ||
     typeof navigator.locks.request !== 'function'
   ) {
-    return fn();
+    throw new SessionLockError('LOCK_UNAVAILABLE');
   }
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_SESSION_LOCK_TIMEOUT_MS;
   const controller =
     typeof AbortController !== 'undefined' ? new AbortController() : null;
   let timerId: ReturnType<typeof setTimeout> | null = null;
+  let lockAcquired = false;
 
   if (controller !== null && timeoutMs > 0) {
     timerId = setTimeout(() => {
-      controller.abort(
-        new DOMException(
-          'Tiempo de espera agotado al adquirir el bloqueo de sesión',
-          'AbortError',
-        ),
-      );
+      controller.abort(new SessionLockError('LOCK_TIMEOUT'));
     }, timeoutMs);
   }
 
@@ -101,6 +116,7 @@ export async function runWithSessionLock<T>(
       SESSION_LOCK_NAME,
       lockOptions,
       async () => {
+        lockAcquired = true;
         if (timerId !== null) {
           clearTimeout(timerId);
           timerId = null;
@@ -108,6 +124,16 @@ export async function runWithSessionLock<T>(
         return await fn();
       },
     );
+  } catch (error: unknown) {
+    if (!lockAcquired) {
+      if (error instanceof SessionLockError) {
+        throw error;
+      }
+      if (controller?.signal.aborted) {
+        throw new SessionLockError('LOCK_TIMEOUT');
+      }
+    }
+    throw error;
   } finally {
     if (timerId !== null) {
       clearTimeout(timerId);

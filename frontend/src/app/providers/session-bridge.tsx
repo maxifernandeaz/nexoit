@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
 import {
@@ -22,8 +22,40 @@ export function SessionBridge() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
+  const pathnameRef = useRef(location.pathname);
 
   useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const reconcileNavigationAfterRefresh = () => {
+      const authState = useAuthStore.getState();
+      const currentPath = pathnameRef.current;
+
+      if (authState.status === 'pending_organization') {
+        if (currentPath !== ROUTE_PATHS.SELECT_ORGANIZATION) {
+          navigate(ROUTE_PATHS.SELECT_ORGANIZATION, { replace: true });
+        }
+        return;
+      }
+
+      if (authState.status !== 'authenticated') {
+        return;
+      }
+
+      const nextCtx = buildPermissionContext(authState);
+      const resource = getResourceForPath(currentPath);
+
+      if (
+        currentPath === ROUTE_PATHS.LOGIN ||
+        currentPath === ROUTE_PATHS.SELECT_ORGANIZATION ||
+        (resource !== null && !can(nextCtx, resource, 'read'))
+      ) {
+        navigate(getDefaultRouteForSession(nextCtx), { replace: true });
+      }
+    };
+
     const unregisterInvalidated = registerSessionInvalidatedHandler(
       async () => {
         const duringBootstrap = isBootstrapInProgress();
@@ -89,18 +121,7 @@ export function SessionBridge() {
           },
         })
           .then(() => {
-            const authState = useAuthStore.getState();
-            const nextCtx = buildPermissionContext(authState);
-            const currentPath = location.pathname;
-            const resource = getResourceForPath(currentPath);
-
-            if (
-              currentPath === ROUTE_PATHS.LOGIN ||
-              currentPath === ROUTE_PATHS.SELECT_ORGANIZATION ||
-              (resource !== null && !can(nextCtx, resource, 'read'))
-            ) {
-              navigate(getDefaultRouteForSession(nextCtx), { replace: true });
-            }
+            reconcileNavigationAfterRefresh();
           })
           .catch(() => {
             // Si refreshSession() falla con 401, el handler de invalidación limpia y redirige a /login.
@@ -109,14 +130,23 @@ export function SessionBridge() {
       }
 
       if (event.type === 'SESSION_ESTABLISHED') {
-        if (
-          currentStatus === 'unauthenticated' ||
-          currentStatus === 'pending_organization'
-        ) {
-          void refreshSession().catch(() => {
-            // Silencioso: el estado permanece consistente ante errores transitorios.
-          });
+        if (isBootstrapInProgress() || currentStatus === 'unknown') {
+          return;
         }
+
+        void resetTenantSessionCache({
+          queryClient,
+          applySessionTransition: async () => {
+            useUiStore.getState().setContextBanner(null);
+            await refreshSession();
+          },
+        })
+          .then(() => {
+            reconcileNavigationAfterRefresh();
+          })
+          .catch(() => {
+            // Error transitorio: preserva estado coherente sin expulsar al usuario; 401 ya dispara invalidación.
+          });
       }
     });
 
@@ -125,7 +155,7 @@ export function SessionBridge() {
       unregisterOrgSelection();
       unsubscribeBroadcast();
     };
-  }, [location.pathname, navigate, queryClient]);
+  }, [navigate, queryClient]);
 
   return null;
 }

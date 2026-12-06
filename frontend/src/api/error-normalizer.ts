@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { SessionLockError } from './session-coordinator';
 
 export interface ApiError {
   status: number | null;
@@ -172,6 +173,17 @@ function extractNestMessages(
 export function normalizeApiError(error: unknown): ApiError {
   if (isApiError(error)) {
     return error;
+  }
+
+  if (error instanceof SessionLockError) {
+    return {
+      status: null,
+      message: error.message,
+      messages: [error.message],
+      isNetworkError: false,
+      isTimeout: error.code === 'LOCK_TIMEOUT',
+      isAborted: false,
+    };
   }
 
   if (isAbortError(error)) {

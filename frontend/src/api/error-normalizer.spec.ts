@@ -1,6 +1,7 @@
 import { AxiosError, AxiosHeaders, CanceledError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeApiError, type ApiError } from './error-normalizer';
+import { SessionLockError } from './session-coordinator';
 
 function makeAxiosResponseError(
   status: number,
@@ -158,6 +159,29 @@ describe('normalizeApiError', () => {
       messages: [],
       isNetworkError: false,
       isTimeout: false,
+      isAborted: false,
+    });
+  });
+
+  it('preserva mensaje y marca isTimeout correctamente al normalizar SessionLockError', () => {
+    const unavailable = new SessionLockError('LOCK_UNAVAILABLE');
+    const timeout = new SessionLockError('LOCK_TIMEOUT');
+
+    expect(normalizeApiError(unavailable)).toEqual({
+      status: null,
+      message: unavailable.message,
+      messages: [unavailable.message],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    });
+
+    expect(normalizeApiError(timeout)).toEqual({
+      status: null,
+      message: timeout.message,
+      messages: [timeout.message],
+      isNetworkError: false,
+      isTimeout: true,
       isAborted: false,
     });
   });
