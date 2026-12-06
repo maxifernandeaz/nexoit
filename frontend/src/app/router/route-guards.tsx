@@ -146,7 +146,10 @@ export function DefaultSessionRedirect() {
   return <Navigate to={getDefaultRouteForSession(ctx)} replace />;
 }
 
-export function RequirePermission({ resource, children }: RequirePermissionProps) {
+export function RequirePermission({
+  resource,
+  children,
+}: RequirePermissionProps) {
   const status = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
   const activeOrganization = useAuthStore((state) => state.activeOrganization);
