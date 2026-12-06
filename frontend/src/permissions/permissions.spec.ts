@@ -176,11 +176,14 @@ describe('permissions RBAC', () => {
 
     expect(mspOnSuspendedClient.scope).toBe('MSP');
     expect(can(mspOnSuspendedClient, 'organizations', 'read')).toBe(true);
+    expect(can(mspOnSuspendedClient, 'organizations', 'create')).toBe(true);
+    expect(can(mspOnSuspendedClient, 'organizations', 'edit')).toBe(true);
+    expect(can(mspOnSuspendedClient, 'organizations', 'suspend')).toBe(false);
     expect(can(mspOnSuspendedClient, 'organizations', 'mutate')).toBe(false);
     expect(can(mspOnSuspendedClient, 'organizations', 'reactivate')).toBe(true);
     expect(can(mspOnSuspendedClient, 'organizations', 'delete')).toBe(true);
 
-    // MSP_ADMIN nunca puede reactivate ni delete su propia MSP
+    // MSP_ADMIN nunca puede suspend, reactivate ni delete su propia MSP, pero sí edit
     const mspOnOwnMsp = buildPermissionContext(
       {
         status: 'authenticated',
@@ -193,9 +196,33 @@ describe('permissions RBAC', () => {
         status: 'ACTIVE',
       },
     );
+    expect(can(mspOnOwnMsp, 'organizations', 'create')).toBe(true);
+    expect(can(mspOnOwnMsp, 'organizations', 'edit')).toBe(true);
+    expect(can(mspOnOwnMsp, 'organizations', 'suspend')).toBe(false);
     expect(can(mspOnOwnMsp, 'organizations', 'mutate')).toBe(true);
     expect(can(mspOnOwnMsp, 'organizations', 'reactivate')).toBe(false);
     expect(can(mspOnOwnMsp, 'organizations', 'delete')).toBe(false);
+
+    // MSP_ADMIN sobre MSP SUSPENDED (defensivo)
+    const mspOnOwnSuspendedMsp = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      {
+        id: 'org-msp',
+        type: 'MSP',
+        status: 'SUSPENDED',
+      },
+    );
+    expect(can(mspOnOwnSuspendedMsp, 'organizations', 'edit')).toBe(true);
+    expect(can(mspOnOwnSuspendedMsp, 'organizations', 'suspend')).toBe(false);
+    expect(can(mspOnOwnSuspendedMsp, 'organizations', 'reactivate')).toBe(
+      false,
+    );
+    expect(can(mspOnOwnSuspendedMsp, 'organizations', 'delete')).toBe(false);
+    expect(can(mspOnOwnSuspendedMsp, 'organizations', 'mutate')).toBe(false);
 
     // PLATFORM_ADMIN sobre MSP SUSPENDED
     const platformOnSuspendedMsp = buildPermissionContext(
@@ -211,10 +238,91 @@ describe('permissions RBAC', () => {
       },
     );
     expect(can(platformOnSuspendedMsp, 'organizations', 'read')).toBe(true);
+    expect(can(platformOnSuspendedMsp, 'organizations', 'create')).toBe(true);
+    expect(can(platformOnSuspendedMsp, 'organizations', 'edit')).toBe(true);
+    expect(can(platformOnSuspendedMsp, 'organizations', 'suspend')).toBe(false);
     expect(can(platformOnSuspendedMsp, 'organizations', 'mutate')).toBe(false);
     expect(can(platformOnSuspendedMsp, 'organizations', 'reactivate')).toBe(
       true,
     );
     expect(can(platformOnSuspendedMsp, 'organizations', 'delete')).toBe(true);
+  });
+
+  it('evalúa la matriz completa de OrganizationAction para PLATFORM_ADMIN, MSP_ADMIN y roles denegados (SPEC 13)', () => {
+    const platformNoTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: platformUser,
+      activeOrganization: null,
+    });
+    expect(can(platformNoTarget, 'organizations', 'read')).toBe(true);
+    expect(can(platformNoTarget, 'organizations', 'create')).toBe(true);
+    expect(can(platformNoTarget, 'organizations', 'edit')).toBe(false);
+    expect(can(platformNoTarget, 'organizations', 'suspend')).toBe(false);
+    expect(can(platformNoTarget, 'organizations', 'reactivate')).toBe(false);
+    expect(can(platformNoTarget, 'organizations', 'delete')).toBe(false);
+    expect(can(platformNoTarget, 'organizations', 'mutate')).toBe(true);
+
+    const platformActiveMsp = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'msp-1', type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(can(platformActiveMsp, 'organizations', 'edit')).toBe(true);
+    expect(can(platformActiveMsp, 'organizations', 'suspend')).toBe(true);
+    expect(can(platformActiveMsp, 'organizations', 'reactivate')).toBe(false);
+    expect(can(platformActiveMsp, 'organizations', 'delete')).toBe(true);
+
+    const platformOnClient = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(platformOnClient, 'organizations', 'read')).toBe(true);
+    expect(can(platformOnClient, 'organizations', 'create')).toBe(true);
+    expect(can(platformOnClient, 'organizations', 'edit')).toBe(false);
+    expect(can(platformOnClient, 'organizations', 'suspend')).toBe(false);
+    expect(can(platformOnClient, 'organizations', 'reactivate')).toBe(false);
+    expect(can(platformOnClient, 'organizations', 'delete')).toBe(false);
+    expect(can(platformOnClient, 'organizations', 'mutate')).toBe(false);
+
+    const mspNoTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+    });
+    expect(can(mspNoTarget, 'organizations', 'read')).toBe(true);
+    expect(can(mspNoTarget, 'organizations', 'create')).toBe(true);
+    expect(can(mspNoTarget, 'organizations', 'edit')).toBe(false);
+    expect(can(mspNoTarget, 'organizations', 'suspend')).toBe(false);
+    expect(can(mspNoTarget, 'organizations', 'reactivate')).toBe(false);
+    expect(can(mspNoTarget, 'organizations', 'delete')).toBe(false);
+    expect(can(mspNoTarget, 'organizations', 'mutate')).toBe(true);
+
+    const mspActiveClient = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-active', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(mspActiveClient, 'organizations', 'edit')).toBe(true);
+    expect(can(mspActiveClient, 'organizations', 'suspend')).toBe(true);
+    expect(can(mspActiveClient, 'organizations', 'reactivate')).toBe(false);
+    expect(can(mspActiveClient, 'organizations', 'delete')).toBe(true);
+    expect(can(mspActiveClient, 'organizations', 'mutate')).toBe(true);
+
+    const mspInClientScope = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'MSP_ADMIN'),
+      },
+      { id: 'cli-active', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(mspInClientScope, 'organizations', 'read')).toBe(false);
+    expect(can(mspInClientScope, 'organizations', 'create')).toBe(false);
+    expect(can(mspInClientScope, 'organizations', 'edit')).toBe(false);
+    expect(can(mspInClientScope, 'organizations', 'suspend')).toBe(false);
+    expect(can(mspInClientScope, 'organizations', 'reactivate')).toBe(false);
+    expect(can(mspInClientScope, 'organizations', 'delete')).toBe(false);
   });
 });

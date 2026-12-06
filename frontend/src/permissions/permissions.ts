@@ -19,7 +19,14 @@ export type PermissionResource =
   | 'audit'
   | 'profile';
 
-export type OrganizationAction = 'read' | 'mutate' | 'reactivate' | 'delete';
+export type OrganizationAction =
+  | 'read'
+  | 'create'
+  | 'edit'
+  | 'suspend'
+  | 'reactivate'
+  | 'delete'
+  | 'mutate';
 export type RouteAccessAction = 'read';
 export type PermissionAction = OrganizationAction | RouteAccessAction;
 
@@ -84,62 +91,50 @@ function canAccessOrganizations(
   ctx: PermissionContext,
   action: PermissionAction,
 ): boolean {
-  if (ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN') {
-    if (action === 'read') {
+  const isPlatformAdmin =
+    ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN';
+  const isMspAdmin = ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN';
+
+  if (!isPlatformAdmin && !isMspAdmin) {
+    return false;
+  }
+
+  if (action === 'read' || action === 'create') {
+    return true;
+  }
+
+  if (!ctx.targetOrganization) {
+    return action === 'mutate';
+  }
+
+  const { type, status } = ctx.targetOrganization;
+
+  if (isPlatformAdmin && type !== 'MSP') {
+    return false;
+  }
+
+  if (isMspAdmin && type === 'MSP') {
+    if (action === 'edit') {
       return true;
     }
-
-    if (!ctx.targetOrganization) {
-      return action === 'mutate';
+    if (action === 'mutate') {
+      return status !== 'SUSPENDED';
     }
+    return false;
+  }
 
-    if (ctx.targetOrganization.type !== 'MSP') {
+  switch (action) {
+    case 'edit':
+    case 'delete':
+      return true;
+    case 'suspend':
+    case 'mutate':
+      return status !== 'SUSPENDED';
+    case 'reactivate':
+      return status === 'SUSPENDED';
+    default:
       return false;
-    }
-
-    if (action === 'mutate') {
-      return ctx.targetOrganization.status !== 'SUSPENDED';
-    }
-
-    if (action === 'reactivate') {
-      return ctx.targetOrganization.status === 'SUSPENDED';
-    }
-
-    if (action === 'delete') {
-      return true;
-    }
-
-    return false;
   }
-
-  if (ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN') {
-    if (action === 'read') {
-      return true;
-    }
-
-    if (!ctx.targetOrganization) {
-      return action === 'mutate';
-    }
-
-    if (action === 'mutate') {
-      return ctx.targetOrganization.status !== 'SUSPENDED';
-    }
-
-    if (action === 'reactivate') {
-      return (
-        ctx.targetOrganization.type === 'CLIENT' &&
-        ctx.targetOrganization.status === 'SUSPENDED'
-      );
-    }
-
-    if (action === 'delete') {
-      return ctx.targetOrganization.type === 'CLIENT';
-    }
-
-    return false;
-  }
-
-  return false;
 }
 
 export function can(
