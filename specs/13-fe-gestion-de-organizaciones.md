@@ -1,6 +1,6 @@
 # SPEC 13 — Gestión de organizaciones en el frontend
 
-> **Estado:** Draft
+> **Estado:** Approved
 > **Depende de:** SPEC 01, SPEC 04, SPEC 11, SPEC 12
 > **Fecha:** 2026-12-06
 > **Rama sugerida:** `spec-13-fe-gestion-de-organizaciones`
