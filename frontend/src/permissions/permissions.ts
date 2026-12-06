@@ -19,7 +19,14 @@ export type PermissionResource =
   | 'audit'
   | 'profile';
 
-export type OrganizationAction = 'read' | 'mutate' | 'reactivate' | 'delete';
+export type OrganizationAction =
+  | 'read'
+  | 'create'
+  | 'edit'
+  | 'suspend'
+  | 'reactivate'
+  | 'delete'
+  | 'mutate';
 export type RouteAccessAction = 'read';
 export type PermissionAction = OrganizationAction | RouteAccessAction;
 
@@ -33,6 +40,7 @@ export interface PermissionContext {
   scope: TenantScope;
   role: Role | null;
   platformRole: PlatformRole | null;
+  organizationId: string | null;
   organizationType: OrganizationType | null;
   targetOrganization: TargetOrganizationContext | null;
 }
@@ -46,6 +54,7 @@ export function buildPermissionContext(
       scope: 'NONE',
       role: null,
       platformRole: null,
+      organizationId: null,
       organizationType: null,
       targetOrganization: null,
     };
@@ -56,6 +65,7 @@ export function buildPermissionContext(
       scope: 'PLATFORM',
       role: null,
       platformRole: 'PLATFORM_ADMIN',
+      organizationId: null,
       organizationType: null,
       targetOrganization,
     };
@@ -66,6 +76,7 @@ export function buildPermissionContext(
       scope: auth.activeOrganization.type === 'MSP' ? 'MSP' : 'CLIENT',
       role: auth.activeOrganization.role,
       platformRole: null,
+      organizationId: auth.activeOrganization.id,
       organizationType: auth.activeOrganization.type,
       targetOrganization,
     };
@@ -75,6 +86,7 @@ export function buildPermissionContext(
     scope: 'NONE',
     role: null,
     platformRole: null,
+    organizationId: null,
     organizationType: null,
     targetOrganization: null,
   };
@@ -84,62 +96,53 @@ function canAccessOrganizations(
   ctx: PermissionContext,
   action: PermissionAction,
 ): boolean {
-  if (ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN') {
-    if (action === 'read') {
-      return true;
-    }
+  const isPlatformAdmin =
+    ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN';
+  const isMspAdmin = ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN';
 
-    if (!ctx.targetOrganization) {
-      return action === 'mutate';
-    }
+  if (!isPlatformAdmin && !isMspAdmin) {
+    return false;
+  }
 
-    if (ctx.targetOrganization.type !== 'MSP') {
+  if (action === 'read' || action === 'create') {
+    return true;
+  }
+
+  if (!ctx.targetOrganization) {
+    return action === 'mutate';
+  }
+
+  const { id, type, status } = ctx.targetOrganization;
+
+  if (isPlatformAdmin && type !== 'MSP') {
+    return false;
+  }
+
+  if (isMspAdmin && type === 'MSP') {
+    if (ctx.organizationId !== id) {
       return false;
     }
-
-    if (action === 'mutate') {
-      return ctx.targetOrganization.status !== 'SUSPENDED';
-    }
-
-    if (action === 'reactivate') {
-      return ctx.targetOrganization.status === 'SUSPENDED';
-    }
-
-    if (action === 'delete') {
+    if (action === 'edit') {
       return true;
     }
-
+    if (action === 'mutate') {
+      return status !== 'SUSPENDED';
+    }
     return false;
   }
 
-  if (ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN') {
-    if (action === 'read') {
+  switch (action) {
+    case 'edit':
+    case 'delete':
       return true;
-    }
-
-    if (!ctx.targetOrganization) {
-      return action === 'mutate';
-    }
-
-    if (action === 'mutate') {
-      return ctx.targetOrganization.status !== 'SUSPENDED';
-    }
-
-    if (action === 'reactivate') {
-      return (
-        ctx.targetOrganization.type === 'CLIENT' &&
-        ctx.targetOrganization.status === 'SUSPENDED'
-      );
-    }
-
-    if (action === 'delete') {
-      return ctx.targetOrganization.type === 'CLIENT';
-    }
-
-    return false;
+    case 'suspend':
+    case 'mutate':
+      return status !== 'SUSPENDED';
+    case 'reactivate':
+      return status === 'SUSPENDED';
+    default:
+      return false;
   }
-
-  return false;
 }
 
 export function can(
