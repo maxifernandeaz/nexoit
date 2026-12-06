@@ -4,6 +4,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { BrowserRouter } from 'react-router';
 import { Toaster } from '@/components/ui/sonner';
 import { queryClient } from '@/lib/query-client';
+import { SessionBootstrapGate } from './session-bootstrap-gate';
 import { SessionBridge } from './session-bridge';
 
 interface AppProvidersProps {
@@ -15,7 +16,7 @@ export function AppProviders({ children }: AppProvidersProps) {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <SessionBridge />
-        {children}
+        <SessionBootstrapGate>{children}</SessionBootstrapGate>
       </BrowserRouter>
       <Toaster />
       {import.meta.env.DEV ? (

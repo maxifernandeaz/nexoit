@@ -1,5 +1,7 @@
 export const ROUTE_PATHS = {
   ROOT: '/',
+  LOGIN: '/login',
+  SELECT_ORGANIZATION: '/select-organization',
   DASHBOARD: '/dashboard',
   ORGANIZATIONS: '/organizations',
   USERS: '/users',
