@@ -11,6 +11,7 @@
 - **v1 (2026-11-29):** Versión inicial en estado `Draft`, pendiente de revisión y aprobación explícita.
 - **v2 (2026-11-30):** Separa `PermissionContext` en sesión activa y `targetOrganization` con motor tipado `can(ctx, resource, action)` y excepciones `reactivate`/`delete` sobre `SUSPENDED` (SPEC 04); adelanta la coordinación multi-pestaña de refresh a SPEC 12; actualiza `deriveScopeKey()` a clave compuesta por identidad y ámbito; agrega `sessionEpoch`, `isCurrentSessionEpoch` y resiliencia `try/finally` en `resetTenantSessionCache()`; especifica script OpenAPI cross-platform (`scripts/generate-openapi-types.mjs`), Prettier (`format`/`format:check`), regla ESLint `@typescript-eslint/no-explicit-any: 'error'`, división explícita de verificación WCAG 2.2 AA (automática vs manual) y carácter exclusivamente visual de las rutas placeholder. Se mantiene en estado `Draft`.
 - **v3 (2026-12-06):** Resuelve contradicción de estado pasando el documento a `En revisión` tras la implementación técnica de los bloques 1–9, las correcciones de auditoría (H1, H2, aislamiento en `resetTenantSessionCache` y navegación en estados no autenticados) y la actualización de `README.md`. Queda pendiente la verificación manual WCAG 2.2 AA (`AC-18`) y la auditoría final de cierre.
+- **v4 (2026-12-06):** Cierre documental definitivo en estado `En revisión`: registra la aprobación de la auditoría manual WCAG 2.2 AA (`AC-18`) en escritorio (`1280×800`) y móvil (`375×812`), los resultados reportados de las cinco verificaciones automatizadas en `frontend/` y la aclaración documental sobre `doc/ui/README.md` y `doc/ui/visual-guidelines.md`. Listo para aprobación mediante auditoría final.
 
 ## Por qué existe esta spec
 
@@ -739,7 +740,7 @@ npm run api:types
 - [x] **AC-15 (Bloque 6):** `resetTenantSessionCache` ejecuta bajo `try / finally` la secuencia: bloquear transición e incrementar `sessionEpoch` → `await queryClient.cancelQueries()` → actualizar contexto → `finally { queryClient.clear(); liberar bloqueo; }`, garantizando limpieza y no bloqueo incluso ante excepciones, e impidiendo efectos tardíos mediante `isCurrentSessionEpoch` (verificado en `npm run test`).
 - [x] **AC-16 (Bloque 7):** `permissions.ts` (`PermissionContext` separando sesión activa de `targetOrganization` + motor `can(ctx, resource, action)`) y `navigation.ts` evalúan visibilidad de navegación de los 5 roles (`PLATFORM_ADMIN`, `MSP_ADMIN`, `MSP_TECHNICIAN`, `CLIENT_ADMIN`, `CLIENT_USER`) en ámbitos `PLATFORM` / `MSP` / `CLIENT` (ocultando `organizations`/`users`/`invitations` a `MSP_ADMIN` en sesión `CLIENT`) y acciones sobre `organizations` (`read`, `mutate`, `reactivate`, `delete`) contemplando bloqueo de `mutate` y preservación de `reactivate`/`delete` cuando `targetOrganization.status === 'SUSPENDED'` (verificado en `npm run test`).
 - [x] **AC-17 (Bloque 8 — Verificación automática):** `AppShell` renderiza landmarks semánticos (`<aside>`, `<nav>`, `<header>`, `<main>`), enlace *Skip to main content*, sidebar desktop expandible (`240px–256px`) y colapsable (`64px`) con `Tooltip` obligatorio, nombres accesibles y `aria-current="page"`, `Sheet` mobile, Topbar sticky de `56px` con slots de organización (`ScopeBadge` diferenciando `MSP`/`CLIENT`/`PLATFORM`) y usuario, slot de banner contextual (`SUSPENDED`/transición), `ErrorBoundary`, páginas `403`/`404` y rutas placeholder navegables exclusivamente visuales sin guards de seguridad (verificado automáticamente en `npm run test`).
-- [ ] **AC-18 (Bloque 2, Bloque 8, Bloque 9 — Verificación manual WCAG 2.2 AA):** Se verifica manualmente y queda registrado en el cierre de implementación: contraste mínimo AA (`4.5:1` texto normal / `3:1` UI y texto grande) en tokens semánticos y `surface-internal-note`, recorrido completo por teclado (`Tab`, `Shift+Tab`, `Escape` en `Sheet` y `DropdownMenu`), visibilidad clara de `:focus-visible` y tamaño mínimo de objetivos interactivos.
+- [x] **AC-18 (Bloque 2, Bloque 8, Bloque 9 — Verificación manual WCAG 2.2 AA):** Verificado manualmente en escritorio (`1280×800`) y móvil (`375×812`) con resultado **CUMPLE**: contraste de tokens semánticos y `surface-internal-note` (`>= 4.5:1` texto / `>= 3:1` UI), skip link y navegación por teclado (`Tab` / `Shift+Tab`), visibilidad de `:focus-visible`, `DropdownMenu` con `Escape` y restauración de foco, `Sheet` mobile con `Escape` y restauración de foco, y objetivos interactivos `>= 24×24` CSS px.
 - [x] **AC-19 (Bloque 9):** La verificación integral completa en `frontend/` (`npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `npm run test`, `npm run build`) finaliza con código de salida `0`, `backend/` permanece sin modificaciones y `README.md` refleja el estado y comandos del nuevo `frontend/`.
 
 ## Decisiones tomadas y descartadas
@@ -775,12 +776,25 @@ npm run api:types
 
 ## Checklist de cierre
 
-- [ ] Todos los criterios `AC-01` a `AC-19` verificados y marcados al implementar (`AC-01`–`AC-17` y `AC-19` verificados; `AC-18` pendiente de ejecución manual).
-- [x] `npx tsc --noEmit`, `npm run lint`, `npm run format:check`, `npm run test` y `npm run build` ejecutados y aprobados en `frontend/`.
-- [ ] Verificación manual WCAG 2.2 AA completada y documentada (contraste `>= 4.5:1` texto / `>= 3:1` UI en tokens y `surface-internal-note`, navegación completa por teclado `Tab`/`Shift+Tab`/`Escape`, visibilidad de `focus-visible` y tamaño mínimo de objetivos interactivos).
+- [x] Todos los criterios `AC-01` a `AC-19` verificados y marcados al implementar (`AC-01`–`AC-19` en `CUMPLE`).
+- [x] Verificaciones automatizadas ejecutadas y aprobadas en `frontend/`:
+  - `typecheck`: exit `0`.
+  - `lint`: exit `0` (2 warnings preexistentes).
+  - `format:check`: exit `0`.
+  - `test`: 10 archivos, 54 tests aprobados.
+  - `build`: exit `0`.
+- [x] Verificación manual WCAG 2.2 AA completada y documentada en escritorio (`1280×800`) y móvil (`375×812`):
+  - Contraste de tokens semánticos (`status-active`, `status-warning`, `status-danger`, `status-neutral`, `surface-internal-note`, texto y `ring`): aprobado (`>= 4.5:1` texto / `>= 3:1` UI).
+  - Skip link (`#main-content`) y navegación por teclado (`Tab`, `Shift+Tab`): aprobados.
+  - Visibilidad de `:focus-visible`: aprobado.
+  - `DropdownMenu` + `Escape` + restauración de foco: aprobado.
+  - `Sheet` mobile + `Escape` + restauración de foco: aprobado.
+  - Objetivos interactivos `>= 24×24` CSS px (desktop y mobile): aprobados.
 - [x] `src/api/generated/openapi.ts` generado sin ediciones manuales y versionado.
 - [x] Ningún archivo dentro de `backend/` modificado.
 - [x] `README.md` actualizado en Bloque 9.
+
+> **Nota documental sobre `doc/ui/`:** En la rama `spec-11-fe-infraestructura-y-api` existen `doc/ui/README.md` (archivo vacío) y `doc/ui/visual-guidelines.md` (guías visuales de referencia). Se dejan registrados como artefactos documentales de referencia visual presentes en el repositorio sin eliminarlos ni ampliar el alcance funcional de SPEC 11.
 
 ## Lo que **no** está en esta spec
 
