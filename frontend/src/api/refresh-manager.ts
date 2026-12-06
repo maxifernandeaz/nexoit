@@ -2,6 +2,7 @@ import type { SessionResponse } from '@/api/generated';
 import { useAuthStore } from '@/stores/auth.store';
 import { authClient } from './auth-client';
 import { normalizeApiError, type ApiError } from './error-normalizer';
+import { runWithSessionLock } from './session-coordinator';
 
 export type SessionInvalidatedHandler = (
   reason: ApiError,
@@ -40,10 +41,13 @@ export function registerOrganizationSelectionRequiredHandler(
 
 async function executeRefresh(): Promise<SessionResponse> {
   try {
-    const response = await authClient.post<SessionResponse>('/auth/refresh');
-    const session = response.data;
+    const session = await runWithSessionLock(async () => {
+      const response = await authClient.post<SessionResponse>('/auth/refresh');
+      const nextSession = response.data;
 
-    useAuthStore.getState().setSession(session);
+      useAuthStore.getState().setSession(nextSession);
+      return nextSession;
+    });
 
     if (session.requiresOrganizationSelection || session.accessToken === null) {
       if (organizationSelectionRequiredHandler) {
