@@ -68,7 +68,7 @@ export function useUserMember(
   const { scopeKey, isEnabled } = useUsersQueryContext();
 
   return useQuery({
-    queryKey: queryKeys.users.detail(scopeKey, id ?? ''),
+    queryKey: queryKeys.users.detail(scopeKey, id ?? '', organizationId ?? ''),
     queryFn: ({ signal }) => {
       if (!id || !organizationId) {
         return Promise.reject(
@@ -95,7 +95,11 @@ export function useUpdateUserMembership() {
     onSuccess: async (updated, variables) => {
       const scopeKey = getCurrentScopeKey();
       queryClient.setQueryData(
-        queryKeys.users.detail(scopeKey, variables.id),
+        queryKeys.users.detail(
+          scopeKey,
+          variables.id,
+          variables.payload.organizationId,
+        ),
         updated,
       );
       await queryClient.invalidateQueries({
@@ -119,7 +123,11 @@ export function useDeleteUser() {
     onSuccess: async (_data, variables) => {
       const scopeKey = getCurrentScopeKey();
       queryClient.removeQueries({
-        queryKey: queryKeys.users.detail(scopeKey, variables.id),
+        queryKey: queryKeys.users.detail(
+          scopeKey,
+          variables.id,
+          variables.organizationId,
+        ),
       });
       await queryClient.invalidateQueries({
         queryKey: queryKeys.users.all(scopeKey),
