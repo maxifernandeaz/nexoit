@@ -1,15 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiError } from '@/api/error-normalizer';
 import type {
+  CreateInvitationResponse,
   InvitationListResponse,
   InvitationResponse,
   OrganizationListResponse,
@@ -101,6 +97,15 @@ const clientOption: OrganizationOption = {
   slug: 'cliente-acme',
   type: 'CLIENT',
   mspId: mspOrgId,
+  role: 'MSP_ADMIN',
+};
+
+const clientOwnOption: OrganizationOption = {
+  id: clientOrgId,
+  name: 'Cliente ACME',
+  slug: 'cliente-acme',
+  type: 'CLIENT',
+  mspId: mspOrgId,
   role: 'CLIENT_ADMIN',
 };
 
@@ -147,7 +152,18 @@ function makeInvitation(overrides?: Partial<InvitationResponse>): InvitationResp
   };
 }
 
-function makeApiError(status: number, message: string): ApiError {
+function makeCreateResponse(
+  invitation: InvitationResponse,
+  invitationToken: string,
+): CreateInvitationResponse {
+  return { ...invitation, invitationToken };
+}
+
+function makeApiError(
+  status: number,
+  message: string,
+  retryAfterSeconds?: number | null,
+): ApiError {
   return {
     status,
     message,
@@ -155,10 +171,14 @@ function makeApiError(status: number, message: string): ApiError {
     isNetworkError: false,
     isTimeout: false,
     isAborted: false,
+    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
   };
 }
 
-function makeList(items: InvitationResponse[], total = items.length): InvitationListResponse {
+function makeList(
+  items: InvitationResponse[],
+  total = items.length,
+): InvitationListResponse {
   return {
     items,
     meta: { page: 1, limit: 20, total, totalPages: 1 },
@@ -210,7 +230,7 @@ describe('InvitationsPage (integración)', () => {
       expiresIn: 900,
       user: mspAdminUser,
       activeOrganization: mspOption,
-      organizations: [mspOption],
+      organizations: [mspOption, clientOption],
       isTransitioningContext: false,
     });
 
@@ -227,26 +247,250 @@ describe('InvitationsPage (integración)', () => {
     mockedInvitationsApi.listInvitations.mockResolvedValue(makeList([]));
   });
 
-  it('MSP_ADMIN ve el título y puede abrir el modal de creación', async () => {
+  it('PLATFORM_ADMIN crea invitación MSP_ADMIN y muestra el token una sola vez', async () => {
     const user = userEvent.setup();
-    renderInvitationsPage();
+    useAuthStore.setState({
+      status: 'authenticated',
+      sessionEpoch: 1,
+      accessToken: 'jwt-token',
+      expiresIn: 900,
+      user: platformUser,
+      activeOrganization: null,
+      organizations: [],
+      isTransitioningContext: false,
+    });
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Invitaciones' }),
-    ).toBeInTheDocument();
+    mockedOrganizationsApi.listOrganizations.mockResolvedValue(
+      makeOrgList([mspOrgResponse]),
+    );
+    mockedInvitationsApi.createInvitation.mockResolvedValue(
+      makeCreateResponse(
+        makeInvitation({
+          id: 'inv-platform',
+          organizationId: mspOrgId,
+          role: 'MSP_ADMIN',
+          email: 'nuevo-admin@nexoit.local',
+        }),
+        'token-secreto-123',
+      ),
+    );
+
+    renderInvitationsPage();
 
     await waitFor(() => {
       expect(mockedInvitationsApi.listInvitations).toHaveBeenCalled();
     });
 
-    const createButton = await screen.findByRole('button', {
-      name: 'Nueva invitación',
-    });
-    await user.click(createButton);
+    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
 
-    expect(
-      screen.getByRole('dialog', { name: 'Nueva invitación' }),
-    ).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByLabelText('Correo electrónico'),
+      'NUEVO-ADMIN@NEXOIT.LOCAL',
+    );
+
+    const roleSelect = within(dialog).getByLabelText('Rol');
+    expect(within(roleSelect).getAllByRole('option')).toHaveLength(1);
+    expect(within(roleSelect).getByRole('option', { name: 'Administrador MSP' })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Crear invitación' }));
+
+    await waitFor(() => {
+      expect(mockedInvitationsApi.createInvitation).toHaveBeenCalledWith({
+        organizationId: mspOrgId,
+        email: 'nuevo-admin@nexoit.local',
+        role: 'MSP_ADMIN',
+      });
+    });
+
+    const tokenDialog = await screen.findByRole('dialog', { name: 'Invitación creada' });
+    expect(within(tokenDialog).getByDisplayValue('token-secreto-123')).toBeInTheDocument();
+    expect(within(tokenDialog).getByText(/no se volverá a mostrar/i)).toBeInTheDocument();
+    expect(within(tokenDialog).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('MSP_ADMIN en organización CLIENT puede crear invitación y ve roles de cliente', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.createInvitation.mockResolvedValue(
+      makeCreateResponse(makeInvitation(), 'token-client-123'),
+    );
+
+    renderInvitationsPage(`/invitations?organizationId=${clientOrgId}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+
+    const roleSelect = within(dialog).getByLabelText('Rol');
+    expect(within(roleSelect).getByRole('option', { name: 'Administrador Cliente' })).toBeInTheDocument();
+    expect(within(roleSelect).getByRole('option', { name: 'Usuario Cliente' })).toBeInTheDocument();
+    expect(within(roleSelect).queryByRole('option', { name: 'Administrador MSP' })).not.toBeInTheDocument();
+  });
+
+  it('CLIENT_ADMIN solo ve CLIENT_USER y no ve revocar sobre otros roles', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      sessionEpoch: 1,
+      accessToken: 'jwt-token',
+      expiresIn: 900,
+      user: clientAdminUser,
+      activeOrganization: clientOwnOption,
+      organizations: [clientOwnOption],
+      isTransitioningContext: false,
+    });
+    mockedOrganizationsApi.listOrganizations.mockResolvedValue(
+      makeOrgList([clientOrgResponse]),
+    );
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([
+        makeInvitation({ id: 'inv-user', role: 'CLIENT_USER', email: 'user@acme.com' }),
+        makeInvitation({ id: 'inv-admin', role: 'CLIENT_ADMIN', email: 'admin@acme.com' }),
+      ]),
+    );
+
+    const user = userEvent.setup();
+    renderInvitationsPage(`/invitations?organizationId=${clientOrgId}`);
+
+    await screen.findByText('user@acme.com');
+    await screen.findByText('admin@acme.com');
+
+    await user.click(screen.getByRole('button', { name: 'Acciones para user@acme.com' }));
+    expect(screen.getByRole('menuitem', { name: 'Revocar' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('button', { name: 'Acciones para admin@acme.com' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Nueva invitación' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+    const roleSelect = within(dialog).getByLabelText('Rol');
+    expect(within(roleSelect).getAllByRole('option')).toHaveLength(1);
+    expect(within(roleSelect).getByRole('option', { name: 'Usuario Cliente' })).toBeInTheDocument();
+  });
+
+  it('muestra estados de invitación en la tabla', async () => {
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([
+        makeInvitation({ id: 'i1', email: 'p@a.com', status: 'PENDING' }),
+        makeInvitation({ id: 'i2', email: 'a@a.com', status: 'ACCEPTED' }),
+        makeInvitation({ id: 'i3', email: 'r@a.com', status: 'REVOKED' }),
+        makeInvitation({ id: 'i4', email: 'e@a.com', status: 'EXPIRED' }),
+      ]),
+    );
+
+    renderInvitationsPage();
+    expect(await screen.findByText('Pendiente')).toBeInTheDocument();
+    expect(screen.getByText('Aceptada')).toBeInTheDocument();
+    expect(screen.getByText('Revocada')).toBeInTheDocument();
+    expect(screen.getByText('Expirada')).toBeInTheDocument();
+  });
+
+  it('revoca invitación PENDING con 200 e invalida la lista (incluye ya revocada)', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([makeInvitation({ id: 'inv-revoke', email: 'revocar@acme.com', status: 'PENDING' })]),
+    );
+    mockedInvitationsApi.revokeInvitation.mockResolvedValue(
+      makeInvitation({ id: 'inv-revoke', email: 'revocar@acme.com', status: 'REVOKED' }),
+    );
+
+    renderInvitationsPage();
+
+    await screen.findByText('revocar@acme.com');
+    await user.click(screen.getByRole('button', { name: 'Acciones para revocar@acme.com' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
+    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+
+    await waitFor(() => {
+      expect(mockedInvitationsApi.revokeInvitation).toHaveBeenCalledWith('inv-revoke');
+    });
+    expect(toastSpies.success).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it('muestra error 409 al revocar y no cierra el diálogo', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([makeInvitation({ id: 'inv-409', email: 'conflicto@acme.com', status: 'PENDING' })]),
+    );
+    mockedInvitationsApi.revokeInvitation.mockRejectedValue(
+      makeApiError(409, 'La invitación ya fue aceptada'),
+    );
+
+    renderInvitationsPage();
+    await screen.findByText('conflicto@acme.com');
+    await user.click(screen.getByRole('button', { name: 'Acciones para conflicto@acme.com' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
+    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+
+    expect(await within(dialog).findByText('La invitación ya fue aceptada')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Revocar invitación' })).toBeInTheDocument();
+  });
+
+  it('maneja 404 al revocar: toast, cierra e invalida', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([makeInvitation({ id: 'inv-404', email: 'perdida@acme.com', status: 'PENDING' })]),
+    );
+    mockedInvitationsApi.revokeInvitation.mockRejectedValue(
+      makeApiError(404, 'Invitación no encontrada'),
+    );
+
+    renderInvitationsPage();
+    await screen.findByText('perdida@acme.com');
+    await user.click(screen.getByRole('button', { name: 'Acciones para perdida@acme.com' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
+    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+
+    await waitFor(() => {
+      expect(toastSpies.error).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Revocar invitación' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('muestra 429 con retryAfterSeconds al revocar', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([makeInvitation({ id: 'inv-429', email: 'rate@acme.com', status: 'PENDING' })]),
+    );
+    mockedInvitationsApi.revokeInvitation.mockRejectedValue(
+      makeApiError(429, 'Demasiadas solicitudes', 30),
+    );
+
+    renderInvitationsPage();
+    await screen.findByText('rate@acme.com');
+    await user.click(screen.getByRole('button', { name: 'Acciones para rate@acme.com' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
+    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+
+    expect(await within(dialog).findByText(/30 segundos/i)).toBeInTheDocument();
+  });
+
+  it('muestra error de red al cargar y permite reintentar', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.listInvitations.mockRejectedValueOnce({
+      status: 0,
+      message: 'Error de red',
+      messages: ['Error de red'],
+      isNetworkError: true,
+      isTimeout: false,
+      isAborted: false,
+    } satisfies ApiError);
+
+    renderInvitationsPage();
+    expect(await screen.findByText('No pudimos cargar las invitaciones')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => {
+      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it('PLATFORM_ADMIN sin MSP muestra estado vacío específico', async () => {
@@ -261,9 +505,7 @@ describe('InvitationsPage (integración)', () => {
       isTransitioningContext: false,
     });
 
-    mockedOrganizationsApi.listOrganizations.mockResolvedValue(
-      makeOrgList([]),
-    );
+    mockedOrganizationsApi.listOrganizations.mockResolvedValue(makeOrgList([]));
 
     renderInvitationsPage();
 
