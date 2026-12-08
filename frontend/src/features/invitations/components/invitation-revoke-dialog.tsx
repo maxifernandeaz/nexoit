@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { isApiError } from '@/api/error-normalizer';
+import { isApiError, type ApiError } from '@/api/error-normalizer';
 import type { InvitationResponse } from '@/api/generated';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,15 @@ import { formatApiErrorMessage } from '@/lib/format-api-error';
 import { getCurrentScopeKey, queryKeys } from '@/lib/query-keys';
 import { formatRoleLabel } from '@/lib/role-labels';
 import { useRevokeInvitation } from '../hooks/use-invitations';
+
+function isInvitationStateConflict(error: ApiError): boolean {
+  if (error.status !== 409) {
+    return false;
+  }
+
+  const normalized = error.message.toLowerCase();
+  return normalized.includes('aceptada') || normalized.includes('expir');
+}
 
 export interface InvitationRevokeDialogProps {
   open: boolean;
@@ -74,6 +83,14 @@ function InvitationRevokeDialogContent({
           queryKey: queryKeys.invitations.all(getCurrentScopeKey()),
         });
         onOpenChange(false);
+        return;
+      }
+
+      if (isApiError(error) && isInvitationStateConflict(error)) {
+        setActionError(formatApiErrorMessage(error));
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.invitations.all(getCurrentScopeKey()),
+        });
         return;
       }
 

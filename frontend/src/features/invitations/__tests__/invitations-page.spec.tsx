@@ -309,6 +309,30 @@ describe('InvitationsPage (integración)', () => {
     expect(within(tokenDialog).queryByRole('link')).not.toBeInTheDocument();
   });
 
+  it('muestra el error de validación del correo junto al campo y lo asocia con aria', async () => {
+    const user = userEvent.setup();
+
+    renderInvitationsPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+
+    const emailInput = within(dialog).getByLabelText('Correo electrónico');
+    await user.type(emailInput, 'no-es-un-email');
+    await user.click(within(dialog).getByRole('button', { name: 'Crear invitación' }));
+
+    const errorMessage = await within(dialog).findByText(
+      'Ingresá un correo electrónico válido',
+    );
+    expect(errorMessage).toBeInTheDocument();
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true');
+    expect(emailInput).toHaveAttribute('aria-describedby', 'invitation-email-error');
+    expect(dialog.querySelector('#invitation-email-error')).toHaveTextContent(
+      'Ingresá un correo electrónico válido',
+    );
+    expect(mockedInvitationsApi.createInvitation).not.toHaveBeenCalled();
+  });
+
   it('MSP_ADMIN en organización CLIENT puede crear invitación y ve roles de cliente', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.createInvitation.mockResolvedValue(
@@ -410,7 +434,7 @@ describe('InvitationsPage (integración)', () => {
     });
   });
 
-  it('muestra error 409 al revocar y no cierra el diálogo', async () => {
+  it('muestra error 409 al revocar, no cierra el diálogo e invalida la lista', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.listInvitations.mockResolvedValue(
       makeList([makeInvitation({ id: 'inv-409', email: 'conflicto@acme.com', status: 'PENDING' })]),
@@ -421,6 +445,7 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
     await screen.findByText('conflicto@acme.com');
+    const initialListCalls = mockedInvitationsApi.listInvitations.mock.calls.length;
     await user.click(screen.getByRole('button', { name: 'Acciones para conflicto@acme.com' }));
     await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
     const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
@@ -428,6 +453,31 @@ describe('InvitationsPage (integración)', () => {
 
     expect(await within(dialog).findByText('La invitación ya fue aceptada')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Revocar invitación' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThan(initialListCalls);
+    });
+  });
+
+  it('muestra 409 de organización suspendida sin cerrar ni invalidar la lista', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.listInvitations.mockResolvedValue(
+      makeList([makeInvitation({ id: 'inv-suspended', email: 'suspendida@acme.com', status: 'PENDING' })]),
+    );
+    mockedInvitationsApi.revokeInvitation.mockRejectedValue(
+      makeApiError(409, 'La organización se encuentra suspendida'),
+    );
+
+    renderInvitationsPage();
+    await screen.findByText('suspendida@acme.com');
+    const initialListCalls = mockedInvitationsApi.listInvitations.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Acciones para suspendida@acme.com' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
+    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+
+    expect(await within(dialog).findByText('La organización se encuentra suspendida')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Revocar invitación' })).toBeInTheDocument();
+    expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBe(initialListCalls);
   });
 
   it('maneja 404 al revocar: toast, cierra e invalida', async () => {

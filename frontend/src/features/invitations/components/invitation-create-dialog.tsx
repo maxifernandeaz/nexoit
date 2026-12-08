@@ -71,7 +71,7 @@ function InvitationCreateDialogContent({
   const {
     register,
     handleSubmit,
-    formState: { isSubmitting },
+    formState: { errors, isSubmitting },
   } = useForm<CreateInvitationFormValues>({
     resolver: zodResolver(createInvitationSchema),
     defaultValues: {
@@ -132,8 +132,21 @@ function InvitationCreateDialogContent({
               autoComplete="email"
               disabled={isPending}
               placeholder="usuario@empresa.com"
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={
+                errors.email ? 'invitation-email-error' : undefined
+              }
               {...register('email')}
             />
+            {errors.email && (
+              <p
+                id="invitation-email-error"
+                role="alert"
+                className="text-destructive text-xs font-medium"
+              >
+                {errors.email.message}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -141,6 +154,10 @@ function InvitationCreateDialogContent({
             <select
               id="invitation-role"
               disabled={isPending}
+              aria-invalid={Boolean(errors.role)}
+              aria-describedby={
+                errors.role ? 'invitation-role-error' : undefined
+              }
               className="border-input bg-bg-surface text-text-primary focus-visible:outline-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
               {...register('role')}
             >
@@ -150,6 +167,15 @@ function InvitationCreateDialogContent({
                 </option>
               ))}
             </select>
+            {errors.role && (
+              <p
+                id="invitation-role-error"
+                role="alert"
+                className="text-destructive text-xs font-medium"
+              >
+                {errors.role.message}
+              </p>
+            )}
           </div>
 
           <DialogFooter>
