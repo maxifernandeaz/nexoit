@@ -6,6 +6,7 @@ import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
+import { UsersPage } from '@/features/users/pages/users-page';
 import {
   DefaultSessionRedirect,
   PendingOrganizationRoute,
@@ -62,11 +63,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.USERS}
           element={
             <RequirePermission resource="users">
-              <PlaceholderPage
-                title="Usuarios"
-                description="Administración de usuarios y roles por ámbito."
-                routePath={ROUTE_PATHS.USERS}
-              />
+              <UsersPage />
             </RequirePermission>
           }
         />
