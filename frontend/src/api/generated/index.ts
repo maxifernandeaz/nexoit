@@ -71,3 +71,18 @@ export type InvitationListResponse = RawSchemas['InvitationListResponseDto'];
 export type ListInvitationsQuery = NonNullable<
   operations['InvitationsController_list']['parameters']['query']
 >;
+
+// Inventario (SPEC 15)
+export type AssetCategory = RawSchemas['AssetResponseDto']['category'];
+export type AssetStatus = RawSchemas['AssetResponseDto']['status'];
+export type AssetOrganizationSummary = RawSchemas['AssetOrganizationSummaryDto'];
+export type AssetAssignedUserSummary =
+  RawSchemas['AssetAssignedUserSummaryDto'];
+export type AssetResponse = RawSchemas['AssetResponseDto'];
+export type AssetListMeta = RawSchemas['AssetListMetaDto'];
+export type AssetListResponse = RawSchemas['AssetListResponseDto'];
+export type CreateAssetRequest = RawSchemas['CreateAssetDto'];
+export type UpdateAssetRequest = RawSchemas['UpdateAssetDto'];
+export type ListAssetsQuery = NonNullable<
+  operations['InventoryController_findAll']['parameters']['query']
+>;
