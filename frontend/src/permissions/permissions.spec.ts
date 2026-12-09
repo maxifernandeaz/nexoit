@@ -429,6 +429,21 @@ describe('permissions de assets (SPEC 15)', () => {
     expect(can(clientSuspended, 'assets', 'delete')).toBe(false);
   });
 
+  it('un target CLIENT con estado no verificado (null) no se interpreta como activo: solo read', () => {
+    const unknownStatus = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: null },
+    );
+    expect(can(unknownStatus, 'assets', 'read')).toBe(true);
+    expect(can(unknownStatus, 'assets', 'create')).toBe(false);
+    expect(can(unknownStatus, 'assets', 'edit')).toBe(false);
+    expect(can(unknownStatus, 'assets', 'delete')).toBe(false);
+  });
+
   it('MSP_TECHNICIAN en sesión MSP: sin target solo read; CLIENT ACTIVE crea/edita sin borrar', () => {
     const noTarget = buildPermissionContext({
       status: 'authenticated',

@@ -36,7 +36,11 @@ export type PermissionAction =
 export interface TargetOrganizationContext {
   id: string;
   type: OrganizationType;
-  status: OrganizationStatus;
+  /**
+   * `null` representa un estado no verificado por la sesión. Nunca debe
+   * interpretarse como una organización activa.
+   */
+  status: OrganizationStatus | null;
 }
 
 export interface PermissionContext {
@@ -224,13 +228,15 @@ function canAccessAssets(
     return false;
   }
 
-  if (target.status === 'SUSPENDED') {
+  if (target.status !== 'ACTIVE') {
     if (action !== 'read') {
       return false;
     }
     return (
-      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
-      (ctx.scope === 'CLIENT' && (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER'))
+      (ctx.scope === 'MSP' &&
+        (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'CLIENT' &&
+        (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER'))
     );
   }
 

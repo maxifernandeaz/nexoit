@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AssetResponse } from '@/api/generated';
 import {
   deriveScopeKey,
   getCurrentScopeKey,
@@ -11,6 +12,20 @@ import {
   type ListAssetsParams,
   type UpdateAssetPayload,
 } from '../api/assets-api';
+
+interface MutationScopeContext {
+  scopeKey: string;
+}
+
+function captureMutationScope(): MutationScopeContext {
+  return { scopeKey: getCurrentScopeKey() };
+}
+
+function isOriginScopeCurrent(
+  context: MutationScopeContext | undefined,
+): context is MutationScopeContext {
+  return context !== undefined && context.scopeKey === getCurrentScopeKey();
+}
 
 function useAssetsQueryContext() {
   const status = useAuthStore((state) => state.status);
@@ -83,12 +98,20 @@ export function useAssetDetail(id: string | null) {
 export function useCreateAsset() {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (payload: CreateAssetPayload) => assetsApi.createAsset(payload),
-    onSuccess: async () => {
-      const scopeKey = getCurrentScopeKey();
+  return useMutation<
+    AssetResponse,
+    Error,
+    CreateAssetPayload,
+    MutationScopeContext
+  >({
+    mutationFn: (payload) => assetsApi.createAsset(payload),
+    onMutate: captureMutationScope,
+    onSuccess: async (_created, _payload, context) => {
+      if (!isOriginScopeCurrent(context)) {
+        return;
+      }
       await queryClient.invalidateQueries({
-        queryKey: queryKeys.assets.all(scopeKey),
+        queryKey: queryKeys.assets.all(context.scopeKey),
       });
     },
   });
@@ -102,17 +125,24 @@ export interface UpdateAssetVariables {
 export function useUpdateAsset() {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: ({ id, payload }: UpdateAssetVariables) =>
-      assetsApi.updateAsset(id, payload),
-    onSuccess: async (updated, variables) => {
-      const scopeKey = getCurrentScopeKey();
+  return useMutation<
+    AssetResponse,
+    Error,
+    UpdateAssetVariables,
+    MutationScopeContext
+  >({
+    mutationFn: ({ id, payload }) => assetsApi.updateAsset(id, payload),
+    onMutate: captureMutationScope,
+    onSuccess: async (updated, variables, context) => {
+      if (!isOriginScopeCurrent(context)) {
+        return;
+      }
       queryClient.setQueryData(
-        queryKeys.assets.detail(scopeKey, variables.id),
+        queryKeys.assets.detail(context.scopeKey, variables.id),
         updated,
       );
       await queryClient.invalidateQueries({
-        queryKey: queryKeys.assets.all(scopeKey),
+        queryKey: queryKeys.assets.all(context.scopeKey),
       });
     },
   });
@@ -121,15 +151,18 @@ export function useUpdateAsset() {
 export function useDeleteAsset() {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (id: string) => assetsApi.deleteAsset(id),
-    onSuccess: async (_data, id) => {
-      const scopeKey = getCurrentScopeKey();
+  return useMutation<void, Error, string, MutationScopeContext>({
+    mutationFn: (id) => assetsApi.deleteAsset(id),
+    onMutate: captureMutationScope,
+    onSuccess: async (_data, id, context) => {
+      if (!isOriginScopeCurrent(context)) {
+        return;
+      }
       queryClient.removeQueries({
-        queryKey: queryKeys.assets.detail(scopeKey, id),
+        queryKey: queryKeys.assets.detail(context.scopeKey, id),
       });
       await queryClient.invalidateQueries({
-        queryKey: queryKeys.assets.all(scopeKey),
+        queryKey: queryKeys.assets.all(context.scopeKey),
       });
     },
   });

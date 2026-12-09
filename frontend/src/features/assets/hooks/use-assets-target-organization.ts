@@ -1,5 +1,5 @@
 import { isApiError } from '@/api/error-normalizer';
-import type { OrganizationOption } from '@/api/generated';
+import type { OrganizationOption, OrganizationStatus } from '@/api/generated';
 import {
   isValidOrganizationId,
   toTargetOrganizationContext,
@@ -8,8 +8,23 @@ import {
 } from '@/features/organizations/hooks/use-target-organizations';
 import { useAuthStore } from '@/stores/auth.store';
 
+/**
+ * Organización cliente objetivo de Inventario.
+ *
+ * `status` es `null` cuando la sesión no aporta el estado de la organización
+ * (por ejemplo, la `activeOrganization` de una sesión `CLIENT`, que proviene de
+ * `OrganizationOption` y no incluye `status`). `null` significa «estado no
+ * verificado» y nunca debe interpretarse como una organización activa.
+ */
+export type AssetsTargetOrganization = Omit<
+  TargetOrganizationContext,
+  'status'
+> & {
+  status: OrganizationStatus | null;
+};
+
 export interface AssetsTargetOrganizationResolution {
-  organization: TargetOrganizationContext | null;
+  organization: AssetsTargetOrganization | null;
   isLoading: boolean;
   isError: boolean;
   isEmpty: boolean;
@@ -18,15 +33,15 @@ export interface AssetsTargetOrganizationResolution {
   retry: () => void;
 }
 
-function fromOrganizationOption(
+function fromClientOrganization(
   organization: OrganizationOption,
-): TargetOrganizationContext {
+): AssetsTargetOrganization {
   return {
     id: organization.id,
     name: organization.name,
     slug: organization.slug,
     type: organization.type,
-    status: 'ACTIVE',
+    status: null,
   };
 }
 
@@ -34,6 +49,9 @@ export function useAssetsTargetOrganization(
   rawOrganizationId: string | null,
 ): AssetsTargetOrganizationResolution {
   const status = useAuthStore((state) => state.status);
+  const isTransitioningContext = useAuthStore(
+    (state) => state.isTransitioningContext,
+  );
   const activeOrganization = useAuthStore((state) => state.activeOrganization);
 
   const isClientSession = activeOrganization?.type === 'CLIENT';
@@ -63,9 +81,21 @@ export function useAssetsTargetOrganization(
     };
   }
 
+  if (isTransitioningContext) {
+    return {
+      organization: null,
+      isLoading: true,
+      isError: false,
+      isEmpty: false,
+      error: null,
+      discardedError: null,
+      retry,
+    };
+  }
+
   if (isClientSession) {
     return {
-      organization: fromOrganizationOption(activeOrganization),
+      organization: fromClientOrganization(activeOrganization),
       isLoading: false,
       isError: false,
       isEmpty: false,
