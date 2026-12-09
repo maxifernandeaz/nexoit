@@ -24,9 +24,14 @@ export type OrganizationAction =
   'read' | 'create' | 'edit' | 'suspend' | 'reactivate' | 'delete' | 'mutate';
 export type UserAction = 'read' | 'updateMembership' | 'delete';
 export type InvitationAction = 'read' | 'create' | 'revoke';
+export type AssetAction = 'read' | 'create' | 'edit' | 'delete';
 export type RouteAccessAction = 'read';
 export type PermissionAction =
-  OrganizationAction | UserAction | InvitationAction | RouteAccessAction;
+  | OrganizationAction
+  | UserAction
+  | InvitationAction
+  | AssetAction
+  | RouteAccessAction;
 
 export interface TargetOrganizationContext {
   id: string;
@@ -190,6 +195,71 @@ function canAccessInvitations(
   return ctx.targetOrganization.status !== 'SUSPENDED';
 }
 
+function canAccessAssets(
+  ctx: PermissionContext,
+  action: AssetAction,
+): boolean {
+  if (ctx.scope === 'NONE') {
+    return false;
+  }
+
+  if (ctx.scope === 'PLATFORM' && ctx.platformRole === 'PLATFORM_ADMIN') {
+    return false;
+  }
+
+  const target = ctx.targetOrganization;
+
+  if (!target) {
+    if (action !== 'read') {
+      return false;
+    }
+    return (
+      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'CLIENT' &&
+        (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER' || ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN'))
+    );
+  }
+
+  if (target.type !== 'CLIENT') {
+    return false;
+  }
+
+  if (target.status === 'SUSPENDED') {
+    if (action !== 'read') {
+      return false;
+    }
+    return (
+      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'CLIENT' && (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER'))
+    );
+  }
+
+  if (action === 'read') {
+    return (
+      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'CLIENT' &&
+        (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER'))
+    );
+  }
+
+  if (action === 'create' || action === 'edit') {
+    return (
+      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN')
+    );
+  }
+
+  // delete
+  return (
+    (ctx.scope === 'MSP' && ctx.role === 'MSP_ADMIN') ||
+    (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN')
+  );
+}
+
+export function canAssignAsset(ctx: PermissionContext): boolean {
+  return can(ctx, 'assets', 'edit') && can(ctx, 'users', 'read');
+}
+
 export function can(
   ctx: PermissionContext,
   resource: PermissionResource,
@@ -221,6 +291,18 @@ export function can(
     return false;
   }
 
+  if (resource === 'assets') {
+    if (
+      action === 'read' ||
+      action === 'create' ||
+      action === 'edit' ||
+      action === 'delete'
+    ) {
+      return canAccessAssets(ctx, action);
+    }
+    return false;
+  }
+
   if (action !== 'read') {
     return false;
   }
@@ -230,7 +312,6 @@ export function can(
       return true;
 
     case 'dashboard':
-    case 'assets':
     case 'tickets':
     case 'maintenance':
       return ctx.scope === 'MSP' || ctx.scope === 'CLIENT';

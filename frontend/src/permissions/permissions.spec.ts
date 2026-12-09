@@ -3,6 +3,7 @@ import type { OrganizationOption, UserSummary } from '@/api/generated';
 import {
   buildPermissionContext,
   can,
+  canAssignAsset,
   canManageUser,
   canRevokeInvitation,
   type PermissionResource,
@@ -375,6 +376,138 @@ describe('permissions RBAC', () => {
       false,
     );
     expect(can(foreignSuspendedMspCtx, 'organizations', 'delete')).toBe(false);
+  });
+});
+
+describe('permissions de assets (SPEC 15)', () => {
+  it('PLATFORM_ADMIN no accede a assets en ningún contexto', () => {
+    const ctx = buildPermissionContext(
+      { status: 'authenticated', user: platformUser, activeOrganization: null },
+      { id: 'msp-1', type: 'MSP', status: 'ACTIVE' },
+    );
+    expect(can(ctx, 'assets', 'read')).toBe(false);
+    expect(can(ctx, 'assets', 'create')).toBe(false);
+    expect(can(ctx, 'assets', 'edit')).toBe(false);
+    expect(can(ctx, 'assets', 'delete')).toBe(false);
+  });
+
+  it('MSP_ADMIN en sesión MSP: sin target solo read; target CLIENT ACTIVE permite CRUD; SUSPENDED solo read', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+    });
+    expect(can(noTarget, 'assets', 'read')).toBe(true);
+    expect(can(noTarget, 'assets', 'create')).toBe(false);
+    expect(can(noTarget, 'assets', 'edit')).toBe(false);
+    expect(can(noTarget, 'assets', 'delete')).toBe(false);
+
+    const clientActive = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(clientActive, 'assets', 'read')).toBe(true);
+    expect(can(clientActive, 'assets', 'create')).toBe(true);
+    expect(can(clientActive, 'assets', 'edit')).toBe(true);
+    expect(can(clientActive, 'assets', 'delete')).toBe(true);
+
+    const clientSuspended = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'SUSPENDED' },
+    );
+    expect(can(clientSuspended, 'assets', 'read')).toBe(true);
+    expect(can(clientSuspended, 'assets', 'create')).toBe(false);
+    expect(can(clientSuspended, 'assets', 'edit')).toBe(false);
+    expect(can(clientSuspended, 'assets', 'delete')).toBe(false);
+  });
+
+  it('MSP_TECHNICIAN en sesión MSP: sin target solo read; CLIENT ACTIVE crea/edita sin borrar', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('MSP', 'MSP_TECHNICIAN'),
+    });
+    expect(can(noTarget, 'assets', 'read')).toBe(true);
+    expect(can(noTarget, 'assets', 'delete')).toBe(false);
+
+    const clientActive = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_TECHNICIAN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(clientActive, 'assets', 'create')).toBe(true);
+    expect(can(clientActive, 'assets', 'edit')).toBe(true);
+    expect(can(clientActive, 'assets', 'delete')).toBe(false);
+  });
+
+  it('CLIENT_ADMIN sobre su CLIENT: sin target solo read; ACTIVE CRUD', () => {
+    const noTarget = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+    });
+    expect(can(noTarget, 'assets', 'read')).toBe(true);
+    expect(can(noTarget, 'assets', 'create')).toBe(false);
+
+    const active = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'CLIENT_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(active, 'assets', 'create')).toBe(true);
+    expect(can(active, 'assets', 'edit')).toBe(true);
+    expect(can(active, 'assets', 'delete')).toBe(true);
+  });
+
+  it('CLIENT_USER solo lectura en CLIENT ACTIVE', () => {
+    const active = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('CLIENT', 'CLIENT_USER'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(active, 'assets', 'read')).toBe(true);
+    expect(can(active, 'assets', 'create')).toBe(false);
+    expect(can(active, 'assets', 'edit')).toBe(false);
+    expect(can(active, 'assets', 'delete')).toBe(false);
+  });
+
+  it('canAssignAsset requiere assets.edit y users.read (MSP_ADMIN MSP sí, MSP_TECHNICIAN no)', () => {
+    const mspAdminActive = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(canAssignAsset(mspAdminActive)).toBe(true);
+
+    const mspTechActive = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: tenantUser,
+        activeOrganization: makeOrg('MSP', 'MSP_TECHNICIAN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(canAssignAsset(mspTechActive)).toBe(false);
   });
 });
 
