@@ -309,6 +309,35 @@ describe('InvitationsPage (integración)', () => {
     expect(within(tokenDialog).queryByRole('link')).not.toBeInTheDocument();
   });
 
+  it('maneja 404 al crear: toast, cierra e invalida la lista', async () => {
+    const user = userEvent.setup();
+    mockedInvitationsApi.createInvitation.mockRejectedValue(
+      makeApiError(404, 'Organización no encontrada'),
+    );
+
+    renderInvitationsPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+    const initialListCalls = mockedInvitationsApi.listInvitations.mock.calls.length;
+
+    await user.type(
+      within(dialog).getByLabelText('Correo electrónico'),
+      'nueva@acme.com',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Crear invitación' }));
+
+    await waitFor(() => {
+      expect(toastSpies.error).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Nueva invitación' })).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThan(initialListCalls);
+    });
+  });
+
   it('muestra el error de validación del correo junto al campo y lo asocia con aria', async () => {
     const user = userEvent.setup();
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircleIcon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -19,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { TargetOrganizationContext } from '@/features/organizations/hooks/use-target-organizations';
 import { formatApiErrorMessage } from '@/lib/format-api-error';
+import { getCurrentScopeKey, queryKeys } from '@/lib/query-keys';
 import { formatRoleLabel } from '@/lib/role-labels';
 import { useCreateInvitation } from '../hooks/use-invitations';
 import {
@@ -66,6 +68,7 @@ function InvitationCreateDialogContent({
   organization: TargetOrganizationContext;
 }) {
   const createMutation = useCreateInvitation();
+  const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
 
   const {
@@ -97,6 +100,9 @@ function InvitationCreateDialogContent({
     } catch (error) {
       if (isApiError(error) && error.status === 404) {
         toast.error(error.message || 'Organización no encontrada');
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.invitations.all(getCurrentScopeKey()),
+        });
         onOpenChange(false);
         return;
       }
