@@ -132,7 +132,14 @@ Después de implementar una funcionalidad:
 - No modificar especificaciones aprobadas para justificar cambios no autorizados.
 - Informar qué documentación se actualizó.
 
-## 6. Reglas de interacción con el usuario
+## 6. Referencias visuales de UI
+
+- Las referencias visuales oficiales están en `doc/ui/references/`.
+- Las pautas generales están en `doc/ui/visual-guidelines.md`.
+- Los agentes frontend deben consultar las referencias aplicables antes de implementar o revisar una pantalla.
+- La carpeta de referencias es dinámica: pueden agregarse nuevas pantallas, imágenes y subcarpetas; no asumir una lista fija de pantallas ni rutas de imágenes.
+
+## 7. Reglas de interacción con el usuario
 
 - Comunicarse en español.
 - Explicar decisiones técnicas de manera clara y progresiva.
@@ -143,7 +150,7 @@ Después de implementar una funcionalidad:
 - Priorizar soluciones simples y mantenibles.
 - No modificar archivos fuera del alcance solicitado.
 
-## 7. Principio fundamental
+## 8. Principio fundamental
 
 La especificación aprobada es la fuente de verdad del comportamiento esperado del sistema.
 

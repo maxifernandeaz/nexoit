@@ -84,6 +84,15 @@ describe('query-keys & deriveScopeKey', () => {
       queryKeys.dashboard.summary(keyUserBAdmin),
     );
   });
+
+  it('aísla la clave de detalle de usuarios por organización objetivo', () => {
+    const scopeKey = 'user-a:MSP_ADMIN:org-1';
+
+    const detailOrgOne = queryKeys.users.detail(scopeKey, 'user-x', 'org-1');
+    const detailOrgTwo = queryKeys.users.detail(scopeKey, 'user-x', 'org-2');
+
+    expect(detailOrgOne).not.toEqual(detailOrgTwo);
+  });
 });
 
 describe('query-client retry policy & resetTenantSessionCache', () => {

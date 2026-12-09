@@ -43,8 +43,8 @@ export const queryKeys = {
     all: (scopeKey: string) => ['users', scopeKey] as const,
     list: (scopeKey: string, params?: Record<string, unknown>) =>
       ['users', scopeKey, 'list', params ?? {}] as const,
-    detail: (scopeKey: string, id: string) =>
-      ['users', scopeKey, 'detail', id] as const,
+    detail: (scopeKey: string, id: string, organizationId: string) =>
+      ['users', scopeKey, 'detail', id, organizationId] as const,
   },
   invitations: {
     all: (scopeKey: string) => ['invitations', scopeKey] as const,

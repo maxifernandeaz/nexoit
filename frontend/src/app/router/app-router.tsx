@@ -4,14 +4,16 @@ import { ForbiddenPage } from '@/components/shared/forbidden-page';
 import { NotFoundPage } from '@/components/shared/not-found-page';
 import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
+import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
+import { UsersPage } from '@/features/users/pages/users-page';
 import {
   DefaultSessionRedirect,
   PendingOrganizationRoute,
   ProtectedRoute,
-  PublicOnlyRoute,
   RequirePermission,
+  PublicOnlyRoute,
 } from './route-guards';
 import { ROUTE_PATHS } from './route-paths';
 
@@ -62,11 +64,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.USERS}
           element={
             <RequirePermission resource="users">
-              <PlaceholderPage
-                title="Usuarios"
-                description="Administración de usuarios y roles por ámbito."
-                routePath={ROUTE_PATHS.USERS}
-              />
+              <UsersPage />
             </RequirePermission>
           }
         />
@@ -74,11 +72,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.INVITATIONS}
           element={
             <RequirePermission resource="invitations">
-              <PlaceholderPage
-                title="Invitaciones"
-                description="Emisión y seguimiento de invitaciones pendientes."
-                routePath={ROUTE_PATHS.INVITATIONS}
-              />
+              <InvitationsPage />
             </RequirePermission>
           }
         />
