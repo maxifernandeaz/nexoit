@@ -9,12 +9,16 @@ import {
   type TargetOrganizationContext,
 } from '../hooks/use-target-organizations';
 import { TargetOrganizationPickerDialog } from './target-organization-picker-dialog';
+import type { OrganizationType } from '@/api/generated';
 
 export interface TargetOrganizationSelectorProps {
   organization: TargetOrganizationContext | null;
   canSelect: boolean;
   isResolving?: boolean;
   onSelect: (organization: TargetOrganizationContext) => void;
+  typeFilter?: OrganizationType;
+  emptyLabel?: string;
+  autoSelectSingle?: boolean;
 }
 
 function OrganizationSummary({
@@ -40,6 +44,9 @@ export function TargetOrganizationSelector({
   canSelect,
   isResolving = false,
   onSelect,
+  typeFilter,
+  emptyLabel,
+  autoSelectSingle = true,
 }: TargetOrganizationSelectorProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -49,11 +56,17 @@ export function TargetOrganizationSelector({
   );
 
   const total = initialQuery.data?.meta.total ?? 0;
-  const isStatic = !canSelect || (initialQuery.isSuccess && total <= 1);
+  const items = initialQuery.data?.items ?? [];
+  const filteredCount = typeFilter
+    ? items.filter((i) => i.type === typeFilter).length
+    : total;
+  const isStatic =
+    !canSelect ||
+    (autoSelectSingle && initialQuery.isSuccess && filteredCount <= 1);
 
   const fallbackLabel = isResolving
     ? 'Resolviendo organización...'
-    : 'Sin organización seleccionada';
+    : (emptyLabel ?? 'Sin organización seleccionada');
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -96,6 +109,8 @@ export function TargetOrganizationSelector({
           onOpenChange={setPickerOpen}
           selectedOrganizationId={organization?.id ?? null}
           onSelect={onSelect}
+          typeFilter={typeFilter}
+          emptyLabel={emptyLabel}
         />
       )}
     </div>
