@@ -4,6 +4,7 @@ import { ForbiddenPage } from '@/components/shared/forbidden-page';
 import { NotFoundPage } from '@/components/shared/not-found-page';
 import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
+import { AssetsPage } from '@/features/assets/pages/assets-page';
 import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
@@ -80,11 +81,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.ASSETS}
           element={
             <RequirePermission resource="assets">
-              <PlaceholderPage
-                title="Inventario IT"
-                description="Activos tecnológicos, asignaciones y estados."
-                routePath={ROUTE_PATHS.ASSETS}
-              />
+              <AssetsPage />
             </RequirePermission>
           }
         />

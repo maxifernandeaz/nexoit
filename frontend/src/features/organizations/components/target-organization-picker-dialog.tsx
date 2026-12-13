@@ -26,6 +26,7 @@ import {
   useTargetOrganizationsList,
   type TargetOrganizationContext,
 } from '../hooks/use-target-organizations';
+import type { OrganizationType } from '@/api/generated';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -34,6 +35,8 @@ export interface TargetOrganizationPickerDialogProps {
   onOpenChange: (open: boolean) => void;
   selectedOrganizationId: string | null;
   onSelect: (organization: TargetOrganizationContext) => void;
+  typeFilter?: OrganizationType;
+  emptyLabel?: string;
 }
 
 export function TargetOrganizationPickerDialog({
@@ -41,6 +44,8 @@ export function TargetOrganizationPickerDialog({
   onOpenChange,
   selectedOrganizationId,
   onSelect,
+  typeFilter,
+  emptyLabel,
 }: TargetOrganizationPickerDialogProps) {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -90,6 +95,9 @@ export function TargetOrganizationPickerDialog({
   const end =
     total === 0 ? 0 : Math.min(page * TARGET_ORGANIZATIONS_PAGE_SIZE, total);
   const items = listQuery.data?.items ?? [];
+  const filteredItems = typeFilter
+    ? items.filter((item) => item.type === typeFilter)
+    : items;
 
   const isBusy = listQuery.isLoading || listQuery.isFetching;
 
@@ -157,17 +165,19 @@ export function TargetOrganizationPickerDialog({
             </Alert>
           )}
 
-          {!listQuery.isLoading && !listQuery.isError && items.length === 0 && (
+          {!listQuery.isLoading && !listQuery.isError && filteredItems.length === 0 && (
             <p className="text-text-secondary py-6 text-center text-sm">
-              {search
-                ? 'No se encontraron organizaciones para la búsqueda.'
-                : 'No hay organizaciones disponibles.'}
+              {typeFilter === 'CLIENT'
+                ? 'No hay empresas cliente disponibles.'
+                : search
+                  ? 'No se encontraron organizaciones para la búsqueda.'
+                  : (emptyLabel ?? 'No hay organizaciones disponibles.')}
             </p>
           )}
 
-          {!listQuery.isError && items.length > 0 && (
+          {!listQuery.isError && filteredItems.length > 0 && (
             <ul className="space-y-2">
-              {items.map((organization) => {
+              {filteredItems.map((organization) => {
                 const isSelected = organization.id === selectedOrganizationId;
                 return (
                   <li key={organization.id}>
@@ -222,7 +232,7 @@ export function TargetOrganizationPickerDialog({
                 Anterior
               </Button>
               <span className="text-text-secondary text-xs">
-                {start}–{end} de {total}
+                {start}-{end} de {total}
               </span>
               <Button
                 variant="outline"
