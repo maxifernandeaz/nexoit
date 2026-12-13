@@ -8,6 +8,7 @@ import { AssetsPage } from '@/features/assets/pages/assets-page';
 import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
+import { TicketsPage } from '@/features/tickets/pages/tickets-page';
 import { UsersPage } from '@/features/users/pages/users-page';
 import {
   DefaultSessionRedirect,
@@ -89,11 +90,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.TICKETS}
           element={
             <RequirePermission resource="tickets">
-              <PlaceholderPage
-                title="Tickets"
-                description="Mesa de ayuda, incidentes y notas internas MSP."
-                routePath={ROUTE_PATHS.TICKETS}
-              />
+              <TicketsPage />
             </RequirePermission>
           }
         />

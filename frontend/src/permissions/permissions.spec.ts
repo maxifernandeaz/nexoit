@@ -3,10 +3,17 @@ import type { OrganizationOption, UserSummary } from '@/api/generated';
 import {
   buildPermissionContext,
   can,
+  canAddInternalNoteOnTicket,
   canAssignAsset,
+  canCommentOnTicket,
+  canDeleteTicket,
+  canEditTicket,
   canManageUser,
   canRevokeInvitation,
+  canTransitionTicketAsClient,
+  canViewTicket,
   type PermissionResource,
+  type TicketPermissionSubject,
 } from './permissions';
 
 const platformUser: UserSummary = {
@@ -847,5 +854,203 @@ describe('helpers por fila (SPEC 14)', () => {
     );
     expect(canManageUser(suspended, 'CLIENT_USER', 'delete')).toBe(false);
     expect(canRevokeInvitation(suspended, 'CLIENT_USER')).toBe(false);
+  });
+});
+
+describe('tickets RBAC (SPEC 16)', () => {
+  const mspUser = {
+    id: 'user-msp-1',
+    email: 'msp@nexoit.test',
+    fullName: 'Técnico MSP',
+    platformRole: null,
+  };
+  const clientUser = {
+    id: 'user-cli-1',
+    email: 'user@cliente.test',
+    fullName: 'Usuario Cliente',
+    platformRole: null,
+  };
+  const platformUser = {
+    id: 'user-plat-1',
+    email: 'platform@nexoit.test',
+    fullName: 'Admin Plataforma',
+    platformRole: 'PLATFORM_ADMIN' as const,
+  };
+
+  const makeOrg = (
+    id: string,
+    type: 'MSP' | 'CLIENT',
+    role: 'MSP_ADMIN' | 'MSP_TECHNICIAN' | 'CLIENT_ADMIN' | 'CLIENT_USER',
+  ) => ({
+    id,
+    name: `Org ${id}`,
+    slug: id,
+    type,
+    mspId: type === 'MSP' ? id : 'msp-1',
+    role,
+  });
+
+  const makeTicket = (
+    overrides?: Partial<TicketPermissionSubject>,
+  ): TicketPermissionSubject => ({
+    organizationId: 'cli-1',
+    organization: { id: 'cli-1', status: 'ACTIVE' },
+    status: 'OPEN',
+    requesterId: 'user-cli-1',
+    ...overrides,
+  });
+
+  it('deniega todo acceso a PLATFORM_ADMIN y usuarios no autenticados', () => {
+    const platformCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: platformUser,
+      activeOrganization: null,
+    });
+    expect(can(platformCtx, 'tickets', 'read')).toBe(false);
+    expect(can(platformCtx, 'tickets', 'create')).toBe(false);
+    expect(canViewTicket(platformCtx, makeTicket(), 'user-plat-1')).toBe(false);
+
+    const anonCtx = buildPermissionContext({
+      status: 'unauthenticated',
+      user: null,
+      activeOrganization: null,
+    });
+    expect(can(anonCtx, 'tickets', 'read')).toBe(false);
+    expect(canViewTicket(anonCtx, makeTicket(), null)).toBe(false);
+  });
+
+  it('evalúa la matriz de acciones para MSP_ADMIN y MSP_TECHNICIAN', () => {
+    const mspAdmin = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: mspUser,
+        activeOrganization: makeOrg('msp-1', 'MSP', 'MSP_ADMIN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(mspAdmin, 'tickets', 'read')).toBe(true);
+    expect(can(mspAdmin, 'tickets', 'create')).toBe(true);
+    expect(can(mspAdmin, 'tickets', 'edit')).toBe(true);
+    expect(can(mspAdmin, 'tickets', 'delete')).toBe(true);
+    expect(can(mspAdmin, 'tickets', 'comment')).toBe(true);
+    expect(can(mspAdmin, 'tickets', 'internalNote')).toBe(true);
+    expect(can(mspAdmin, 'tickets', 'clientTransition')).toBe(false);
+
+    const mspTech = buildPermissionContext(
+      {
+        status: 'authenticated',
+        user: mspUser,
+        activeOrganization: makeOrg('msp-1', 'MSP', 'MSP_TECHNICIAN'),
+      },
+      { id: 'cli-1', type: 'CLIENT', status: 'ACTIVE' },
+    );
+    expect(can(mspTech, 'tickets', 'edit')).toBe(true);
+    expect(can(mspTech, 'tickets', 'internalNote')).toBe(true);
+    expect(can(mspTech, 'tickets', 'delete')).toBe(false);
+  });
+
+  it('bloquea a CLIENT_USER sobre tickets ajenos o de otra organización incluso con TicketResponse en memoria', () => {
+    const clientUserCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: clientUser,
+      activeOrganization: makeOrg('cli-1', 'CLIENT', 'CLIENT_USER'),
+    });
+
+    const ownResolved = makeTicket({
+      status: 'RESOLVED',
+      requesterId: 'user-cli-1',
+    });
+    expect(canViewTicket(clientUserCtx, ownResolved, 'user-cli-1')).toBe(true);
+    expect(canCommentOnTicket(clientUserCtx, ownResolved, 'user-cli-1')).toBe(
+      true,
+    );
+    expect(
+      canTransitionTicketAsClient(clientUserCtx, ownResolved, 'user-cli-1'),
+    ).toBe(true);
+    expect(canEditTicket(clientUserCtx, ownResolved, 'user-cli-1')).toBe(false);
+    expect(canDeleteTicket(clientUserCtx, ownResolved, 'user-cli-1')).toBe(
+      false,
+    );
+    expect(
+      canAddInternalNoteOnTicket(clientUserCtx, ownResolved, 'user-cli-1'),
+    ).toBe(false);
+
+    const foreignUserTicket = makeTicket({
+      status: 'RESOLVED',
+      requesterId: 'other-user',
+    });
+    expect(canViewTicket(clientUserCtx, foreignUserTicket, 'user-cli-1')).toBe(
+      false,
+    );
+    expect(
+      canCommentOnTicket(clientUserCtx, foreignUserTicket, 'user-cli-1'),
+    ).toBe(false);
+    expect(
+      canTransitionTicketAsClient(
+        clientUserCtx,
+        foreignUserTicket,
+        'user-cli-1',
+      ),
+    ).toBe(false);
+
+    const nullRequesterTicket = makeTicket({
+      status: 'RESOLVED',
+      requesterId: null,
+    });
+    expect(
+      canViewTicket(clientUserCtx, nullRequesterTicket, 'user-cli-1'),
+    ).toBe(false);
+    expect(
+      canCommentOnTicket(clientUserCtx, nullRequesterTicket, 'user-cli-1'),
+    ).toBe(false);
+
+    const otherOrgTicket = makeTicket({
+      organizationId: 'cli-2',
+      organization: { id: 'cli-2', status: 'ACTIVE' },
+      status: 'RESOLVED',
+      requesterId: 'user-cli-1',
+    });
+    expect(canViewTicket(clientUserCtx, otherOrgTicket, 'user-cli-1')).toBe(
+      false,
+    );
+    expect(
+      canTransitionTicketAsClient(clientUserCtx, otherOrgTicket, 'user-cli-1'),
+    ).toBe(false);
+  });
+
+  it('bloquea mutaciones en estado CLOSED y en organizaciones SUSPENDED', () => {
+    const mspAdminCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: mspUser,
+      activeOrganization: makeOrg('msp-1', 'MSP', 'MSP_ADMIN'),
+    });
+
+    const closedTicket = makeTicket({ status: 'CLOSED' });
+    expect(canViewTicket(mspAdminCtx, closedTicket, 'user-msp-1')).toBe(true);
+    expect(canEditTicket(mspAdminCtx, closedTicket, 'user-msp-1')).toBe(false);
+    expect(canCommentOnTicket(mspAdminCtx, closedTicket, 'user-msp-1')).toBe(
+      false,
+    );
+    expect(
+      canAddInternalNoteOnTicket(mspAdminCtx, closedTicket, 'user-msp-1'),
+    ).toBe(false);
+    expect(canDeleteTicket(mspAdminCtx, closedTicket, 'user-msp-1')).toBe(true);
+
+    const suspendedTicket = makeTicket({
+      organization: { id: 'cli-1', status: 'SUSPENDED' },
+      status: 'OPEN',
+    });
+    expect(canViewTicket(mspAdminCtx, suspendedTicket, 'user-msp-1')).toBe(
+      true,
+    );
+    expect(canEditTicket(mspAdminCtx, suspendedTicket, 'user-msp-1')).toBe(
+      false,
+    );
+    expect(canDeleteTicket(mspAdminCtx, suspendedTicket, 'user-msp-1')).toBe(
+      false,
+    );
+    expect(canCommentOnTicket(mspAdminCtx, suspendedTicket, 'user-msp-1')).toBe(
+      false,
+    );
   });
 });

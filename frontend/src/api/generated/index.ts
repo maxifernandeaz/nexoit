@@ -88,3 +88,27 @@ export type UpdateAssetRequest = RawSchemas['UpdateAssetDto'];
 export type ListAssetsQuery = NonNullable<
   operations['InventoryController_findAll']['parameters']['query']
 >;
+
+// Tickets (SPEC 16)
+export type TicketStatus = RawSchemas['TicketResponseDto']['status'];
+export type TicketPriority = RawSchemas['TicketResponseDto']['priority'];
+export type TicketCategory = RawSchemas['TicketResponseDto']['category'];
+export type TicketOrganizationSummary =
+  RawSchemas['TicketOrganizationSummaryDto'];
+export type TicketUserSummary = RawSchemas['TicketUserSummaryDto'];
+export type TicketAssetSummary = RawSchemas['TicketAssetSummaryDto'];
+export type TicketResponse = RawSchemas['TicketResponseDto'];
+export type TicketListMeta = RawSchemas['TicketListMetaDto'];
+export type TicketListResponse = RawSchemas['TicketListResponseDto'];
+export type CreateTicketRequest = RawSchemas['CreateTicketDto'];
+export type UpdateTicketRequest = RawSchemas['UpdateTicketDto'];
+export type ListTicketsQuery = NonNullable<
+  operations['TicketsController_findAll']['parameters']['query']
+>;
+export type TicketCommentResponse = RawSchemas['TicketCommentResponseDto'];
+export type TicketCommentListResponse =
+  RawSchemas['TicketCommentListResponseDto'];
+export type CreateTicketCommentRequest = RawSchemas['CreateTicketCommentDto'];
+export type ListTicketCommentsQuery = NonNullable<
+  operations['TicketsController_listComments']['parameters']['query']
+>;

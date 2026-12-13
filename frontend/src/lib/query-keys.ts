@@ -64,6 +64,8 @@ export const queryKeys = {
       ['tickets', scopeKey, 'list', params ?? {}] as const,
     detail: (scopeKey: string, id: string) =>
       ['tickets', scopeKey, 'detail', id] as const,
+    comments: (scopeKey: string, id: string, params?: Record<string, unknown>) =>
+      ['tickets', scopeKey, 'detail', id, 'comments', params ?? {}] as const,
   },
   maintenance: {
     all: (scopeKey: string) => ['maintenance', scopeKey] as const,
