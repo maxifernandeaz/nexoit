@@ -4,6 +4,8 @@ import type {
   OrganizationType,
   PlatformRole,
   Role,
+  TicketOrganizationSummary,
+  TicketStatus,
 } from '@/api/generated';
 import type { AuthState } from '@/stores/auth.store';
 
@@ -25,12 +27,21 @@ export type OrganizationAction =
 export type UserAction = 'read' | 'updateMembership' | 'delete';
 export type InvitationAction = 'read' | 'create' | 'revoke';
 export type AssetAction = 'read' | 'create' | 'edit' | 'delete';
+export type TicketAction =
+  | 'read'
+  | 'create'
+  | 'edit'
+  | 'delete'
+  | 'comment'
+  | 'internalNote'
+  | 'clientTransition';
 export type RouteAccessAction = 'read';
 export type PermissionAction =
   | OrganizationAction
   | UserAction
   | InvitationAction
   | AssetAction
+  | TicketAction
   | RouteAccessAction;
 
 export interface TargetOrganizationContext {
@@ -274,6 +285,157 @@ export function canAssignAsset(ctx: PermissionContext): boolean {
   return can(ctx, 'assets', 'edit') && can(ctx, 'users', 'read');
 }
 
+function canAccessTickets(
+  ctx: PermissionContext,
+  action: TicketAction,
+): boolean {
+  if (ctx.scope === 'NONE' || ctx.scope === 'PLATFORM') {
+    return false;
+  }
+
+  const isMspActor =
+    (ctx.scope === 'MSP' || ctx.scope === 'CLIENT') &&
+    (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN');
+  const isClientActor =
+    ctx.scope === 'CLIENT' &&
+    (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER');
+  const isAuthorizedActor = isMspActor || isClientActor;
+
+  if (!isAuthorizedActor) {
+    return false;
+  }
+
+  const target = ctx.targetOrganization;
+
+  if (!target) {
+    return action === 'read' || action === 'create';
+  }
+
+  if (target.type !== 'CLIENT') {
+    return false;
+  }
+
+  if (target.status === 'SUSPENDED') {
+    return action === 'read';
+  }
+
+  switch (action) {
+    case 'read':
+    case 'create':
+    case 'comment':
+      return true;
+    case 'edit':
+    case 'internalNote':
+      return isMspActor;
+    case 'delete':
+      return (
+        (ctx.scope === 'MSP' || ctx.scope === 'CLIENT') &&
+        ctx.role === 'MSP_ADMIN'
+      );
+    case 'clientTransition':
+      return isClientActor;
+  }
+}
+
+export interface TicketPermissionSubject {
+  organizationId: string;
+  organization: Pick<TicketOrganizationSummary, 'id' | 'status'>;
+  status: TicketStatus;
+  requesterId: string | null;
+}
+
+function canAccessTicketInstance(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+  action: TicketAction,
+): boolean {
+  if (ctx.scope === 'NONE' || ctx.scope === 'PLATFORM') {
+    return false;
+  }
+
+  if (ctx.scope === 'CLIENT' && ctx.organizationId !== ticket.organizationId) {
+    return false;
+  }
+
+  if (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_USER') {
+    if (!currentUserId || ticket.requesterId !== currentUserId) {
+      return false;
+    }
+  }
+
+  const ticketCtx: PermissionContext = {
+    ...ctx,
+    targetOrganization: {
+      id: ticket.organization.id,
+      type: 'CLIENT',
+      status: ticket.organization.status,
+    },
+  };
+
+  return can(ticketCtx, 'tickets', action);
+}
+
+export function canViewTicket(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+): boolean {
+  return canAccessTicketInstance(ctx, ticket, currentUserId, 'read');
+}
+
+export function canEditTicket(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+): boolean {
+  return (
+    ticket.status !== 'CLOSED' &&
+    canAccessTicketInstance(ctx, ticket, currentUserId, 'edit')
+  );
+}
+
+export function canDeleteTicket(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+): boolean {
+  return canAccessTicketInstance(ctx, ticket, currentUserId, 'delete');
+}
+
+export function canCommentOnTicket(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+): boolean {
+  return (
+    ticket.status !== 'CLOSED' &&
+    canAccessTicketInstance(ctx, ticket, currentUserId, 'comment')
+  );
+}
+
+export function canAddInternalNoteOnTicket(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+): boolean {
+  return (
+    ticket.status !== 'CLOSED' &&
+    canAccessTicketInstance(ctx, ticket, currentUserId, 'internalNote')
+  );
+}
+
+export function canTransitionTicketAsClient(
+  ctx: PermissionContext,
+  ticket: TicketPermissionSubject,
+  currentUserId: string | null,
+): boolean {
+  return (
+    ticket.status === 'RESOLVED' &&
+    canAccessTicketInstance(ctx, ticket, currentUserId, 'clientTransition')
+  );
+}
+
 export function can(
   ctx: PermissionContext,
   resource: PermissionResource,
@@ -317,6 +479,21 @@ export function can(
     return false;
   }
 
+  if (resource === 'tickets') {
+    if (
+      action === 'read' ||
+      action === 'create' ||
+      action === 'edit' ||
+      action === 'delete' ||
+      action === 'comment' ||
+      action === 'internalNote' ||
+      action === 'clientTransition'
+    ) {
+      return canAccessTickets(ctx, action);
+    }
+    return false;
+  }
+
   if (action !== 'read') {
     return false;
   }
@@ -326,7 +503,6 @@ export function can(
       return true;
 
     case 'dashboard':
-    case 'tickets':
     case 'maintenance':
       return ctx.scope === 'MSP' || ctx.scope === 'CLIENT';
 
