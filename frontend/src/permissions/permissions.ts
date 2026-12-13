@@ -1,4 +1,6 @@
 import type {
+  MaintenanceOrganizationSummary,
+  MaintenanceStatus,
   MembershipRole,
   OrganizationStatus,
   OrganizationType,
@@ -35,6 +37,7 @@ export type TicketAction =
   | 'comment'
   | 'internalNote'
   | 'clientTransition';
+export type MaintenanceAction = 'read' | 'create' | 'edit' | 'delete';
 export type RouteAccessAction = 'read';
 export type PermissionAction =
   | OrganizationAction
@@ -42,6 +45,7 @@ export type PermissionAction =
   | InvitationAction
   | AssetAction
   | TicketAction
+  | MaintenanceAction
   | RouteAccessAction;
 
 export interface TargetOrganizationContext {
@@ -436,6 +440,115 @@ export function canTransitionTicketAsClient(
   );
 }
 
+function canAccessMaintenance(
+  ctx: PermissionContext,
+  action: MaintenanceAction,
+): boolean {
+  if (ctx.scope === 'NONE' || ctx.scope === 'PLATFORM') {
+    return false;
+  }
+
+  const isMspActor =
+    (ctx.scope === 'MSP' || ctx.scope === 'CLIENT') &&
+    (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN');
+  const isClientActor =
+    ctx.scope === 'CLIENT' &&
+    (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER');
+
+  if (!isMspActor && !isClientActor) {
+    return false;
+  }
+
+  const target = ctx.targetOrganization;
+
+  if (!target) {
+    if (action === 'read') {
+      return true;
+    }
+    if (action === 'create') {
+      return isMspActor;
+    }
+    return false;
+  }
+
+  if (target.type !== 'CLIENT') {
+    return false;
+  }
+
+  if (target.status === 'SUSPENDED') {
+    return action === 'read';
+  }
+
+  switch (action) {
+    case 'read':
+      return true;
+    case 'create':
+    case 'edit':
+      return isMspActor;
+    case 'delete':
+      return (
+        (ctx.scope === 'MSP' || ctx.scope === 'CLIENT') &&
+        ctx.role === 'MSP_ADMIN'
+      );
+  }
+}
+
+export interface MaintenancePermissionSubject {
+  organizationId: string;
+  organization: Pick<MaintenanceOrganizationSummary, 'id' | 'status'>;
+  status: MaintenanceStatus;
+}
+
+function canAccessMaintenanceTaskInstance(
+  ctx: PermissionContext,
+  task: MaintenancePermissionSubject,
+  action: MaintenanceAction,
+): boolean {
+  if (ctx.scope === 'NONE' || ctx.scope === 'PLATFORM') {
+    return false;
+  }
+
+  if (ctx.scope === 'CLIENT' && ctx.organizationId !== task.organizationId) {
+    return false;
+  }
+
+  const taskCtx: PermissionContext = {
+    ...ctx,
+    targetOrganization: {
+      id: task.organization.id,
+      type: 'CLIENT',
+      status: task.organization.status,
+    },
+  };
+
+  return can(taskCtx, 'maintenance', action);
+}
+
+export function canViewMaintenanceTask(
+  ctx: PermissionContext,
+  task: MaintenancePermissionSubject,
+): boolean {
+  return canAccessMaintenanceTaskInstance(ctx, task, 'read');
+}
+
+export function canEditMaintenanceTask(
+  ctx: PermissionContext,
+  task: MaintenancePermissionSubject,
+): boolean {
+  return (
+    task.status !== 'COMPLETED' &&
+    task.status !== 'CANCELLED' &&
+    canAccessMaintenanceTaskInstance(ctx, task, 'edit')
+  );
+}
+
+export function canDeleteMaintenanceTask(
+  ctx: PermissionContext,
+  task: MaintenancePermissionSubject,
+): boolean {
+  return canAccessMaintenanceTaskInstance(ctx, task, 'delete');
+}
+
 export function can(
   ctx: PermissionContext,
   resource: PermissionResource,
@@ -494,6 +607,18 @@ export function can(
     return false;
   }
 
+  if (resource === 'maintenance') {
+    if (
+      action === 'read' ||
+      action === 'create' ||
+      action === 'edit' ||
+      action === 'delete'
+    ) {
+      return canAccessMaintenance(ctx, action);
+    }
+    return false;
+  }
+
   if (action !== 'read') {
     return false;
   }
@@ -503,7 +628,6 @@ export function can(
       return true;
 
     case 'dashboard':
-    case 'maintenance':
       return ctx.scope === 'MSP' || ctx.scope === 'CLIENT';
 
     case 'audit':

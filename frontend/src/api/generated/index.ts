@@ -112,3 +112,26 @@ export type CreateTicketCommentRequest = RawSchemas['CreateTicketCommentDto'];
 export type ListTicketCommentsQuery = NonNullable<
   operations['TicketsController_listComments']['parameters']['query']
 >;
+
+// Mantenimiento preventivo (SPEC 17)
+export type MaintenanceStatus =
+  RawSchemas['MaintenanceTaskResponseDto']['status'];
+export type MaintenancePriority =
+  RawSchemas['MaintenanceTaskResponseDto']['priority'];
+export type MaintenanceFrequency =
+  RawSchemas['MaintenanceTaskResponseDto']['frequency'];
+export type MaintenanceOrganizationSummary =
+  RawSchemas['MaintenanceOrganizationSummaryDto'];
+export type MaintenanceUserSummary = RawSchemas['MaintenanceUserSummaryDto'];
+export type MaintenanceAssetSummary = RawSchemas['MaintenanceAssetSummaryDto'];
+export type MaintenanceTaskResponse = RawSchemas['MaintenanceTaskResponseDto'];
+export type MaintenanceTaskListMeta = RawSchemas['MaintenanceTaskListMetaDto'];
+export type MaintenanceTaskListResponse =
+  RawSchemas['MaintenanceTaskListResponseDto'];
+export type CreateMaintenanceTaskRequest =
+  RawSchemas['CreateMaintenanceTaskDto'];
+export type UpdateMaintenanceTaskRequest =
+  RawSchemas['UpdateMaintenanceTaskDto'];
+export type ListMaintenanceTasksQuery = NonNullable<
+  operations['MaintenanceController_findAll']['parameters']['query']
+>;
