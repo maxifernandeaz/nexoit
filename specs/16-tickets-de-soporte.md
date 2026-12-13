@@ -1,6 +1,6 @@
 # SPEC 16 — Tickets de soporte en el frontend
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01, SPEC 07, SPEC 11, SPEC 12, SPEC 13, SPEC 14, SPEC 15
 > **Fecha:** 2026-12-13
 > **Rama sugerida:** `spec-16-tickets-de-soporte`
@@ -10,6 +10,7 @@
 
 - **v1 (2026-12-13):** Versión inicial en estado `Draft`. Alcance completo sobre `/api/tickets` y `/api/tickets/:id/comments` reutilizando el patrón de SPEC 13/14/15 (tabla paginada `limit = 20`, filtros en `URLSearchParams`, drawer de detalle con comentarios y modales), vista inicial agregada para MSP con filtro opcional de cliente adaptado por rol (`MSP_ADMIN` vía `/api/organizations`, `MSP_TECHNICIAN` vía `authStore.organizations`), pickers degradados de forma segura cuando `users:read` no está disponible para `MSP_TECHNICIAN`, y flujo explícito de confirmación/reapertura para `CLIENT_*` en estado `RESOLVED`.
 - **v2 (2026-12-13):** Revisión correctiva en estado `Draft`. Se explicita la obtención real de `ticket.organization.status` desde `TicketResponseDto` en listado agregado MSP, detalle y respuestas de mutación (incluyendo `MSP_TECHNICIAN`, ya que `OrganizationOption` no trae `status` ni incluye organizaciones `SUSPENDED`); se endurecen todos los helpers RBAC por ticket (`canAccessTicketInstance`) para impedir acciones de `CLIENT_USER` sobre tickets ajenos o de otra organización incluso recibiendo un objeto `TicketResponse` en memoria; se incorpora la identidad visual oficial del Dashboard (`doc/ui/references/02-dashboard/dashboard.png` y `doc/ui/visual-guidelines.md`) como referencia obligatoria; se reordena el plan dejando la creación de todos los tests y las verificaciones en el paso final; y se actualizan los criterios de aceptación.
+- **v3 (2026-12-13):** Implementación completada en la rama `spec-16-tickets-de-soporte` y verificada con `npx tsc --noEmit` (0 errores), `npm run lint` (0 errores) y `npm test` (44 archivos / 296 tests aprobados). Estado actualizado a `Implemented`.
 
 ## Por qué existe esta spec
 
