@@ -36,6 +36,7 @@ import {
   canDeleteTicket,
   canEditTicket,
   canTransitionTicketAsClient,
+  canViewTicket,
 } from '@/permissions/permissions';
 import { useAuthStore } from '@/stores/auth.store';
 import {
@@ -203,6 +204,7 @@ export function TicketsTable({
           </TableHeader>
           <TableBody>
             {items.map((ticket) => {
+              const allowView = canViewTicket(sessionCtx, ticket, currentUserId);
               const allowEdit = canEditTicket(sessionCtx, ticket, currentUserId);
               const allowDelete = canDeleteTicket(
                 sessionCtx,
@@ -214,6 +216,8 @@ export function TicketsTable({
                 ticket,
                 currentUserId,
               );
+              const hasAnyRowAction =
+                allowView || allowEdit || allowClientTransition || allowDelete;
 
               return (
                 <TableRow key={ticket.id}>
@@ -221,13 +225,19 @@ export function TicketsTable({
                     {ticket.code}
                   </TableCell>
                   <TableCell className="max-w-xs">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetail(ticket)}
-                      className="text-text-primary hover:text-primary line-clamp-2 text-left text-sm font-medium transition-colors hover:underline"
-                    >
-                      {ticket.title}
-                    </button>
+                    {allowView ? (
+                      <button
+                        type="button"
+                        onClick={() => onViewDetail(ticket)}
+                        className="text-text-primary hover:text-primary line-clamp-2 text-left text-sm font-medium transition-colors hover:underline"
+                      >
+                        {ticket.title}
+                      </button>
+                    ) : (
+                      <span className="text-text-primary line-clamp-2 text-sm font-medium">
+                        {ticket.title}
+                      </span>
+                    )}
                   </TableCell>
                   {isMspSession && (
                     <TableCell className="whitespace-nowrap">
@@ -267,16 +277,21 @@ export function TicketsTable({
                           type="button"
                           variant="ghost"
                           size="icon"
+                          disabled={!hasAnyRowAction}
                           aria-label={`Acciones para ${ticket.code}`}
                         >
                           <MoreHorizontalIcon className="size-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => onViewDetail(ticket)}>
-                          <EyeIcon className="size-4" />
-                          Ver detalle
-                        </DropdownMenuItem>
+                        {allowView && (
+                          <DropdownMenuItem
+                            onSelect={() => onViewDetail(ticket)}
+                          >
+                            <EyeIcon className="size-4" />
+                            Ver detalle
+                          </DropdownMenuItem>
+                        )}
 
                         {allowEdit && (
                           <DropdownMenuItem onSelect={() => onEdit(ticket)}>

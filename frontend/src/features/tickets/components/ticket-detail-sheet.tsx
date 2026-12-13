@@ -43,6 +43,7 @@ import {
   canDeleteTicket,
   canEditTicket,
   canTransitionTicketAsClient,
+  canViewTicket,
 } from '@/permissions/permissions';
 import { useAuthStore } from '@/stores/auth.store';
 import {
@@ -94,7 +95,14 @@ export function TicketDetailSheet({
   const currentUserId = user?.id ?? null;
 
   const detailQuery = useTicketDetail(open ? ticketId : null);
-  const commentsQuery = useTicketComments(open ? ticketId : null);
+  const ticket = detailQuery.data;
+  const allowView = ticket
+    ? canViewTicket(sessionCtx, ticket, currentUserId)
+    : false;
+
+  const commentsQuery = useTicketComments(
+    open && (!ticket || allowView) ? ticketId : null,
+  );
   const addCommentMutation = useAddTicketComment();
   const updateTicketMutation = useUpdateTicket();
 
@@ -128,22 +136,26 @@ export function TicketDetailSheet({
     reset({ body: '', isInternal: false });
   }, [ticketId, reset]);
 
-  const ticket = detailQuery.data;
-  const allowEdit = ticket
-    ? canEditTicket(sessionCtx, ticket, currentUserId)
-    : false;
-  const allowDelete = ticket
-    ? canDeleteTicket(sessionCtx, ticket, currentUserId)
-    : false;
-  const allowComment = ticket
-    ? canCommentOnTicket(sessionCtx, ticket, currentUserId)
-    : false;
-  const allowInternalNote = ticket
-    ? canAddInternalNoteOnTicket(sessionCtx, ticket, currentUserId)
-    : false;
-  const allowClientTransition = ticket
-    ? canTransitionTicketAsClient(sessionCtx, ticket, currentUserId)
-    : false;
+  const allowEdit =
+    ticket && allowView
+      ? canEditTicket(sessionCtx, ticket, currentUserId)
+      : false;
+  const allowDelete =
+    ticket && allowView
+      ? canDeleteTicket(sessionCtx, ticket, currentUserId)
+      : false;
+  const allowComment =
+    ticket && allowView
+      ? canCommentOnTicket(sessionCtx, ticket, currentUserId)
+      : false;
+  const allowInternalNote =
+    ticket && allowView
+      ? canAddInternalNoteOnTicket(sessionCtx, ticket, currentUserId)
+      : false;
+  const allowClientTransition =
+    ticket && allowView
+      ? canTransitionTicketAsClient(sessionCtx, ticket, currentUserId)
+      : false;
 
   const comments =
     commentsQuery.data?.pages.flatMap((page) => page.items) ?? [];
@@ -200,7 +212,11 @@ export function TicketDetailSheet({
         <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>
-              {ticket ? `${ticket.code} — ${ticket.title}` : 'Detalle del ticket'}
+              {ticket && allowView
+                ? `${ticket.code} — ${ticket.title}`
+                : ticket && !allowView
+                  ? 'Acceso denegado'
+                  : 'Detalle del ticket'}
             </SheetTitle>
             <SheetDescription>
               Información operativa, activo vinculado e historial de comentarios.
@@ -234,7 +250,17 @@ export function TicketDetailSheet({
               </Alert>
             )}
 
-            {ticket && (
+            {ticket && !allowView && (
+              <Alert variant="destructive">
+                <AlertCircleIcon className="size-4" />
+                <AlertTitle>Acceso denegado</AlertTitle>
+                <AlertDescription>
+                  No tenés permisos para visualizar este ticket.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {ticket && allowView && (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={ticketStatusBadgeVariant(ticket.status)}>
