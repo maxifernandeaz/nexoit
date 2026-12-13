@@ -1,6 +1,6 @@
 # SPEC 15 — Inventario IT de activos en el frontend
 
-> **Estado:** Approved
+> **Estado:** implementado
 > **Depende de:** SPEC 01, SPEC 06, SPEC 11, SPEC 12, SPEC 13, SPEC 14
 > **Fecha:** 2026-12-08
 > **Rama sugerida:** `spec-15-inventario-it`
@@ -474,25 +474,25 @@ Cada paso deja el proyecto `frontend/` compilable, formateado y con pruebas ejec
 
 ## Criterios de aceptación
 
-- [ ] `MSP_ADMIN` (sesión `MSP`) accede a `/assets`, no tiene empresa cliente por defecto, selecciona una `CLIENT` de su MSP y operar listado, detalle, alta, edición y baja.
-- [ ] `MSP_TECHNICIAN` (sesión `MSP`) accede a `/assets`, opera listado, detalle, alta y edición sobre la `CLIENT` seleccionada, no ve «Eliminar» y el responsable es de solo lectura.
-- [ ] `CLIENT_ADMIN` accede a `/assets` sobre su `CLIENT` activa con CRUD completo (incluida baja) y selector de empresa cliente como etiqueta estática.
-- [ ] `CLIENT_USER` accede a `/assets` en solo lectura: ve listado y detalle de todos los activos de su `CLIENT`, sin «Nuevo activo», «Editar» ni «Eliminar».
-- [ ] `PLATFORM_ADMIN` no accede a `/assets` (enlace oculto y `ForbiddenPage`).
-- [ ] `AssetsPage` renderiza `<h1>Inventario IT</h1>` desde el primer render sin romper `app-router.spec.tsx`.
-- [ ] Para MSP, el selector de empresa cliente lista solo `CLIENT`, no selecciona ninguna por defecto, y hasta resolver una no se consulta `/api/assets`; si no hay `CLIENT`, muestra «No hay empresas cliente disponibles».
-- [ ] `organizationId`, `page`, `search`, `category`, `status` y `assignment` se sincronizan con `URLSearchParams`; cambiar un filtro reinicia `page` a `1`; `page > meta.totalPages` muestra estado vacío con acción para volver a la página `1`.
-- [ ] El filtro de asignación mapea `Todos` (sin `unassigned`), `Asignados` (`unassigned=false`) y `Sin asignar` (`unassigned=true`); `search` se recorta a `100` y se omite vacío.
-- [ ] `organizationId` se envía en query para `GET /assets`, en body para `POST /assets`, y no se envía en `PATCH /assets/:id` ni en `DELETE /assets/:id`.
-- [ ] El alta envía los campos normalizados y el estado ofrecido se limita a `ACTIVE`/`IN_STOCK`/`IN_MAINTENANCE`; cuando el estado es `IN_STOCK` el responsable queda vacío.
-- [ ] La edición envía solo el delta, mantiene «Guardar» deshabilitado sin cambios, bloquea el estado cuando el activo es `RETIRED`, limpia el responsable al pasar a `IN_STOCK`/`RETIRED` y muestra inline los `409` de terminalidad o suspensión.
-- [ ] El `assetTag` normalizado (`trim().toUpperCase()`) que colisiona en la `CLIENT` produce `409` mostrado como error del campo `assetTag`.
-- [ ] El editor de `specifications` admite filas clave/valor con tipo texto/número/booleano, rechaza claves vacías o repetidas, claves prohibidas, anidamiento, más de `30` claves o más de `8 KB`, y se refleja correctamente en el detalle.
-- [ ] El responsable se puede asignar a usuarios con membership activa de la empresa cliente objetivo únicamente cuando `canAssignAsset` es `true` (`MSP_ADMIN` en sesión `MSP` y `CLIENT_ADMIN`); en el resto de casos se muestra de solo lectura.
-- [ ] La baja exige escribir el `assetTag` exacto (o el `name` si no hay `assetTag`), envía `DELETE /api/assets/:id` sin `organizationId`, responde `204`, limpia el detalle e invalida la lista.
-- [ ] Con la empresa cliente objetivo `SUSPENDED`, Inventario permite lectura y muestra aviso, pero deshabilita «Nuevo activo», «Editar» y «Eliminar».
-- [ ] `400`, `403`, `404`, `409`, `429` (con `retryAfterSeconds`), `503` y errores de red se manejan según la sección de errores, sin `any` en `frontend/`.
-- [ ] `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` y `npm run build` pasan sin errores, y `backend/` no registra cambios.
+- [x] `MSP_ADMIN` (sesión `MSP`) accede a `/assets`, no tiene empresa cliente por defecto, selecciona una `CLIENT` de su MSP y operar listado, detalle, alta, edición y baja.
+- [x] `MSP_TECHNICIAN` (sesión `MSP`) accede a `/assets`, opera listado, detalle, alta y edición sobre la `CLIENT` seleccionada, no ve «Eliminar» y el responsable es de solo lectura.
+- [x] `CLIENT_ADMIN` accede a `/assets` sobre su `CLIENT` activa con CRUD completo (incluida baja) y selector de empresa cliente como etiqueta estática.
+- [x] `CLIENT_USER` accede a `/assets` en solo lectura: ve listado y detalle de todos los activos de su `CLIENT`, sin «Nuevo activo», «Editar» ni «Eliminar».
+- [x] `PLATFORM_ADMIN` no accede a `/assets` (enlace oculto y `ForbiddenPage`).
+- [x] `AssetsPage` renderiza `<h1>Inventario IT</h1>` desde el primer render sin romper `app-router.spec.tsx`.
+- [x] Para MSP, el selector de empresa cliente lista solo `CLIENT`, no selecciona ninguna por defecto, y hasta resolver una no se consulta `/api/assets`; si no hay `CLIENT`, muestra «No hay empresas cliente disponibles».
+- [x] `organizationId`, `page`, `search`, `category`, `status` y `assignment` se sincronizan con `URLSearchParams`; cambiar un filtro reinicia `page` a `1`; `page > meta.totalPages` muestra estado vacío con acción para volver a la página `1`.
+- [x] El filtro de asignación mapea `Todos` (sin `unassigned`), `Asignados` (`unassigned=false`) y `Sin asignar` (`unassigned=true`); `search` se recorta a `100` y se omite vacío.
+- [x] `organizationId` se envía en query para `GET /assets`, en body para `POST /assets`, y no se envía en `PATCH /assets/:id` ni en `DELETE /assets/:id`.
+- [x] El alta envía los campos normalizados y el estado ofrecido se limita a `ACTIVE`/`IN_STOCK`/`IN_MAINTENANCE`; cuando el estado es `IN_STOCK` el responsable queda vacío.
+- [x] La edición envía solo el delta, mantiene «Guardar» deshabilitado sin cambios, bloquea el estado cuando el activo es `RETIRED`, limpia el responsable al pasar a `IN_STOCK`/`RETIRED` y muestra inline los `409` de terminalidad o suspensión.
+- [x] El `assetTag` normalizado (`trim().toUpperCase()`) que colisiona en la `CLIENT` produce `409` mostrado como error del campo `assetTag`.
+- [x] El editor de `specifications` admite filas clave/valor con tipo texto/número/booleano, rechaza claves vacías o repetidas, claves prohibidas, anidamiento, más de `30` claves o más de `8 KB`, y se refleja correctamente en el detalle.
+- [x] El responsable se puede asignar a usuarios con membership activa de la empresa cliente objetivo únicamente cuando `canAssignAsset` es `true` (`MSP_ADMIN` en sesión `MSP` y `CLIENT_ADMIN`); en el resto de casos se muestra de solo lectura.
+- [x] La baja exige escribir el `assetTag` exacto (o el `name` si no hay `assetTag`), envía `DELETE /api/assets/:id` sin `organizationId`, responde `204`, limpia el detalle e invalida la lista.
+- [x] Con la empresa cliente objetivo `SUSPENDED`, Inventario permite lectura y muestra aviso, pero deshabilita «Nuevo activo», «Editar» y «Eliminar».
+- [x] `400`, `403`, `404`, `409`, `429` (con `retryAfterSeconds`), `503` y errores de red se manejan según la sección de errores, sin `any` en `frontend/`.
+- [x] `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` y `npm run build` pasan sin errores, y `backend/` no registra cambios.
 
 ## Decisiones tomadas y descartadas
 
