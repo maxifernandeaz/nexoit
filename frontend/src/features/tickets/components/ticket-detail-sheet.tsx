@@ -102,15 +102,14 @@ export function TicketDetailSheet({
     'close' | 'reopen' | null
   >(null);
 
-  useEffect(() => {
-    if (open && initialClientAction) {
-      setPendingClientAction(initialClientAction);
-      onClearInitialClientAction?.();
-    }
-    if (!open) {
-      setPendingClientAction(null);
-    }
-  }, [open, initialClientAction, onClearInitialClientAction]);
+  const activeClientAction = open
+    ? (pendingClientAction ?? initialClientAction)
+    : null;
+
+  const closeClientActionDialog = () => {
+    setPendingClientAction(null);
+    onClearInitialClientAction?.();
+  };
 
   const {
     register,
@@ -174,11 +173,11 @@ export function TicketDetailSheet({
   });
 
   const handleConfirmClientTransition = async () => {
-    if (!ticket || !pendingClientAction) {
+    if (!ticket || !activeClientAction) {
       return;
     }
 
-    const nextStatus = pendingClientAction === 'close' ? 'CLOSED' : 'OPEN';
+    const nextStatus = activeClientAction === 'close' ? 'CLOSED' : 'OPEN';
     try {
       await updateTicketMutation.mutateAsync({
         id: ticket.id,
@@ -189,7 +188,7 @@ export function TicketDetailSheet({
           ? 'El cierre del ticket fue confirmado.'
           : 'El ticket fue reabierto.',
       );
-      setPendingClientAction(null);
+      closeClientActionDialog();
     } catch (err) {
       toast.error(formatApiErrorMessage(err));
     }
@@ -548,22 +547,22 @@ export function TicketDetailSheet({
       </Sheet>
 
       <Dialog
-        open={pendingClientAction !== null}
+        open={activeClientAction !== null}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
-            setPendingClientAction(null);
+            closeClientActionDialog();
           }
         }}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {pendingClientAction === 'close'
+              {activeClientAction === 'close'
                 ? 'Confirmar cierre del ticket'
                 : 'Reabrir ticket'}
             </DialogTitle>
             <DialogDescription>
-              {pendingClientAction === 'close'
+              {activeClientAction === 'close'
                 ? `Al confirmar el cierre de ${ticket?.code ?? 'este ticket'}, pasará a estado Cerrado de forma definitiva y no podrá modificarse.`
                 : `Al reabrir ${ticket?.code ?? 'este ticket'}, volverá al estado Abierto para que el equipo de soporte continúe trabajando.`}
             </DialogDescription>
@@ -572,7 +571,7 @@ export function TicketDetailSheet({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setPendingClientAction(null)}
+              onClick={closeClientActionDialog}
               disabled={updateTicketMutation.isPending}
             >
               Cancelar
@@ -584,7 +583,7 @@ export function TicketDetailSheet({
             >
               {updateTicketMutation.isPending
                 ? 'Procesando...'
-                : pendingClientAction === 'close'
+                : activeClientAction === 'close'
                   ? 'Confirmar cierre'
                   : 'Reabrir ticket'}
             </Button>

@@ -119,6 +119,8 @@ export function TicketsPage() {
     }
   }, [clientFilter.discardedError, rawOrganizationId, setSearchParams]);
 
+  const currentUserId = user?.id ?? null;
+
   const listParams: ListTicketsParams = useMemo(() => {
     const params: ListTicketsParams = {
       page,
@@ -144,8 +146,8 @@ export function TicketsPage() {
     if (clientFilter.isMspSession) {
       if (assignmentFilter === 'UNASSIGNED') {
         params.unassigned = true;
-      } else if (assignmentFilter === 'MINE' && user?.id) {
-        params.assignedToId = user.id;
+      } else if (assignmentFilter === 'MINE' && currentUserId) {
+        params.assignedToId = currentUserId;
       }
     }
 
@@ -162,7 +164,7 @@ export function TicketsPage() {
     priorityFilter,
     categoryFilter,
     assignmentFilter,
-    user?.id,
+    currentUserId,
     search,
   ]);
 

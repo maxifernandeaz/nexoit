@@ -115,7 +115,6 @@ function TicketCreateDialogContent({
     register,
     handleSubmit,
     setValue,
-    watch,
     formState: { errors },
   } = useForm<
     CreateTicketFormValues,
@@ -215,7 +214,7 @@ function TicketCreateDialogContent({
     }
   });
 
-  const currentOrgValue = watch('organizationId');
+  const currentOrgValue = selectedClientOrg?.id ?? '';
 
   return (
     <Dialog open={true} onOpenChange={onOpenChange}>
