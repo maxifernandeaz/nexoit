@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -38,6 +38,32 @@ export function MaintenanceStatusActionDialog({
   onOpenChange,
   onSuccess,
 }: MaintenanceStatusActionDialogProps) {
+  if (!task || !mode) {
+    return null;
+  }
+
+  return (
+    <MaintenanceStatusActionDialogContent
+      key={`${task.id}:${mode}`}
+      task={task}
+      mode={mode}
+      onOpenChange={onOpenChange}
+      onSuccess={onSuccess}
+    />
+  );
+}
+
+function MaintenanceStatusActionDialogContent({
+  task,
+  mode,
+  onOpenChange,
+  onSuccess,
+}: {
+  task: MaintenanceTaskResponse;
+  mode: MaintenanceStatusActionMode;
+  onOpenChange: (open: boolean) => void;
+  onSuccess?: (updated: MaintenanceTaskResponse) => void;
+}) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const updateMutation = useUpdateMaintenanceTask();
 
@@ -61,12 +87,6 @@ export function MaintenanceStatusActionDialog({
     defaultValues: { cancellationReason: '' },
   });
 
-  useEffect(() => {
-    setSubmitError(null);
-    completeForm.reset({ completionNotes: '' });
-    cancelForm.reset({ cancellationReason: '' });
-  }, [task?.id, mode, completeForm, cancelForm]);
-
   const handleClose = (open: boolean) => {
     if (!open && !updateMutation.isPending) {
       onOpenChange(false);
@@ -74,9 +94,6 @@ export function MaintenanceStatusActionDialog({
   };
 
   const handleCompleteSubmit = completeForm.handleSubmit(async (values) => {
-    if (!task) {
-      return;
-    }
     setSubmitError(null);
 
     try {
@@ -105,9 +122,6 @@ export function MaintenanceStatusActionDialog({
   });
 
   const handleCancelSubmit = cancelForm.handleSubmit(async (values) => {
-    if (!task) {
-      return;
-    }
     setSubmitError(null);
 
     try {
@@ -130,13 +144,13 @@ export function MaintenanceStatusActionDialog({
   });
 
   return (
-    <Dialog open={Boolean(task && mode)} onOpenChange={handleClose}>
+    <Dialog open={true} onOpenChange={handleClose}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
             {isComplete
-              ? `Completar tarea ${task?.code ?? ''}`
-              : `Cancelar tarea ${task?.code ?? ''}`}
+              ? `Completar tarea ${task.code}`
+              : `Cancelar tarea ${task.code}`}
           </DialogTitle>
           <DialogDescription>
             {isComplete

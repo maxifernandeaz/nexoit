@@ -6,12 +6,16 @@ import {
   canAddInternalNoteOnTicket,
   canAssignAsset,
   canCommentOnTicket,
+  canDeleteMaintenanceTask,
   canDeleteTicket,
+  canEditMaintenanceTask,
   canEditTicket,
   canManageUser,
   canRevokeInvitation,
   canTransitionTicketAsClient,
+  canViewMaintenanceTask,
   canViewTicket,
+  type MaintenancePermissionSubject,
   type PermissionResource,
   type TicketPermissionSubject,
 } from './permissions';
@@ -1052,5 +1056,137 @@ describe('tickets RBAC (SPEC 16)', () => {
     expect(canCommentOnTicket(mspAdminCtx, suspendedTicket, 'user-msp-1')).toBe(
       false,
     );
+  });
+});
+
+describe('permissions RBAC de mantenimiento preventivo (SPEC 17)', () => {
+  const mspUser: UserSummary = {
+    id: 'user-msp-1',
+    email: 'msp@nexoit.local',
+    fullName: 'MSP User',
+    platformRole: null,
+  };
+
+  function makeOrg(
+    id: string,
+    type: OrganizationOption['type'],
+    role: OrganizationOption['role'],
+  ): OrganizationOption {
+    return {
+      id,
+      name: `Org ${id}`,
+      slug: id,
+      type,
+      mspId: type === 'CLIENT' ? 'msp-1' : null,
+      role,
+    };
+  }
+
+  function makeTask(
+    overrides: Partial<MaintenancePermissionSubject> = {},
+  ): MaintenancePermissionSubject {
+    return {
+      organizationId: 'cli-1',
+      organization: { id: 'cli-1', status: 'ACTIVE' },
+      status: 'SCHEDULED',
+      ...overrides,
+    };
+  }
+
+  it('deniega todo acceso a PLATFORM_ADMIN y sesión NONE', () => {
+    const platCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: platformUser,
+      activeOrganization: null,
+    });
+    expect(can(platCtx, 'maintenance', 'read')).toBe(false);
+    expect(can(platCtx, 'maintenance', 'create')).toBe(false);
+    expect(can(platCtx, 'maintenance', 'edit')).toBe(false);
+    expect(can(platCtx, 'maintenance', 'delete')).toBe(false);
+    expect(canViewMaintenanceTask(platCtx, makeTask())).toBe(false);
+  });
+
+  it('permite read/create/edit a MSP_ADMIN y MSP_TECHNICIAN, y delete solo a MSP_ADMIN', () => {
+    const adminCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: mspUser,
+      activeOrganization: makeOrg('msp-1', 'MSP', 'MSP_ADMIN'),
+    });
+    const techCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: mspUser,
+      activeOrganization: makeOrg('msp-1', 'MSP', 'MSP_TECHNICIAN'),
+    });
+
+    expect(can(adminCtx, 'maintenance', 'create')).toBe(true);
+    expect(can(techCtx, 'maintenance', 'create')).toBe(true);
+
+    const activeTask = makeTask();
+    expect(canViewMaintenanceTask(adminCtx, activeTask)).toBe(true);
+    expect(canEditMaintenanceTask(adminCtx, activeTask)).toBe(true);
+    expect(canDeleteMaintenanceTask(adminCtx, activeTask)).toBe(true);
+
+    expect(canViewMaintenanceTask(techCtx, activeTask)).toBe(true);
+    expect(canEditMaintenanceTask(techCtx, activeTask)).toBe(true);
+    expect(canDeleteMaintenanceTask(techCtx, activeTask)).toBe(false);
+  });
+
+  it('restringe CLIENT_ADMIN y CLIENT_USER a solo lectura en su propia organización', () => {
+    const clientAdminCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('cli-1', 'CLIENT', 'CLIENT_ADMIN'),
+    });
+    const clientUserCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: tenantUser,
+      activeOrganization: makeOrg('cli-1', 'CLIENT', 'CLIENT_USER'),
+    });
+
+    expect(can(clientAdminCtx, 'maintenance', 'read')).toBe(true);
+    expect(can(clientAdminCtx, 'maintenance', 'create')).toBe(false);
+    expect(can(clientUserCtx, 'maintenance', 'read')).toBe(true);
+    expect(can(clientUserCtx, 'maintenance', 'create')).toBe(false);
+
+    const ownTask = makeTask({ organizationId: 'cli-1' });
+    const otherTask = makeTask({
+      organizationId: 'cli-2',
+      organization: { id: 'cli-2', status: 'ACTIVE' },
+    });
+
+    expect(canViewMaintenanceTask(clientAdminCtx, ownTask)).toBe(true);
+    expect(canViewMaintenanceTask(clientUserCtx, ownTask)).toBe(true);
+    expect(canEditMaintenanceTask(clientAdminCtx, ownTask)).toBe(false);
+    expect(canDeleteMaintenanceTask(clientAdminCtx, ownTask)).toBe(false);
+    expect(canEditMaintenanceTask(clientUserCtx, ownTask)).toBe(false);
+    expect(canDeleteMaintenanceTask(clientUserCtx, ownTask)).toBe(false);
+
+    expect(canViewMaintenanceTask(clientAdminCtx, otherTask)).toBe(false);
+    expect(canViewMaintenanceTask(clientUserCtx, otherTask)).toBe(false);
+  });
+
+  it('bloquea edición en COMPLETED/CANCELLED y toda mutación en organizaciones SUSPENDED', () => {
+    const adminCtx = buildPermissionContext({
+      status: 'authenticated',
+      user: mspUser,
+      activeOrganization: makeOrg('msp-1', 'MSP', 'MSP_ADMIN'),
+    });
+
+    const completedTask = makeTask({ status: 'COMPLETED' });
+    expect(canViewMaintenanceTask(adminCtx, completedTask)).toBe(true);
+    expect(canEditMaintenanceTask(adminCtx, completedTask)).toBe(false);
+    expect(canDeleteMaintenanceTask(adminCtx, completedTask)).toBe(true);
+
+    const cancelledTask = makeTask({ status: 'CANCELLED' });
+    expect(canEditMaintenanceTask(adminCtx, cancelledTask)).toBe(false);
+    expect(canDeleteMaintenanceTask(adminCtx, cancelledTask)).toBe(true);
+
+    const suspendedTask = makeTask({
+      organization: { id: 'cli-1', status: 'SUSPENDED' },
+      status: 'SCHEDULED',
+    });
+    expect(canViewMaintenanceTask(adminCtx, suspendedTask)).toBe(true);
+    expect(canEditMaintenanceTask(adminCtx, suspendedTask)).toBe(false);
+    expect(canDeleteMaintenanceTask(adminCtx, suspendedTask)).toBe(false);
   });
 });

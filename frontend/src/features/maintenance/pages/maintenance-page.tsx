@@ -201,7 +201,7 @@ export function MaintenancePage() {
     frequencyFilter,
     overdueFilter,
     assignmentFilter,
-    user?.id,
+    user,
     search,
   ]);
 
