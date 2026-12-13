@@ -234,7 +234,7 @@ function canAccessAssets(ctx: PermissionContext, action: AssetAction): boolean {
     return false;
   }
 
-  if (target.status !== 'ACTIVE') {
+  if (target.status === 'SUSPENDED') {
     if (action !== 'read') {
       return false;
     }

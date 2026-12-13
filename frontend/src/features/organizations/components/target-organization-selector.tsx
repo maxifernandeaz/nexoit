@@ -9,10 +9,17 @@ import {
   type TargetOrganizationContext,
 } from '../hooks/use-target-organizations';
 import { TargetOrganizationPickerDialog } from './target-organization-picker-dialog';
-import type { OrganizationType } from '@/api/generated';
+import type { OrganizationStatus, OrganizationType } from '@/api/generated';
+
+export type TargetOrganizationSelectorValue = Omit<
+  TargetOrganizationContext,
+  'status'
+> & {
+  status: OrganizationStatus | null;
+};
 
 export interface TargetOrganizationSelectorProps {
-  organization: TargetOrganizationContext | null;
+  organization: TargetOrganizationSelectorValue | null;
   canSelect: boolean;
   isResolving?: boolean;
   onSelect: (organization: TargetOrganizationContext) => void;
@@ -24,7 +31,7 @@ export interface TargetOrganizationSelectorProps {
 function OrganizationSummary({
   organization,
 }: {
-  organization: TargetOrganizationContext;
+  organization: TargetOrganizationSelectorValue;
 }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -32,9 +39,13 @@ function OrganizationSummary({
         {organization.name}
       </span>
       <ScopeBadge scope={organization.type} />
-      <Badge variant={organization.status === 'ACTIVE' ? 'active' : 'warning'}>
-        {organization.status === 'ACTIVE' ? 'Activa' : 'Suspendida'}
-      </Badge>
+      {organization.status !== null && (
+        <Badge
+          variant={organization.status === 'ACTIVE' ? 'active' : 'warning'}
+        >
+          {organization.status === 'ACTIVE' ? 'Activa' : 'Suspendida'}
+        </Badge>
+      )}
     </span>
   );
 }
