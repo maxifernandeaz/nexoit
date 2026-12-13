@@ -1,10 +1,8 @@
 import type { AssetCategory, AssetStatus } from '@/api/generated';
-import {
-  ASSET_CATEGORY_LABELS,
-  ASSET_STATUS_LABELS,
-} from '@/lib/asset-labels';
+import { ASSET_CATEGORY_LABELS, ASSET_STATUS_LABELS } from '@/lib/asset-labels';
 
-export type AssetStatusBadgeVariant = 'active' | 'warning' | 'neutral' | 'danger';
+export type AssetStatusBadgeVariant =
+  'active' | 'warning' | 'neutral' | 'danger';
 
 export function formatAssetCategory(category: AssetCategory): string {
   return ASSET_CATEGORY_LABELS[category];

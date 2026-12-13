@@ -82,10 +82,9 @@ describe('useAssetsTargetOrganization', () => {
       isTransitioningContext: false,
     });
 
-    const { result } = renderHook(
-      () => useAssetsTargetOrganization(null),
-      { wrapper },
-    );
+    const { result } = renderHook(() => useAssetsTargetOrganization(null), {
+      wrapper,
+    });
 
     expect(result.current.organization?.id).toBe(clientOrgId);
     expect(result.current.organization?.type).toBe('CLIENT');
@@ -130,10 +129,9 @@ describe('useAssetsTargetOrganization', () => {
       isTransitioningContext: false,
     });
 
-    const { result } = renderHook(
-      () => useAssetsTargetOrganization(null),
-      { wrapper },
-    );
+    const { result } = renderHook(() => useAssetsTargetOrganization(null), {
+      wrapper,
+    });
 
     expect(result.current.organization).toBeNull();
     expect(result.current.isLoading).toBe(false);
@@ -153,10 +151,9 @@ describe('useAssetsTargetOrganization', () => {
       isTransitioningContext: true,
     });
 
-    const { result } = renderHook(
-      () => useAssetsTargetOrganization(null),
-      { wrapper },
-    );
+    const { result } = renderHook(() => useAssetsTargetOrganization(null), {
+      wrapper,
+    });
 
     expect(result.current.organization).toBeNull();
     expect(result.current.isLoading).toBe(false);

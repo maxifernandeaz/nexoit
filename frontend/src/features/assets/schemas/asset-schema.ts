@@ -58,12 +58,24 @@ const optionalNoControlString = (max: number, tooLongMessage: string) =>
     .transform((value) => (value === '' ? null : value));
 
 const assetNameSchema = trimmedString
-  .min(ASSET_NAME_MIN, `El nombre debe tener al menos ${ASSET_NAME_MIN} caracteres.`)
-  .max(ASSET_NAME_MAX, `El nombre no puede superar los ${ASSET_NAME_MAX} caracteres.`)
-  .regex(NO_CONTROL_CHARACTERS_REGEX, 'El nombre contiene caracteres de control no permitidos.');
+  .min(
+    ASSET_NAME_MIN,
+    `El nombre debe tener al menos ${ASSET_NAME_MIN} caracteres.`,
+  )
+  .max(
+    ASSET_NAME_MAX,
+    `El nombre no puede superar los ${ASSET_NAME_MAX} caracteres.`,
+  )
+  .regex(
+    NO_CONTROL_CHARACTERS_REGEX,
+    'El nombre contiene caracteres de control no permitidos.',
+  );
 
 const assetTagSchema = trimmedString
-  .max(ASSET_TAG_MAX, `La etiqueta no puede superar los ${ASSET_TAG_MAX} caracteres.`)
+  .max(
+    ASSET_TAG_MAX,
+    `La etiqueta no puede superar los ${ASSET_TAG_MAX} caracteres.`,
+  )
   .refine((value) => value === '' || NO_CONTROL_CHARACTERS_REGEX.test(value), {
     message: 'La etiqueta contiene caracteres de control no permitidos.',
   })
@@ -75,17 +87,25 @@ const assetTagSchema = trimmedString
   });
 
 const assetNotesSchema = trimmedString
-  .max(ASSET_NOTES_MAX, `Las notas no pueden superar los ${ASSET_NOTES_MAX} caracteres.`)
+  .max(
+    ASSET_NOTES_MAX,
+    `Las notas no pueden superar los ${ASSET_NOTES_MAX} caracteres.`,
+  )
   .refine(
-    (value) => value === '' || NO_CONTROL_CHARACTERS_EXCEPT_NEWLINES_REGEX.test(value),
+    (value) =>
+      value === '' || NO_CONTROL_CHARACTERS_EXCEPT_NEWLINES_REGEX.test(value),
     { message: 'Las notas contienen caracteres de control no permitidos.' },
   )
   .transform((value) => (value === '' ? null : value));
 
 const optionalUuidSchema = trimmedString
-  .refine((value) => value === '' || z.uuid({ version: 'v4' }).safeParse(value).success, {
-    message: 'El responsable seleccionado no es válido.',
-  })
+  .refine(
+    (value) =>
+      value === '' || z.uuid({ version: 'v4' }).safeParse(value).success,
+    {
+      message: 'El responsable seleccionado no es válido.',
+    },
+  )
   .transform((value) => (value === '' ? null : value));
 
 const specificationsSchema = z
@@ -189,7 +209,8 @@ export function buildAssetUpdatePayload(
   if (next.notes !== initial.notes) payload.notes = next.notes;
 
   const specsChanged =
-    JSON.stringify(next.specifications) !== JSON.stringify(initial.specifications);
+    JSON.stringify(next.specifications) !==
+    JSON.stringify(initial.specifications);
   if (specsChanged) {
     payload.specifications = next.specifications;
   }

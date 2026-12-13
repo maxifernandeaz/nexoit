@@ -199,10 +199,7 @@ function canAccessInvitations(
   return ctx.targetOrganization.status !== 'SUSPENDED';
 }
 
-function canAccessAssets(
-  ctx: PermissionContext,
-  action: AssetAction,
-): boolean {
+function canAccessAssets(ctx: PermissionContext, action: AssetAction): boolean {
   if (ctx.scope === 'NONE') {
     return false;
   }
@@ -218,9 +215,13 @@ function canAccessAssets(
       return false;
     }
     return (
-      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'MSP' &&
+        (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
       (ctx.scope === 'CLIENT' &&
-        (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER' || ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN'))
+        (ctx.role === 'CLIENT_ADMIN' ||
+          ctx.role === 'CLIENT_USER' ||
+          ctx.role === 'MSP_ADMIN' ||
+          ctx.role === 'MSP_TECHNICIAN'))
     );
   }
 
@@ -242,7 +243,8 @@ function canAccessAssets(
 
   if (action === 'read') {
     return (
-      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'MSP' &&
+        (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
       (ctx.scope === 'CLIENT' &&
         (ctx.role === 'CLIENT_ADMIN' || ctx.role === 'CLIENT_USER'))
     );
@@ -250,7 +252,8 @@ function canAccessAssets(
 
   if (action === 'create' || action === 'edit') {
     return (
-      (ctx.scope === 'MSP' && (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
+      (ctx.scope === 'MSP' &&
+        (ctx.role === 'MSP_ADMIN' || ctx.role === 'MSP_TECHNICIAN')) ||
       (ctx.scope === 'CLIENT' && ctx.role === 'CLIENT_ADMIN')
     );
   }

@@ -12,11 +12,7 @@ import { createAppQueryClient } from '@/lib/query-client';
 import { deriveScopeKey, queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/stores/auth.store';
 import { assetsApi } from '../api/assets-api';
-import {
-  useCreateAsset,
-  useDeleteAsset,
-  useUpdateAsset,
-} from './use-assets';
+import { useCreateAsset, useDeleteAsset, useUpdateAsset } from './use-assets';
 
 const orgAId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const orgBId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -139,7 +135,12 @@ describe('mutaciones de assets — aislamiento de caché por scope', () => {
 
     let mutation!: Promise<AssetResponse>;
     await act(async () => {
-      mutation = result.current.mutateAsync({ name: 'Nuevo', organizationId: orgAId, category: 'LAPTOP', status: 'ACTIVE' });
+      mutation = result.current.mutateAsync({
+        name: 'Nuevo',
+        organizationId: orgAId,
+        category: 'LAPTOP',
+        status: 'ACTIVE',
+      });
       await vi.waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
     });
 
@@ -169,7 +170,12 @@ describe('mutaciones de assets — aislamiento de caché por scope', () => {
     const { result } = renderHook(() => useCreateAsset(), { wrapper });
 
     await act(async () => {
-      await result.current.mutateAsync({ name: 'Nuevo', organizationId: orgAId, category: 'LAPTOP', status: 'ACTIVE' });
+      await result.current.mutateAsync({
+        name: 'Nuevo',
+        organizationId: orgAId,
+        category: 'LAPTOP',
+        status: 'ACTIVE',
+      });
     });
 
     expect(createSpy).toHaveBeenCalledTimes(1);
@@ -212,9 +218,9 @@ describe('mutaciones de assets — aislamiento de caché por scope', () => {
       await mutation;
     });
 
-    expect(queryClient.getQueryData(queryKeys.assets.detail(scopeKeyB, assetId))).toEqual(
-      detailB,
-    );
+    expect(
+      queryClient.getQueryData(queryKeys.assets.detail(scopeKeyB, assetId)),
+    ).toEqual(detailB);
     expect(
       queryClient.getQueryState(listKey(scopeKeyB, orgBId))?.isInvalidated,
     ).toBe(false);
