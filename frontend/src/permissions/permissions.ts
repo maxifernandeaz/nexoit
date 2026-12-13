@@ -341,7 +341,7 @@ export interface TicketPermissionSubject {
   organizationId: string;
   organization: Pick<TicketOrganizationSummary, 'id' | 'status'>;
   status: TicketStatus;
-  requesterId: string | null;
+  requesterId?: string | null;
 }
 
 function canAccessTicketInstance(

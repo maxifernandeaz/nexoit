@@ -10,8 +10,8 @@ import {
 } from '@/lib/ticket-labels';
 
 export type TicketBadgeVariant =
+  | 'default'
   | 'active'
-  | 'info'
   | 'warning'
   | 'neutral'
   | 'danger';
@@ -33,7 +33,7 @@ export function ticketStatusBadgeVariant(
 ): TicketBadgeVariant {
   switch (status) {
     case 'OPEN':
-      return 'info';
+      return 'default';
     case 'IN_PROGRESS':
       return 'warning';
     case 'WAITING_CLIENT':
@@ -52,7 +52,7 @@ export function ticketPriorityBadgeVariant(
     case 'LOW':
       return 'neutral';
     case 'MEDIUM':
-      return 'info';
+      return 'default';
     case 'HIGH':
       return 'warning';
     case 'URGENT':
