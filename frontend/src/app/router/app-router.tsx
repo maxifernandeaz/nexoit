@@ -6,6 +6,7 @@ import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
 import { AssetsPage } from '@/features/assets/pages/assets-page';
 import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
+import { MaintenancePage } from '@/features/maintenance/pages/maintenance-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
 import { TicketsPage } from '@/features/tickets/pages/tickets-page';
@@ -98,11 +99,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.MAINTENANCE}
           element={
             <RequirePermission resource="maintenance">
-              <PlaceholderPage
-                title="Mantenimiento"
-                description="Planes y órdenes de mantenimiento preventivo."
-                routePath={ROUTE_PATHS.MAINTENANCE}
-              />
+              <MaintenancePage />
             </RequirePermission>
           }
         />
