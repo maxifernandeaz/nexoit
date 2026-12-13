@@ -301,7 +301,7 @@ describe('AppRouter y guards de ruta', () => {
         type: 'CLIENT',
         role: 'CLIENT_USER',
         allowedPath: '/maintenance',
-        allowedHeading: 'Mantenimiento',
+        allowedHeading: 'Mantenimiento preventivo',
         forbiddenPath: '/invitations',
       },
       {
