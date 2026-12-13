@@ -37,8 +37,13 @@ export interface TargetOrganizationContext {
   id: string;
   type: OrganizationType;
   /**
-   * `null` representa un estado no verificado por la sesión. Nunca debe
-   * interpretarse como una organización activa.
+   * Estado de la organización objetivo.
+   *
+   * `null` representa un estado no verificado por la sesión (por ejemplo, la
+   * `activeOrganization` de una sesión `CLIENT`, que no incluye `status`). No
+   * debe confundirse con `SUSPENDED`: cada recurso resuelve la autorización de
+   * mutación según su matriz y el estado disponible, y el backend es la
+   * autoridad final sobre el estado real al ejecutar la operación.
    */
   status: OrganizationStatus | null;
 }

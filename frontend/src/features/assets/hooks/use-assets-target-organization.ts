@@ -14,7 +14,9 @@ import { useAuthStore } from '@/stores/auth.store';
  * `status` es `null` cuando la sesión no aporta el estado de la organización
  * (por ejemplo, la `activeOrganization` de una sesión `CLIENT`, que proviene de
  * `OrganizationOption` y no incluye `status`). `null` significa «estado no
- * verificado» y nunca debe interpretarse como una organización activa.
+ * verificado» y no debe confundirse con `SUSPENDED`: la autorización de
+ * mutación se resuelve con la matriz de permisos y el estado disponible, y el
+ * backend valida el estado real al ejecutar la operación.
  */
 export type AssetsTargetOrganization = Omit<
   TargetOrganizationContext,
