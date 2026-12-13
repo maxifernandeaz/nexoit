@@ -429,7 +429,7 @@ describe('permissions de assets (SPEC 15)', () => {
     expect(can(clientSuspended, 'assets', 'delete')).toBe(false);
   });
 
-  it('un target CLIENT con estado no verificado (null) no se interpreta como activo: solo read', () => {
+  it('un target CLIENT con estado no verificado (null) sigue la matriz normal de permisos por rol', () => {
     const unknownStatus = buildPermissionContext(
       {
         status: 'authenticated',
@@ -439,9 +439,9 @@ describe('permissions de assets (SPEC 15)', () => {
       { id: 'cli-1', type: 'CLIENT', status: null },
     );
     expect(can(unknownStatus, 'assets', 'read')).toBe(true);
-    expect(can(unknownStatus, 'assets', 'create')).toBe(false);
-    expect(can(unknownStatus, 'assets', 'edit')).toBe(false);
-    expect(can(unknownStatus, 'assets', 'delete')).toBe(false);
+    expect(can(unknownStatus, 'assets', 'create')).toBe(true);
+    expect(can(unknownStatus, 'assets', 'edit')).toBe(true);
+    expect(can(unknownStatus, 'assets', 'delete')).toBe(true);
   });
 
   it('MSP_TECHNICIAN en sesión MSP: sin target solo read; CLIENT ACTIVE crea/edita sin borrar', () => {

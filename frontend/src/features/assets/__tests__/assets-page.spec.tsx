@@ -1012,7 +1012,7 @@ describe('AssetsPage (integración)', () => {
       expect(
         await screen.findByText('Organización suspendida'),
       ).toBeInTheDocument();
-      expect(screen.getByText('Router Sucursal')).toBeInTheDocument();
+      expect(await screen.findByText('Router Sucursal')).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: 'Nuevo activo' }),
       ).toBeDisabled();

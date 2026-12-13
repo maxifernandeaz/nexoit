@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,18 +31,26 @@ export interface AssetSpecificationsEditorProps {
   onValidityChange?: (isValid: boolean) => void;
 }
 
+let nextRowSequence = 0;
+
+function createRowId(): string {
+  nextRowSequence += 1;
+  return `spec-row-${nextRowSequence}`;
+}
+
 function toEditorRows(
   specs: AssetSpecifications | null,
-  nextId: () => string,
+  baseId: string,
 ): EditorRow[] {
   if (!specs) {
     return [];
   }
 
-  return Object.entries(specs).map(([key, rawValue]) => {
+  return Object.entries(specs).map(([key, rawValue], index) => {
+    const id = `${baseId}-init-${index}`;
     if (typeof rawValue === 'number') {
       return {
-        id: nextId(),
+        id,
         key,
         type: 'number',
         value: String(rawValue),
@@ -51,7 +59,7 @@ function toEditorRows(
 
     if (typeof rawValue === 'boolean') {
       return {
-        id: nextId(),
+        id,
         key,
         type: 'boolean',
         value: rawValue ? 'true' : 'false',
@@ -59,7 +67,7 @@ function toEditorRows(
     }
 
     return {
-      id: nextId(),
+      id,
       key,
       type: 'text',
       value: rawValue ?? '',
@@ -169,14 +177,9 @@ export function AssetSpecificationsEditor({
   onValidityChange,
 }: AssetSpecificationsEditorProps) {
   const baseId = useId();
-  const counterRef = useRef(0);
-  const nextId = () => {
-    counterRef.current += 1;
-    return `${baseId}-row-${counterRef.current}`;
-  };
 
   const [rows, setRows] = useState<EditorRow[]>(() =>
-    toEditorRows(value, nextId),
+    toEditorRows(value, baseId),
   );
 
   const validation = validateRows(rows);
@@ -205,7 +208,7 @@ export function AssetSpecificationsEditor({
     commitRows([
       ...rows,
       {
-        id: nextId(),
+        id: createRowId(),
         key: '',
         type: 'text',
         value: '',
