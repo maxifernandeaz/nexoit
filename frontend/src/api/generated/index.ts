@@ -135,3 +135,26 @@ export type UpdateMaintenanceTaskRequest =
 export type ListMaintenanceTasksQuery = NonNullable<
   operations['MaintenanceController_findAll']['parameters']['query']
 >;
+
+// Dashboard operativo (SPEC 18)
+export type DashboardScope = DashboardResponse['scope'];
+export type DashboardOrganizationsSummary =
+  RawSchemas['DashboardOrganizationsSummaryDto'];
+export type DashboardAssetsSummary = RawSchemas['DashboardAssetsSummaryDto'];
+export type DashboardAssetsByStatus = RawSchemas['DashboardAssetsByStatusDto'];
+export type DashboardAssetsByCategory =
+  RawSchemas['DashboardAssetsByCategoryDto'];
+export type DashboardTicketsSummary = RawSchemas['DashboardTicketsSummaryDto'];
+export type DashboardTicketsByStatus =
+  RawSchemas['DashboardTicketsByStatusDto'];
+export type DashboardTicketsByPriority =
+  RawSchemas['DashboardTicketsByPriorityDto'];
+export type DashboardMaintenanceSummary =
+  RawSchemas['DashboardMaintenanceSummaryDto'];
+export type DashboardMaintenanceByStatus =
+  RawSchemas['DashboardMaintenanceByStatusDto'];
+export type DashboardMaintenanceByPriority =
+  RawSchemas['DashboardMaintenanceByPriorityDto'];
+export type GetDashboardQuery = NonNullable<
+  operations['DashboardController_getSummary']['parameters']['query']
+>;
