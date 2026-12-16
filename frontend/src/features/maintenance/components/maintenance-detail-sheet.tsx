@@ -279,7 +279,7 @@ export function MaintenanceDetailSheet({
 
               <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                 <div>
-                  <p className="text-text-muted text-xs font-medium">
+                  <p className="text-text-secondary text-xs font-medium">
                     Empresa cliente
                   </p>
                   <p className="text-text-primary mt-0.5 font-medium">
@@ -288,7 +288,7 @@ export function MaintenanceDetailSheet({
                 </div>
 
                 <div>
-                  <p className="text-text-muted text-xs font-medium">
+                  <p className="text-text-secondary text-xs font-medium">
                     Técnico asignado
                   </p>
                   <p className="text-text-primary mt-0.5">
@@ -297,7 +297,7 @@ export function MaintenanceDetailSheet({
                 </div>
 
                 <div>
-                  <p className="text-text-muted text-xs font-medium">
+                  <p className="text-text-secondary text-xs font-medium">
                     Fecha programada
                   </p>
                   <p className="text-text-primary mt-0.5">
@@ -306,7 +306,7 @@ export function MaintenanceDetailSheet({
                 </div>
 
                 <div>
-                  <p className="text-text-muted text-xs font-medium">
+                  <p className="text-text-secondary text-xs font-medium">
                     Creado por
                   </p>
                   <p className="text-text-primary mt-0.5">
@@ -315,7 +315,7 @@ export function MaintenanceDetailSheet({
                 </div>
 
                 <div>
-                  <p className="text-text-muted text-xs font-medium">
+                  <p className="text-text-secondary text-xs font-medium">
                     Activo vinculado
                   </p>
                   {task.asset ? (
@@ -326,12 +326,12 @@ export function MaintenanceDetailSheet({
                       {formatAssetStatus(task.asset.status)}
                     </p>
                   ) : (
-                    <p className="text-text-muted mt-0.5">Sin activo</p>
+                    <p className="text-text-secondary mt-0.5">Sin activo</p>
                   )}
                 </div>
 
                 <div>
-                  <p className="text-text-muted text-xs font-medium">
+                  <p className="text-text-secondary text-xs font-medium">
                     Última actualización
                   </p>
                   <p className="text-text-primary mt-0.5">
@@ -341,7 +341,7 @@ export function MaintenanceDetailSheet({
 
                 {task.startedAt && (
                   <div>
-                    <p className="text-text-muted text-xs font-medium">
+                    <p className="text-text-secondary text-xs font-medium">
                       Iniciada el
                     </p>
                     <p className="text-text-primary mt-0.5">
@@ -352,7 +352,7 @@ export function MaintenanceDetailSheet({
 
                 {task.completedAt && (
                   <div>
-                    <p className="text-text-muted text-xs font-medium">
+                    <p className="text-text-secondary text-xs font-medium">
                       Completada el
                     </p>
                     <p className="text-text-primary mt-0.5">
@@ -363,7 +363,7 @@ export function MaintenanceDetailSheet({
 
                 {task.cancelledAt && (
                   <div>
-                    <p className="text-text-muted text-xs font-medium">
+                    <p className="text-text-secondary text-xs font-medium">
                       Cancelada el
                     </p>
                     <p className="text-text-primary mt-0.5">
@@ -374,7 +374,7 @@ export function MaintenanceDetailSheet({
 
                 {task.previousTaskId && (
                   <div>
-                    <p className="text-text-muted text-xs font-medium">
+                    <p className="text-text-secondary text-xs font-medium">
                       Instancia previa (recurrencia)
                     </p>
                     {onSelectTaskId ? (

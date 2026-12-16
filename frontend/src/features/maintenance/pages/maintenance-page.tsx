@@ -8,6 +8,7 @@ import type {
   MaintenanceStatus,
   MaintenanceTaskResponse,
 } from '@/api/generated';
+import { PageHeader } from '@/components/shared/page-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { TargetOrganizationContext } from '@/features/organizations/hooks/use-target-organizations';
@@ -446,17 +447,15 @@ export function MaintenancePage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-text-primary text-2xl font-semibold tracking-tight">
-          Mantenimiento preventivo
-        </h1>
-        <p className="text-text-secondary text-sm">
-          {clientFilter.isMspSession
+    <section className="space-y-6">
+      <PageHeader
+        title="Mantenimiento preventivo"
+        description={
+          clientFilter.isMspSession
             ? 'Planificación, ejecución y recurrencia de tareas preventivas de tus empresas clientes.'
-            : 'Seguimiento de tareas preventivas programadas para tu organización.'}
-        </p>
-      </div>
+            : 'Seguimiento de tareas preventivas programadas para tu organización.'
+        }
+      />
 
       {clientFilter.isError && (
         <Alert variant="destructive">
@@ -477,7 +476,7 @@ export function MaintenancePage() {
       )}
 
       {isTargetSuspended && resolvedTargetOrganization && (
-        <Alert>
+        <Alert variant="warning">
           <AlertTriangleIcon className="size-4" aria-hidden="true" />
           <AlertTitle>Organización suspendida</AlertTitle>
           <AlertDescription>
@@ -606,6 +605,6 @@ export function MaintenancePage() {
           }
         }}
       />
-    </div>
+    </section>
   );
 }

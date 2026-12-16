@@ -1,7 +1,5 @@
 import {
   AlertCircleIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   MailIcon,
   MoreHorizontalIcon,
   Trash2Icon,
@@ -10,6 +8,7 @@ import type {
   InvitationListMeta,
   InvitationResponse,
 } from '@/api/generated';
+import { DataTablePagination } from '@/components/shared/data-table-pagination';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -173,9 +172,8 @@ export function InvitationsTable({
     : null;
 
   return (
-    <div className="space-y-4">
-      <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
-        <Table>
+    <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
+      <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Email</TableHead>
@@ -250,35 +248,16 @@ export function InvitationsTable({
             })}
           </TableBody>
         </Table>
-      </div>
 
       {meta && (
-        <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-          <p className="text-text-secondary text-sm">
-            Página {meta.page} de {Math.max(meta.totalPages, 1)} · {meta.total}{' '}
-            {meta.total === 1 ? 'invitación' : 'invitaciones'}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={meta.page <= 1}
-              onClick={() => onPageChange(meta.page - 1)}
-            >
-              <ChevronLeftIcon aria-hidden="true" className="size-4" />
-              Anterior
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={meta.page >= meta.totalPages}
-              onClick={() => onPageChange(meta.page + 1)}
-            >
-              Siguiente
-              <ChevronRightIcon aria-hidden="true" className="size-4" />
-            </Button>
-          </div>
-        </div>
+        <DataTablePagination
+          page={meta.page}
+          totalPages={meta.totalPages}
+          total={meta.total}
+          singularLabel="invitación"
+          pluralLabel="invitaciones"
+          onPageChange={onPageChange}
+        />
       )}
     </div>
   );

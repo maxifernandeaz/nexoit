@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { PlusIcon, SearchIcon } from 'lucide-react';
+import { FilterToolbar } from '@/components/shared/filter-toolbar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import type { OrganizationStatusFilter } from '../api/organizations-api';
 
 export interface OrganizationsToolbarProps {
   search: string;
   status: OrganizationStatusFilter;
   canCreate: boolean;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
   onSearchChange: (value: string) => void;
   onStatusChange: (value: OrganizationStatusFilter) => void;
   onCreateClick: () => void;
@@ -20,6 +24,8 @@ export function OrganizationsToolbar({
   search,
   status,
   canCreate,
+  hasActiveFilters = false,
+  onResetFilters,
   onSearchChange,
   onStatusChange,
   onCreateClick,
@@ -50,53 +56,54 @@ export function OrganizationsToolbar({
   }, [searchInput, search, onSearchChange]);
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
-        <div className="w-full sm:max-w-xs">
-          <Label htmlFor="organizations-search" className="mb-1.5 block">
-            Buscar
-          </Label>
-          <div className="relative">
-            <SearchIcon
-              aria-hidden="true"
-              className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            />
-            <Input
-              id="organizations-search"
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Buscar por nombre o slug..."
-              className="pl-9"
-            />
-          </div>
-        </div>
-
-        <div className="w-full sm:w-48">
-          <Label htmlFor="organizations-status-filter" className="mb-1.5 block">
-            Estado
-          </Label>
-          <select
-            id="organizations-status-filter"
-            value={status}
-            onChange={(event) =>
-              onStatusChange(event.target.value as OrganizationStatusFilter)
-            }
-            className="border-input bg-bg-surface text-text-primary focus-visible:outline-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <option value="ALL">Todos</option>
-            <option value="ACTIVE">Activas</option>
-            <option value="SUSPENDED">Suspendidas</option>
-          </select>
+    <FilterToolbar
+      hasActiveFilters={hasActiveFilters}
+      onResetFilters={onResetFilters}
+      actions={
+        canCreate ? (
+          <Button onClick={onCreateClick} className="shrink-0">
+            <PlusIcon aria-hidden="true" className="size-4" />
+            Nueva organización
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="w-full sm:max-w-xs">
+        <Label htmlFor="organizations-search" className="mb-1.5 block">
+          Buscar
+        </Label>
+        <div className="relative">
+          <SearchIcon
+            aria-hidden="true"
+            className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          />
+          <Input
+            id="organizations-search"
+            type="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Buscar por nombre o slug..."
+            className="pl-9"
+          />
         </div>
       </div>
 
-      {canCreate && (
-        <Button onClick={onCreateClick} className="shrink-0">
-          <PlusIcon aria-hidden="true" className="size-4" />
-          Nueva organización
-        </Button>
-      )}
-    </div>
+      <div className="w-full sm:w-48">
+        <Label htmlFor="organizations-status-filter" className="mb-1.5 block">
+          Estado
+        </Label>
+        <Select
+          id="organizations-status-filter"
+          value={status}
+          onChange={(event) =>
+            onStatusChange(event.target.value as OrganizationStatusFilter)
+          }
+        >
+          <option value="ALL">Todos</option>
+          <option value="ACTIVE">Activas</option>
+          <option value="SUSPENDED">Suspendidas</option>
+        </Select>
+      </div>
+    </FilterToolbar>
   );
 }

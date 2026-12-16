@@ -1,8 +1,6 @@
 import {
   AlertCircleIcon,
   CheckCircle2Icon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EyeIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -11,6 +9,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import type { TicketListMeta, TicketResponse } from '@/api/generated';
+import { DataTablePagination } from '@/components/shared/data-table-pagination';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -181,9 +180,6 @@ export function TicketsTable({
 
   const total = meta?.total ?? items.length;
   const totalPages = meta?.totalPages ?? 1;
-  const limit = meta?.limit ?? 20;
-  const from = (page - 1) * limit + 1;
-  const to = Math.min(page * limit, total);
 
   return (
     <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
@@ -271,67 +267,70 @@ export function TicketsTable({
                     {formatTicketDate(ticket.createdAt)}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          disabled={!hasAnyRowAction}
-                          aria-label={`Acciones para ${ticket.code}`}
-                        >
-                          <MoreHorizontalIcon className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {allowView && (
-                          <DropdownMenuItem
-                            onSelect={() => onViewDetail(ticket)}
+                    {hasAnyRowAction ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Acciones para ${ticket.code}`}
                           >
-                            <EyeIcon className="size-4" />
-                            Ver detalle
-                          </DropdownMenuItem>
-                        )}
-
-                        {allowEdit && (
-                          <DropdownMenuItem onSelect={() => onEdit(ticket)}>
-                            <PencilIcon className="size-4" />
-                            Editar
-                          </DropdownMenuItem>
-                        )}
-
-                        {allowClientTransition && (
-                          <>
-                            <DropdownMenuSeparator />
+                            <MoreHorizontalIcon className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {allowView && (
                             <DropdownMenuItem
-                              onSelect={() => onClientConfirmClose(ticket)}
+                              onSelect={() => onViewDetail(ticket)}
                             >
-                              <CheckCircle2Icon className="size-4" />
-                              Confirmar cierre
+                              <EyeIcon className="size-4" />
+                              Ver detalle
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => onClientReopen(ticket)}
-                            >
-                              <RotateCcwIcon className="size-4" />
-                              Reabrir ticket
-                            </DropdownMenuItem>
-                          </>
-                        )}
+                          )}
 
-                        {allowDelete && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onSelect={() => onDelete(ticket)}
-                            >
-                              <Trash2Icon className="size-4" />
-                              Eliminar
+                          {allowEdit && (
+                            <DropdownMenuItem onSelect={() => onEdit(ticket)}>
+                              <PencilIcon className="size-4" />
+                              Editar
                             </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          )}
+
+                          {allowClientTransition && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onSelect={() => onClientConfirmClose(ticket)}
+                              >
+                                <CheckCircle2Icon className="size-4" />
+                                Confirmar cierre
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => onClientReopen(ticket)}
+                              >
+                                <RotateCcwIcon className="size-4" />
+                                Reabrir ticket
+                              </DropdownMenuItem>
+                            </>
+                          )}
+
+                          {allowDelete && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={() => onDelete(ticket)}
+                              >
+                                <Trash2Icon className="size-4" />
+                                Eliminar
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <span className="text-text-secondary text-xs">—</span>
+                    )}
                   </TableCell>
                 </TableRow>
               );
@@ -340,37 +339,15 @@ export function TicketsTable({
         </Table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="border-border flex flex-col items-center justify-between gap-3 border-t px-4 py-3 sm:flex-row">
-          <p className="text-text-secondary text-xs">
-            Mostrando {from}–{to} de {total} tickets
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-            >
-              <ChevronLeftIcon className="size-4" />
-              Anterior
-            </Button>
-            <span className="text-text-secondary text-xs">
-              Página {page} de {totalPages}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-            >
-              Siguiente
-              <ChevronRightIcon className="size-4" />
-            </Button>
-          </div>
-        </div>
+      {meta && (
+        <DataTablePagination
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          singularLabel="ticket"
+          pluralLabel="tickets"
+          onPageChange={onPageChange}
+        />
       )}
     </div>
   );

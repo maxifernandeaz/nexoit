@@ -2,8 +2,6 @@ import {
   AlertCircleIcon,
   AlertTriangleIcon,
   CheckCircle2Icon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EyeIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -17,6 +15,7 @@ import type {
   MaintenanceTaskListMeta,
   MaintenanceTaskResponse,
 } from '@/api/generated';
+import { DataTablePagination } from '@/components/shared/data-table-pagination';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -148,12 +147,12 @@ export function MaintenanceTable({
   if (isOutOfRangePage) {
     return (
       <div className="border-border bg-bg-surface flex flex-col items-center justify-center gap-3 rounded-lg border px-6 py-12 text-center shadow-xs">
-        <WrenchIcon className="text-text-muted size-8" aria-hidden="true" />
+        <WrenchIcon className="text-text-secondary size-8" aria-hidden="true" />
         <div className="space-y-1">
           <p className="text-text-primary text-sm font-medium">
             No hay tareas en la página {page}
           </p>
-          <p className="text-text-muted text-sm">
+          <p className="text-text-secondary text-sm">
             La consulta tiene {total} tarea{total === 1 ? '' : 's'} en páginas
             anteriores.
           </p>
@@ -173,13 +172,13 @@ export function MaintenanceTable({
   if (items.length === 0) {
     return (
       <div className="border-border bg-bg-surface flex flex-col items-center justify-center gap-2 rounded-lg border px-6 py-12 text-center shadow-xs">
-        <WrenchIcon className="text-text-muted size-8" aria-hidden="true" />
+        <WrenchIcon className="text-text-secondary size-8" aria-hidden="true" />
         <p className="text-text-primary text-sm font-medium">
           {hasActiveFilters
             ? 'No encontramos tareas con los filtros aplicados'
             : 'Todavía no hay tareas de mantenimiento registradas'}
         </p>
-        <p className="text-text-muted max-w-md text-sm">
+        <p className="text-text-secondary max-w-md text-sm">
           {hasActiveFilters
             ? 'Probá ajustando o limpiando los filtros para ver más resultados.'
             : 'Cuando se programen tareas de mantenimiento preventivo aparecerán ordenadas por fecha aquí.'}
@@ -220,7 +219,7 @@ export function MaintenanceTable({
                     <button
                       type="button"
                       onClick={() => onViewDetail(task)}
-                      className="text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+                      className="text-primary focus-visible:outline-ring rounded-xs hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                     >
                       {task.code}
                     </button>
@@ -230,7 +229,7 @@ export function MaintenanceTable({
                       <button
                         type="button"
                         onClick={() => onViewDetail(task)}
-                        className="text-text-primary truncate text-left font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+                        className="text-text-primary focus-visible:outline-ring truncate rounded-xs text-left font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                         title={task.title}
                       >
                         {task.title}
@@ -368,34 +367,14 @@ export function MaintenanceTable({
         </Table>
       </div>
 
-      <div className="border-border flex flex-col items-center justify-between gap-3 border-t px-4 py-3 sm:flex-row">
-        <p className="text-text-muted text-xs">
-          Página {meta?.page ?? page} de {Math.max(totalPages, 1)} · {total}{' '}
-          tarea{total === 1 ? '' : 's'}
-        </p>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => onPageChange(page - 1)}
-          >
-            <ChevronLeftIcon className="mr-1 size-4" aria-hidden="true" />
-            Anterior
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={totalPages === 0 || page >= totalPages}
-            onClick={() => onPageChange(page + 1)}
-          >
-            Siguiente
-            <ChevronRightIcon className="ml-1 size-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
+      <DataTablePagination
+        page={meta?.page ?? page}
+        totalPages={totalPages}
+        total={total}
+        singularLabel="tarea"
+        pluralLabel="tareas"
+        onPageChange={onPageChange}
+      />
     </div>
   );
 }

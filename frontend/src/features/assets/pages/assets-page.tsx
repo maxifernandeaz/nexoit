@@ -8,6 +8,7 @@ import type {
   AssetResponse,
   AssetStatus,
 } from '@/api/generated';
+import { PageHeader } from '@/components/shared/page-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -286,17 +287,30 @@ export function AssetsPage() {
     handlePageChange(1);
   }, [handlePageChange]);
 
+  const hasActiveFilters =
+    Boolean(search) ||
+    category !== 'ALL' ||
+    statusFilter !== 'ALL' ||
+    assignment !== 'ALL';
+
+  const handleResetFilters = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('search');
+      next.delete('category');
+      next.delete('status');
+      next.delete('assignment');
+      next.delete('page');
+      return next;
+    });
+  }, [setSearchParams]);
+
   return (
     <section className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-text-primary text-2xl font-semibold tracking-tight">
-          Inventario IT
-        </h1>
-        <p className="text-text-secondary text-sm">
-          Administrá los activos tecnológicos, asignaciones y estados por
-          empresa cliente.
-        </p>
-      </header>
+      <PageHeader
+        title="Inventario IT"
+        description="Administrá los activos tecnológicos, asignaciones y estados por empresa cliente."
+      />
 
       {resolution.isError ? (
         <Alert variant="destructive">
@@ -327,6 +341,8 @@ export function AssetsPage() {
             showCreateButton={showCreateButton}
             canCreate={canCreate}
             onCreateClick={() => setFormState({ mode: 'create' })}
+            hasActiveFilters={hasActiveFilters}
+            onResetFilters={handleResetFilters}
           />
 
           {isSuspended && (
@@ -346,12 +362,7 @@ export function AssetsPage() {
               items={listQuery.data?.items ?? []}
               meta={listQuery.data?.meta}
               page={page}
-              hasActiveFilters={
-                Boolean(search) ||
-                category !== 'ALL' ||
-                statusFilter !== 'ALL' ||
-                assignment !== 'ALL'
-              }
+              hasActiveFilters={hasActiveFilters}
               isLoading={listQuery.isLoading}
               isError={listQuery.isError}
               error={listQuery.error}

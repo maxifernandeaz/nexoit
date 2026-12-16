@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { OrganizationResponse } from '@/api/generated';
+import { PageHeader } from '@/components/shared/page-header';
 import { buildPermissionContext, can } from '@/permissions/permissions';
 import { useAuthStore } from '@/stores/auth.store';
 import {
@@ -141,19 +142,22 @@ export function OrganizationsPage() {
       ? 'Administrá las organizaciones MSP registradas en la plataforma.'
       : 'Administrá tu organización MSP y tus empresas cliente asociadas.';
 
+  const hasActiveFilters = Boolean(search) || statusFilter !== 'ALL';
+
+  const handleResetFilters = useCallback(() => {
+    setSearchParams(new URLSearchParams(), { replace: true });
+  }, [setSearchParams]);
+
   return (
     <section className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-text-primary text-2xl font-semibold tracking-tight">
-          Organizaciones
-        </h1>
-        <p className="text-text-secondary text-sm">{subtitle}</p>
-      </header>
+      <PageHeader title="Organizaciones" description={subtitle} />
 
       <OrganizationsToolbar
         search={search}
         status={statusFilter}
         canCreate={canCreate}
+        hasActiveFilters={hasActiveFilters}
+        onResetFilters={handleResetFilters}
         onSearchChange={handleSearchChange}
         onStatusChange={handleStatusChange}
         onCreateClick={() =>
@@ -169,7 +173,7 @@ export function OrganizationsPage() {
         items={listQuery.data?.items ?? []}
         meta={listQuery.data?.meta}
         page={page}
-        hasActiveFilters={Boolean(search) || statusFilter !== 'ALL'}
+        hasActiveFilters={hasActiveFilters}
         isLoading={listQuery.isLoading}
         isError={listQuery.isError}
         error={listQuery.error}

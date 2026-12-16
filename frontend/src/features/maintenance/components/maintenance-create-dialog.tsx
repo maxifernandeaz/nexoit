@@ -319,7 +319,7 @@ function MaintenanceCreateDialogContent({
               id="maintenance-create-description"
               rows={3}
               placeholder="Actividades preventivas a ejecutar..."
-              className="border-border bg-bg-surface text-text-primary placeholder:text-text-muted focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+              className="border-border bg-bg-surface text-text-primary placeholder:text-text-secondary focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
               {...register('description')}
             />
             {errors.description && (

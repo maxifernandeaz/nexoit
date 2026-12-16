@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { AlertCircleIcon } from 'lucide-react';
+import { AlertCircleIcon, AlertTriangleIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { isApiError } from '@/api/error-normalizer';
 import type { InvitationResponse, MembershipRole } from '@/api/generated';
+import { PageHeader } from '@/components/shared/page-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -215,16 +216,23 @@ export function InvitationsPage() {
     !resolution.error &&
     !resolution.isError;
 
+  const hasActiveFilters = statusFilter !== 'ALL';
+
+  const handleResetFilters = useCallback(() => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('status');
+      next.delete('page');
+      return next;
+    });
+  }, [setSearchParams]);
+
   return (
     <section className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-text-primary text-2xl font-semibold tracking-tight">
-          Invitaciones
-        </h1>
-        <p className="text-text-secondary text-sm">
-          Creá y gestioná invitaciones para usuarios de la organización objetivo.
-        </p>
-      </header>
+      <PageHeader
+        title="Invitaciones"
+        description="Creá y gestioná invitaciones para usuarios de la organización objetivo."
+      />
 
       {resolution.isError ? (
         <Alert variant="destructive">
@@ -248,6 +256,8 @@ export function InvitationsPage() {
             onStatusChange={handleStatusChange}
             canCreate={canCreate && roleOptions.length > 0}
             onCreateClick={() => setCreateOpen(true)}
+            hasActiveFilters={hasActiveFilters}
+            onResetFilters={handleResetFilters}
           />
 
           {isPlatformWithoutMsp && (
@@ -261,6 +271,7 @@ export function InvitationsPage() {
 
           {isSuspended && (
             <Alert variant="warning">
+              <AlertTriangleIcon className="size-4" aria-hidden="true" />
               <AlertTitle>Organización suspendida</AlertTitle>
               <AlertDescription>
                 La organización objetivo está suspendida. Podés consultar las
@@ -274,7 +285,7 @@ export function InvitationsPage() {
               items={listQuery.data?.items ?? []}
               meta={listQuery.data?.meta}
               page={page}
-              hasActiveFilters={statusFilter !== 'ALL'}
+              hasActiveFilters={hasActiveFilters}
               isLoading={listQuery.isLoading}
               isError={listQuery.isError}
               error={listQuery.error}

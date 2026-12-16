@@ -150,7 +150,7 @@ export function SelectOrganizationPage() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-bg-canvas px-4 py-10">
       <div className="w-full max-w-lg space-y-6">
         <div className="flex items-center justify-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-[#2563eb] text-sm font-bold text-white shadow-xs">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-xs">
             N
           </div>
           <span className="text-lg font-semibold tracking-tight text-text-primary">
