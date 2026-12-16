@@ -121,15 +121,15 @@ Convenciones de KPIs superiores (4 tarjetas):
 
 ## Criterios de aceptación
 
-- [ ] `PLATFORM_ADMIN` mantiene el enlace oculto y el acceso bloqueado en `/dashboard`.
-- [ ] En sesión `MSP`, `/dashboard` consulta `GET /api/dashboard` sin `organizationId` por defecto y muestra 4 KPIs superiores más los bloques `organizations`, `tickets`, `maintenance` y `assets`.
-- [ ] En sesión `MSP`, el selector de cliente sincroniza `?organizationId=` en la URL; `MSP_ADMIN` usa `TargetOrganizationSelector` sobre `/api/organizations` y `MSP_TECHNICIAN` usa `authStore.organizations` sin disparar `GET /api/organizations`.
-- [ ] En sesión `CLIENT`, `/dashboard` no muestra selector de cliente, ignora `?organizationId=` en la URL, oculta el bloque `organizations` y adapta las 4 KPIs superiores.
-- [ ] En `CLIENT_USER`, el bloque de tickets muestra el aviso aclaratorio de que los contadores reflejan sus tickets solicitados.
-- [ ] Los enlaces rápidos navegan con `organizationId` propagado (cuando aplica) y filtros válidos hacia `/assets`, `/tickets` y `/maintenance`; los enlaces hacia `/organizations` solo se renderizan cuando `can(ctx, 'organizations', 'read')` es `true`.
-- [ ] Un `?organizationId=` con formato UUID inválido o respuesta `404` limpia el parámetro de la URL y vuelve a la vista agregada MSP; un fallo `5xx` o de red muestra `Alert` con botón `Reintentar`.
-- [ ] El diseño respeta `doc/ui/references/02-dashboard/dashboard.png` y `doc/ui/visual-guidelines.md` sin gráficos temporales ni métricas fuera de `DashboardResponseDto`.
-- [ ] En `frontend/`, `npm run typecheck`, `npm run lint`, `npm test` y `npm run build` pasan con 0 errores sin cambios en `backend/` ni en `openapi.ts`.
+- [x] `PLATFORM_ADMIN` mantiene el enlace oculto y el acceso bloqueado en `/dashboard`.
+- [x] En sesión `MSP`, `/dashboard` consulta `GET /api/dashboard` sin `organizationId` por defecto y muestra 4 KPIs superiores más los bloques `organizations`, `tickets`, `maintenance` y `assets`.
+- [x] En sesión `MSP`, el selector de cliente sincroniza `?organizationId=` en la URL; `MSP_ADMIN` usa `TargetOrganizationSelector` sobre `/api/organizations` y `MSP_TECHNICIAN` usa `authStore.organizations` sin disparar `GET /api/organizations`.
+- [x] En sesión `CLIENT`, `/dashboard` no muestra selector de cliente, ignora `?organizationId=` en la URL, oculta el bloque `organizations` y adapta las 4 KPIs superiores.
+- [x] En `CLIENT_USER`, el bloque de tickets muestra el aviso aclaratorio de que los contadores reflejan sus tickets solicitados.
+- [x] Los enlaces rápidos navegan con `organizationId` propagado (cuando aplica) y filtros válidos hacia `/assets`, `/tickets` y `/maintenance`; los enlaces hacia `/organizations` solo se renderizan cuando `can(ctx, 'organizations', 'read')` es `true`.
+- [x] Un `?organizationId=` con formato UUID inválido o respuesta `404` limpia el parámetro de la URL y vuelve a la vista agregada MSP; un fallo `5xx` o de red muestra `Alert` con botón `Reintentar`.
+- [x] El diseño respeta `doc/ui/references/02-dashboard/dashboard.png` y `doc/ui/visual-guidelines.md` sin gráficos temporales ni métricas fuera de `DashboardResponseDto`.
+- [x] En `frontend/`, `npm run typecheck`, `npm run lint`, `npm test` y `npm run build` pasan con 0 errores sin cambios en `backend/` ni en `openapi.ts`.
 
 ## Decisiones tomadas y descartadas
 
