@@ -7,7 +7,7 @@ export function LoginPage() {
       {/* Panel izquierdo: formulario de autenticación */}
       <div className="flex flex-col justify-between bg-bg-surface px-6 py-8 sm:px-12 lg:px-16">
         <header className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-[#2563eb] text-sm font-bold text-white shadow-xs">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground shadow-xs">
             N
           </div>
           <span className="text-lg font-semibold tracking-tight text-text-primary">

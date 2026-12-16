@@ -188,7 +188,7 @@ function MaintenanceEditDialogContent({
             <textarea
               id="maintenance-edit-description"
               rows={3}
-              className="border-border bg-bg-surface text-text-primary placeholder:text-text-muted focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+              className="border-border bg-bg-surface text-text-primary placeholder:text-text-secondary focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
               {...register('description')}
             />
             {errors.description && (
@@ -210,7 +210,7 @@ function MaintenanceEditDialogContent({
                 {...register('scheduledAtLocal')}
               />
               {!canEditScheduledAt && (
-                <p className="text-text-muted text-xs">
+                <p className="text-text-secondary text-xs">
                   Solo se puede reprogramar la fecha cuando la tarea está en
                   estado Programada.
                 </p>

@@ -17,8 +17,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { formatOrganizationRole } from '@/features/auth/components/org-selector-list';
 import type { TenantScope } from '@/permissions/permissions';
 import { OrgSwitcher } from './org-switcher';
+
+function getUserInitials(fullName: string | undefined | null): string | null {
+  if (!fullName) {
+    return null;
+  }
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const first = parts.at(0);
+  if (!first) {
+    return null;
+  }
+  if (parts.length === 1) {
+    return first.slice(0, 2).toUpperCase();
+  }
+  const last = parts.at(-1);
+  return `${first.charAt(0)}${last?.charAt(0) ?? ''}`.toUpperCase();
+}
 
 interface AppTopbarProps {
   scope: TenantScope;
@@ -49,8 +66,9 @@ export function AppTopbar({
   onToggleSidebarCollapsed,
   onMobileNavOpenChange,
 }: AppTopbarProps) {
-  const roleLabel =
-    activeOrganization?.role ?? user?.platformRole ?? 'Sin sesión activa';
+  const rawRole = activeOrganization?.role ?? user?.platformRole ?? null;
+  const roleLabel = rawRole ? formatOrganizationRole(rawRole) : 'Sin sesión activa';
+  const initials = getUserInitials(user?.fullName);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-bg-surface px-4">
@@ -104,13 +122,23 @@ export function AppTopbar({
               variant="ghost"
               size="sm"
               aria-label="Menú de usuario"
-              className="gap-2"
+              className="h-10 gap-2.5 px-2"
             >
-              <User className="size-4" aria-hidden="true" />
-              <span className="hidden max-w-[160px] truncate sm:inline">
-                {user?.fullName ?? 'Cuenta'}
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                {initials ?? <User className="size-4" aria-hidden="true" />}
               </span>
-              <ChevronDown className="size-3.5 opacity-70" aria-hidden="true" />
+              <span className="hidden max-w-[160px] flex-col items-start text-left sm:flex">
+                <span className="w-full truncate text-sm leading-tight font-medium text-text-primary">
+                  {user?.fullName ?? 'Cuenta'}
+                </span>
+                <span className="w-full truncate text-[11px] leading-tight text-text-secondary">
+                  {roleLabel}
+                </span>
+              </span>
+              <ChevronDown
+                className="size-3.5 text-text-secondary"
+                aria-hidden="true"
+              />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
@@ -120,9 +148,9 @@ export function AppTopbar({
                   {user?.fullName ?? 'Sesión no iniciada'}
                 </p>
                 <p className="truncate text-xs text-text-secondary">
-                  {user?.email ?? 'Autenticación en SPEC 12'}
+                  {user?.email ?? 'Sin correo registrado'}
                 </p>
-                <p className="font-code text-xs text-text-secondary">
+                <p className="text-xs font-medium text-text-secondary">
                   {roleLabel}
                 </p>
               </div>

@@ -175,7 +175,7 @@ function MaintenanceStatusActionDialogContent({
                 id="maintenance-completion-notes"
                 rows={4}
                 placeholder="Detalle de verificaciones o tareas realizadas..."
-                className="border-border bg-bg-surface text-text-primary placeholder:text-text-muted focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+                className="border-border bg-bg-surface text-text-primary placeholder:text-text-secondary focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
                 {...completeForm.register('completionNotes')}
               />
               {completeForm.formState.errors.completionNotes && (
@@ -211,7 +211,7 @@ function MaintenanceStatusActionDialogContent({
                 id="maintenance-cancellation-reason"
                 rows={4}
                 placeholder="Motivo por el cual se cancela la tarea..."
-                className="border-border bg-bg-surface text-text-primary placeholder:text-text-muted focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
+                className="border-border bg-bg-surface text-text-primary placeholder:text-text-secondary focus-visible:ring-ring w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none"
                 {...cancelForm.register('cancellationReason')}
               />
               {cancelForm.formState.errors.cancellationReason && (

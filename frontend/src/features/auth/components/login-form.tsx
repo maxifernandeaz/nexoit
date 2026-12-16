@@ -341,7 +341,7 @@ export function LoginForm() {
       <Button
         type="submit"
         disabled={isDisabled}
-        className="h-10 w-full bg-[#2563eb] font-medium text-white hover:bg-[#1d4ed8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="h-10 w-full font-medium"
       >
         {loginMutation.isPending
           ? 'Ingresando...'

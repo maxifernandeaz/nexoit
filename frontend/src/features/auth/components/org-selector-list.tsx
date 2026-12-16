@@ -91,10 +91,10 @@ export function OrgSelectorList({
                   aria-busy={isCurrentTarget}
                   className={cn(
                     'group flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-bg-surface px-4 py-3.5 text-left transition-colors',
-                    'hover:border-[#2563eb]/60 hover:bg-bg-subtle/60',
+                    'hover:border-primary/60 hover:bg-bg-subtle/60',
                     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                     'disabled:cursor-not-allowed disabled:opacity-60',
-                    isCurrentTarget && 'border-[#2563eb] bg-bg-subtle/80',
+                    isCurrentTarget && 'border-primary bg-bg-subtle/80',
                   )}
                 >
                   <div className="flex min-w-0 items-start gap-3">
@@ -121,7 +121,7 @@ export function OrgSelectorList({
                   <div className="shrink-0 text-text-secondary group-hover:text-text-primary">
                     {isCurrentTarget ? (
                       <Loader2
-                        className="size-4 animate-spin text-[#2563eb]"
+                        className="size-4 animate-spin text-primary"
                         aria-hidden="true"
                       />
                     ) : (

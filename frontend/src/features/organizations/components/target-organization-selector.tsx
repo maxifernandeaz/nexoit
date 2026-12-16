@@ -26,6 +26,7 @@ export interface TargetOrganizationSelectorProps {
   typeFilter?: OrganizationType;
   emptyLabel?: string;
   autoSelectSingle?: boolean;
+  label?: string | null;
 }
 
 function OrganizationSummary({
@@ -58,6 +59,7 @@ export function TargetOrganizationSelector({
   typeFilter,
   emptyLabel,
   autoSelectSingle = true,
+  label = 'Organización objetivo',
 }: TargetOrganizationSelectorProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -81,9 +83,11 @@ export function TargetOrganizationSelector({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-text-secondary text-xs font-medium">
-        Organización objetivo
-      </span>
+      {label ? (
+        <span className="text-text-secondary text-xs font-medium">
+          {label}
+        </span>
+      ) : null}
 
       {isStatic ? (
         <div
@@ -103,7 +107,7 @@ export function TargetOrganizationSelector({
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
           onClick={() => setPickerOpen(true)}
-          className="justify-between"
+          className="h-auto min-h-9 justify-between py-1.5 text-left"
         >
           {organization ? (
             <OrganizationSummary organization={organization} />

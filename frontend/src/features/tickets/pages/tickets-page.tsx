@@ -8,6 +8,7 @@ import type {
   TicketResponse,
   TicketStatus,
 } from '@/api/generated';
+import { PageHeader } from '@/components/shared/page-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { TargetOrganizationContext } from '@/features/organizations/hooks/use-target-organizations';
@@ -351,15 +352,11 @@ export function TicketsPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-text-primary text-2xl font-bold tracking-tight">
-          Tickets
-        </h1>
-        <p className="text-text-secondary text-sm">
-          Mesa de ayuda, incidentes, seguimiento y notas internas MSP.
-        </p>
-      </header>
+    <section className="space-y-6">
+      <PageHeader
+        title="Tickets"
+        description="Mesa de ayuda, incidentes, seguimiento y notas internas MSP."
+      />
 
       <TicketsToolbar
         isMspSession={clientFilter.isMspSession}
@@ -407,8 +404,8 @@ export function TicketsPage() {
       )}
 
       {isTargetClientSuspended && (
-        <Alert>
-          <AlertTriangleIcon className="size-4" />
+        <Alert variant="warning">
+          <AlertTriangleIcon className="size-4" aria-hidden="true" />
           <AlertTitle>Organización suspendida</AlertTitle>
           <AlertDescription>
             La empresa cliente se encuentra suspendida. Podés consultar sus
@@ -496,6 +493,6 @@ export function TicketsPage() {
           }
         }}
       />
-    </div>
+    </section>
   );
 }

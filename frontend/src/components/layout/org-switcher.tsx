@@ -113,7 +113,7 @@ export function OrgSwitcher({
               </div>
               {isCurrent ? (
                 <Check
-                  className="size-4 shrink-0 text-[#2563eb]"
+                  className="size-4 shrink-0 text-primary"
                   aria-hidden="true"
                 />
               ) : null}
