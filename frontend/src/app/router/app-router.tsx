@@ -5,6 +5,7 @@ import { NotFoundPage } from '@/components/shared/not-found-page';
 import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
 import { AssetsPage } from '@/features/assets/pages/assets-page';
+import { DashboardPage } from '@/features/dashboard/pages/dashboard-page';
 import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { MaintenancePage } from '@/features/maintenance/pages/maintenance-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
@@ -47,11 +48,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.DASHBOARD}
           element={
             <RequirePermission resource="dashboard">
-              <PlaceholderPage
-                title="Dashboard"
-                description="Resumen operativo multi-tenant y métricas clave."
-                routePath={ROUTE_PATHS.DASHBOARD}
-              />
+              <DashboardPage />
             </RequirePermission>
           }
         />

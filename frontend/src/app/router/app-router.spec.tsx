@@ -360,5 +360,25 @@ describe('AppRouter y guards de ruta', () => {
         screen.getByRole('link', { name: 'Volver al inicio' }),
       ).toHaveAttribute('href', ROUTE_PATHS.DASHBOARD);
     });
+
+    it('renderiza DashboardPage en /dashboard para usuario tenant', () => {
+      const mspAdminOrg = makeOrganization('MSP', 'MSP_ADMIN');
+      useAuthStore.setState({
+        status: 'authenticated',
+        accessToken: 'jwt-msp-admin',
+        user: tenantUser,
+        activeOrganization: mspAdminOrg,
+        organizations: [mspAdminOrg],
+      });
+
+      renderAppRouter(['/dashboard']);
+
+      expect(screen.getByTestId('current-location')).toHaveTextContent(
+        '/dashboard',
+      );
+      expect(
+        screen.getByRole('heading', { name: 'Dashboard' }),
+      ).toBeInTheDocument();
+    });
   });
 });
