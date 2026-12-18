@@ -337,7 +337,8 @@ export function AuditLogsTable({
         page={meta?.page ?? page}
         totalPages={totalPages}
         total={total}
-        itemLabel="registros"
+        singularLabel="registro"
+        pluralLabel="registros"
         onPageChange={onPageChange}
       />
     </div>

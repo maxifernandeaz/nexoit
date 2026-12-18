@@ -13,8 +13,10 @@ import type { OrganizationStatus, OrganizationType } from '@/api/generated';
 
 export type TargetOrganizationSelectorValue = Omit<
   TargetOrganizationContext,
-  'status'
+  'status' | 'type' | 'slug'
 > & {
+  slug: string | null;
+  type: OrganizationType | null;
   status: OrganizationStatus | null;
 };
 
@@ -39,7 +41,7 @@ function OrganizationSummary({
       <span className="text-text-primary truncate text-sm font-medium">
         {organization.name}
       </span>
-      <ScopeBadge scope={organization.type} />
+      {organization.type ? <ScopeBadge scope={organization.type} /> : null}
       {organization.status !== null && (
         <Badge
           variant={organization.status === 'ACTIVE' ? 'active' : 'warning'}

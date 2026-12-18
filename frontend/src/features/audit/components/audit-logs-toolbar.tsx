@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SearchIcon } from 'lucide-react';
 import { FilterToolbar } from '@/components/shared/filter-toolbar';
 import { Input } from '@/components/ui/input';
