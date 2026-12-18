@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -137,14 +137,20 @@ describe('AuditLogsPage', () => {
     renderAuditPage('/audit-logs');
 
     expect(screen.getByRole('heading', { name: 'Auditoría' })).toBeInTheDocument();
-    expect(screen.getByText('Organización')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /todas las organizaciones/i })).toBeInTheDocument();
+    const organizationSelector = screen.getByRole('button', {
+      name: /todas las organizaciones/i,
+    });
+    expect(organizationSelector).toHaveAttribute('aria-haspopup', 'dialog');
 
     await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
     const firstCall = vi.mocked(auditApi.listAuditLogs).mock.calls[0]?.[0];
     expect(firstCall).toMatchObject({ page: 1, limit: 20 });
     expect(firstCall?.organizationId).toBeUndefined();
-    expect(screen.getByText('Creación de ticket')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table')).getByText('Ticket creado'),
+      ).toBeInTheDocument(),
+    );
   });
 
   it('sincroniza filtros en URL (action, entityType, entityId) y reinicia page', async () => {
@@ -182,7 +188,9 @@ describe('AuditLogsPage', () => {
 
     renderAuditPage(`/audit-logs?organizationId=${CLIENT_ID}`);
 
-    expect(screen.queryByText('Organización')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /todas las organizaciones/i }),
+    ).not.toBeInTheDocument();
     await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
     const firstCall = vi.mocked(auditApi.listAuditLogs).mock.calls[0]?.[0];
     expect(firstCall?.organizationId).toBeUndefined();
@@ -200,7 +208,11 @@ describe('AuditLogsPage', () => {
     const user = userEvent.setup();
     renderAuditPage('/audit-logs');
 
-    await waitFor(() => expect(screen.getByText('Creación de ticket')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table')).getByText('Ticket creado'),
+      ).toBeInTheDocument(),
+    );
     expect(screen.queryByRole('columnheader', { name: 'IP' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /ver detalle/i }));
@@ -220,7 +232,11 @@ describe('AuditLogsPage', () => {
     const user = userEvent.setup();
     renderAuditPage('/audit-logs');
 
-    await waitFor(() => expect(screen.getByText('Creación de ticket')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table')).getByText('Ticket creado'),
+      ).toBeInTheDocument(),
+    );
     expect(screen.getByRole('columnheader', { name: 'IP' })).toBeInTheDocument();
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
 

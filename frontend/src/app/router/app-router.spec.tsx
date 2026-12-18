@@ -269,6 +269,29 @@ describe('AppRouter y guards de ruta', () => {
       );
     });
 
+    it('MSP_ADMIN permite /audit-logs y /profile por ser una sesión autenticada', () => {
+      const mspAdminOrg = makeOrganization('MSP', 'MSP_ADMIN');
+      useAuthStore.setState({
+        status: 'authenticated',
+        accessToken: 'jwt-msp-admin',
+        user: tenantUser,
+        activeOrganization: mspAdminOrg,
+        organizations: [mspAdminOrg],
+      });
+
+      for (const { path, heading } of [
+        { path: '/audit-logs', heading: 'Auditoría' },
+        { path: '/profile', heading: 'Mi perfil' },
+      ]) {
+        const { unmount } = renderAppRouter([path]);
+        expect(screen.getByTestId('current-location')).toHaveTextContent(path);
+        expect(
+          screen.getByRole('heading', { name: heading }),
+        ).toBeInTheDocument();
+        unmount();
+      }
+    });
+
     it.each<{
       type: 'MSP' | 'CLIENT';
       role: Role;
@@ -296,13 +319,6 @@ describe('AppRouter y guards de ruta', () => {
         allowedPath: '/maintenance',
         allowedHeading: 'Mantenimiento preventivo',
         forbiddenPath: '/audit-logs',
-      },
-      {
-        type: 'MSP',
-        role: 'MSP_ADMIN',
-        allowedPath: '/audit-logs',
-        allowedHeading: 'Auditoría',
-        forbiddenPath: '/profile',
       },
       {
         type: 'CLIENT',
