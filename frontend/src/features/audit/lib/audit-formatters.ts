@@ -72,9 +72,7 @@ export function auditActionBadgeVariant(action: string): AuditBadgeVariant {
   return 'neutral';
 }
 
-export function auditEntityTypeBadgeVariant(
-  _entityType: string,
-): AuditBadgeVariant {
+export function auditEntityTypeBadgeVariant(): AuditBadgeVariant {
   return 'neutral';
 }
 

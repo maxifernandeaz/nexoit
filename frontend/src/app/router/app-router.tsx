@@ -9,6 +9,7 @@ import { DashboardPage } from '@/features/dashboard/pages/dashboard-page';
 import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { MaintenancePage } from '@/features/maintenance/pages/maintenance-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
+import { AuditLogsPage } from '@/features/audit/pages/audit-logs-page';
 import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
 import { TicketsPage } from '@/features/tickets/pages/tickets-page';
 import { UsersPage } from '@/features/users/pages/users-page';
@@ -104,11 +105,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.AUDIT_LOGS}
           element={
             <RequirePermission resource="audit">
-              <PlaceholderPage
-                title="Auditoría"
-                description="Registro inmutable de eventos y trazabilidad."
-                routePath={ROUTE_PATHS.AUDIT_LOGS}
-              />
+              <AuditLogsPage />
             </RequirePermission>
           }
         />

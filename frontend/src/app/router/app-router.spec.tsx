@@ -291,6 +291,20 @@ describe('AppRouter y guards de ruta', () => {
         forbiddenPath: '/users',
       },
       {
+        type: 'MSP',
+        role: 'MSP_TECHNICIAN',
+        allowedPath: '/maintenance',
+        allowedHeading: 'Mantenimiento preventivo',
+        forbiddenPath: '/audit-logs',
+      },
+      {
+        type: 'MSP',
+        role: 'MSP_ADMIN',
+        allowedPath: '/audit-logs',
+        allowedHeading: 'Auditoría',
+        forbiddenPath: '/profile',
+      },
+      {
         type: 'CLIENT',
         role: 'CLIENT_ADMIN',
         allowedPath: '/audit-logs',

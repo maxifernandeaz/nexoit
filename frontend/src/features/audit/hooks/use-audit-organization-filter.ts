@@ -89,9 +89,9 @@ export function useAuditOrganizationFilter(
     detailQuery.isError &&
     (detailErrorStatus === 404 || detailErrorStatus === 403);
 
-  // Probe only when org detail is unavailable (404/403) to tolerate logically deleted
-  // orgs that still have audit history (list 200). When detail resolves OK, no probe:
-  // the real list query (page) is the source of truth for out-of-scope 404 clearing.
+  // Probe when org detail is unavailable (404/403) to tolerate logically deleted
+  // orgs that still have audit history (list 200), or when detail resolved OK to
+  // detect out-of-scope/invalid-for-audit org ids (list 404) as required by SPEC 19.
   const probeListQuery = useAuditLogsList(
     {
       page: 1,
@@ -102,7 +102,7 @@ export function useAuditOrganizationFilter(
     },
     canSelectOrganization &&
       Boolean(selectedOrganizationIdForQuery) &&
-      detailUnavailable,
+      (detailUnavailable || detailQuery.isSuccess),
   );
 
   const probeErrorStatus = isApiError(probeListQuery.error)
@@ -114,16 +114,18 @@ export function useAuditOrganizationFilter(
   const shouldClearOrganizationParam =
     canSelectOrganization &&
     (isRequestedOrganizationIdInvalid ||
-      (Boolean(validRequestedOrganizationId) && detailUnavailable && probeNotFound));
+      (Boolean(validRequestedOrganizationId) &&
+        (detailUnavailable || detailQuery.isSuccess) &&
+        probeNotFound));
 
   const shouldShowInvalidOrganizationNotice =
     canSelectOrganization && isRequestedOrganizationIdInvalid;
 
-  // Out-of-scope notice when detail unavailable and audit list also denies existence in scope.
+  // Out-of-scope notice when audit list denies existence in scope (detail 404 or detail ok).
   const shouldShowOutOfScopeOrganizationNotice =
     canSelectOrganization &&
     Boolean(validRequestedOrganizationId) &&
-    detailUnavailable &&
+    (detailUnavailable || detailQuery.isSuccess) &&
     probeNotFound &&
     !isRequestedOrganizationIdInvalid;
 
@@ -191,12 +193,13 @@ export function useAuditOrganizationFilter(
   const isResolving =
     canSelectOrganization &&
     Boolean(validRequestedOrganizationId) &&
-    (detailQuery.isLoading || (detailUnavailable && probeListQuery.isLoading));
+    (detailQuery.isLoading ||
+      ((detailUnavailable || detailQuery.isSuccess) && probeListQuery.isLoading));
 
   // Fatal errors: detail non-404/403 errors, or probe non-404 errors only when probe is needed.
   const detailFatal = detailQuery.isError && !detailUnavailable;
   const probeFatal =
-    detailUnavailable &&
+    (detailUnavailable || detailQuery.isSuccess) &&
     probeListQuery.isError &&
     !probeNotFound;
 
