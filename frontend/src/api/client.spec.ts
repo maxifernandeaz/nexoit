@@ -1,9 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { AxiosError, AxiosHeaders } from 'axios';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/stores/auth.store';
 import { apiClient } from './client';
+import { refreshSession } from './refresh-manager';
+
+vi.mock('./refresh-manager', () => ({
+  refreshSession: vi.fn(),
+}));
 
 describe('apiClient', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     useAuthStore.setState({
       status: 'unknown',
       sessionEpoch: 0,
@@ -150,5 +157,112 @@ describe('apiClient', () => {
     });
 
     expect(authHeader).toBe('Bearer fresh-current-token');
+  });
+
+  it('omite refreshSession y rechaza directamente ante 401 con "Contraseña actual incorrecta" en PATCH /users/me/password', async () => {
+    useAuthStore.setState({ accessToken: 'valid-token' });
+    const adapter = vi.fn(async (config) => {
+      throw new AxiosError(
+        'Request failed with status code 401',
+        'ERR_BAD_REQUEST',
+        config,
+        {},
+        {
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          config,
+          data: {
+            statusCode: 401,
+            message: 'Contraseña actual incorrecta',
+          },
+        },
+      );
+    });
+
+    await expect(
+      apiClient.patch(
+        '/users/me/password',
+        { currentPassword: 'wrong', newPassword: 'NewPassword123!' },
+        { adapter },
+      ),
+    ).rejects.toMatchObject({
+      status: 401,
+      message: 'Contraseña actual incorrecta',
+    });
+
+    expect(refreshSession).not.toHaveBeenCalled();
+    expect(adapter).toHaveBeenCalledTimes(1);
+  });
+
+  it('ejecuta refreshSession y reintenta una vez ante 401 por token vencido en PATCH /users/me/password', async () => {
+    useAuthStore.setState({ accessToken: 'expired-token' });
+    vi.mocked(refreshSession).mockImplementationOnce(async () => {
+      useAuthStore.setState({ accessToken: 'refreshed-token' });
+      return {
+        accessToken: 'refreshed-token',
+        expiresIn: 900,
+        tokenType: 'Bearer',
+        requiresOrganizationSelection: false,
+        user: {
+          id: 'user-1',
+          email: 'user@nexoit.test',
+          fullName: 'Usuario Prueba',
+          platformRole: null,
+        },
+        activeOrganization: null,
+        organizations: [],
+      };
+    });
+
+    let callCount = 0;
+    const seenAuthHeaders: Array<unknown> = [];
+    const adapter = vi.fn(async (config) => {
+      callCount += 1;
+      seenAuthHeaders.push(config.headers.get('Authorization'));
+
+      if (callCount === 1) {
+        throw new AxiosError(
+          'Request failed with status code 401',
+          'ERR_BAD_REQUEST',
+          config,
+          {},
+          {
+            status: 401,
+            statusText: 'Unauthorized',
+            headers: new AxiosHeaders(),
+            config,
+            data: {
+              statusCode: 401,
+              message: 'Token de acceso inválido o expirado.',
+            },
+          },
+        );
+      }
+
+      return {
+        data: { message: 'Contraseña actualizada correctamente' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    });
+
+    const response = await apiClient.patch<{ message: string }>(
+      '/users/me/password',
+      { currentPassword: 'OldPassword123!', newPassword: 'NewPassword123!' },
+      { adapter },
+    );
+
+    expect(response.data).toEqual({
+      message: 'Contraseña actualizada correctamente',
+    });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(adapter).toHaveBeenCalledTimes(2);
+    expect(seenAuthHeaders).toEqual([
+      'Bearer expired-token',
+      'Bearer refreshed-token',
+    ]);
   });
 });
