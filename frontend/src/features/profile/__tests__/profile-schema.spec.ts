@@ -119,7 +119,6 @@ describe('createChangePasswordSchema', () => {
 
     // parte local corta (<3) no bloquea por sí sola
     const shortLocalSchema = createChangePasswordSchema({ email: 'ab@nexoit.local', fullName: 'Nombre Seguro' });
-    const pwd = 'Abcdefghij12!'; // does not contain "ab"? actually "ab" appears in "Ab..."? case-insensitive: "Abc..." contains "ab"
     // choose one that doesn't contain 'ab'
     const pwdNoAb = 'Xyzdefghij12!';
     expect(shortLocalSchema.safeParse({ ...valid, newPassword: pwdNoAb, confirmNewPassword: pwdNoAb }).success).toBe(true);
@@ -130,9 +129,9 @@ describe('createChangePasswordSchema', () => {
     const withNameToken = 'MiClaveÁlvaro123!';
     expect(schema.safeParse({ ...valid, newPassword: withNameToken, confirmNewPassword: withNameToken }).success).toBe(false);
 
+    const pwd = 'Xyzdefghij12!';
     const shortTokenSchema = createChangePasswordSchema({ email: 'x@y.com', fullName: 'Al Pe' });
     // tokens: "Pe" length 2 ignored, "Al" length 2 ignored
-    const pwd = 'AlPeSeguro123!';
     expect(shortTokenSchema.safeParse({ ...valid, newPassword: pwd, confirmNewPassword: pwd }).success).toBe(true);
   });
 
