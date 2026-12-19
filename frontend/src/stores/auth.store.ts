@@ -22,6 +22,10 @@ export interface AuthState {
   setTransitioningContext: (value: boolean) => void;
   bumpSessionEpoch: () => number;
   clearSession: () => void;
+  updateUserProfile: (
+    profile: Pick<UserSummary, 'id' | 'email' | 'fullName' | 'platformRole'>,
+  ) => void;
+  syncProfileSession: (session: SessionResponse) => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -100,6 +104,52 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       activeOrganization: null,
       organizations: [],
     })),
+
+  updateUserProfile: (profile) =>
+    set((state) => {
+      if (state.status !== 'authenticated' || state.user?.id !== profile.id) {
+        return state;
+      }
+
+      return {
+        user: {
+          ...state.user,
+          id: profile.id,
+          email: profile.email,
+          fullName: profile.fullName,
+          platformRole: state.user.platformRole,
+        },
+      };
+    }),
+
+  syncProfileSession: (session) =>
+    set((state) => {
+      if (state.status !== 'authenticated' || state.user === null) {
+        return state;
+      }
+      if (session.requiresOrganizationSelection) {
+        return state;
+      }
+      if (
+        session.user.id !== state.user.id ||
+        session.user.platformRole !== state.user.platformRole
+      ) {
+        return state;
+      }
+      if (
+        (session.activeOrganization?.id ?? null) !==
+          (state.activeOrganization?.id ?? null) ||
+        (session.activeOrganization?.role ?? null) !==
+          (state.activeOrganization?.role ?? null)
+      ) {
+        return state;
+      }
+
+      return {
+        user: session.user,
+        organizations: session.organizations,
+      };
+    }),
 }));
 
 export function isCurrentSessionEpoch(epoch: number): boolean {

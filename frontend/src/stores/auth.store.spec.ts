@@ -163,7 +163,7 @@ describe('useAuthStore', () => {
     useAuthStore.getState().bumpSessionEpoch();
     epochs.push(useAuthStore.getState().sessionEpoch);
 
-    // clearSession no debe liberar prematuramente un bloqueo activo de transición
+    // clearSession no debe liberar prematuramente un bloqueo activo de transici�n
     useAuthStore.getState().setTransitioningContext(true);
     useAuthStore.getState().clearSession();
     epochs.push(useAuthStore.getState().sessionEpoch);
@@ -181,5 +181,99 @@ describe('useAuthStore', () => {
     }
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it('updateUserProfile actualiza solo el usuario autenticado actual y preserva contexto/sesión', () => {
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
+    const before = useAuthStore.getState();
+
+    useAuthStore.getState().updateUserProfile({
+      id: baseUser.id,
+      email: baseUser.email,
+      fullName: '  Nombre Actualizado  '.trim(),
+      platformRole: 'PLATFORM_ADMIN',
+    });
+
+    const after = useAuthStore.getState();
+    expect(after.user?.fullName).toBe('Nombre Actualizado');
+    expect(after.user?.platformRole).toBeNull();
+    expect(after.accessToken).toBe(before.accessToken);
+    expect(after.status).toBe('authenticated');
+    expect(after.sessionEpoch).toBe(before.sessionEpoch);
+    expect(after.activeOrganization).toEqual(before.activeOrganization);
+    expect(after.organizations).toEqual(before.organizations);
+  });
+
+  it('updateUserProfile no aplica cambios si no está autenticado o el id no coincide', () => {
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
+    const before = useAuthStore.getState();
+
+    useAuthStore.getState().updateUserProfile({
+      id: 'other-user',
+      email: 'other@nexoit.test',
+      fullName: 'Otro',
+      platformRole: null,
+    });
+    expect(useAuthStore.getState()).toEqual(before);
+
+    useAuthStore.getState().clearSession();
+    const cleared = useAuthStore.getState();
+    useAuthStore.getState().updateUserProfile({
+      id: baseUser.id,
+      email: baseUser.email,
+      fullName: 'Nope',
+      platformRole: null,
+    });
+    expect(useAuthStore.getState()).toEqual(cleared);
+  });
+
+  it('syncProfileSession sincroniza user y organizations preservando sesión/contexto activo', () => {
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
+    const before = useAuthStore.getState();
+    const nextOrgs = [clientOrg, mspOrg];
+
+    useAuthStore.getState().syncProfileSession({
+      accessToken: null,
+      expiresIn: null,
+      tokenType: null,
+      requiresOrganizationSelection: false,
+      user: { ...baseUser, fullName: 'Nombre Sync' },
+      activeOrganization: mspOrg,
+      organizations: nextOrgs,
+    });
+
+    const after = useAuthStore.getState();
+    expect(after.user?.fullName).toBe('Nombre Sync');
+    expect(after.organizations).toEqual(nextOrgs);
+    expect(after.status).toBe('authenticated');
+    expect(after.accessToken).toBe('t1');
+    expect(after.expiresIn).toBe(before.expiresIn);
+    expect(after.sessionEpoch).toBe(before.sessionEpoch);
+    expect(after.activeOrganization).toEqual(before.activeOrganization);
+  });
+
+  it('syncProfileSession descarta selección pendiente, usuario distinto, cambio de rol o discrepancia de contexto', () => {
+    useAuthStore.getState().setSession(makeAuthenticatedSession(mspOrg, 't1'));
+    const before = useAuthStore.getState();
+
+    useAuthStore.getState().syncProfileSession(makePendingSession());
+    useAuthStore.getState().syncProfileSession({
+      ...makeAuthenticatedSession(mspOrg, 't1'),
+      user: { ...baseUser, id: 'other-user' },
+    });
+    useAuthStore.getState().syncProfileSession({
+      ...makeAuthenticatedSession(mspOrg, 't1'),
+      user: { ...baseUser, platformRole: 'PLATFORM_ADMIN' },
+    });
+    useAuthStore.getState().syncProfileSession({
+      ...makeAuthenticatedSession(clientOrg, 't1'),
+      activeOrganization: clientOrg,
+    });
+    useAuthStore.getState().syncProfileSession({
+      ...makeAuthenticatedSession(mspOrg, 't1'),
+      activeOrganization: { ...mspOrg, role: 'MSP_TECHNICIAN' },
+    });
+
+    expect(useAuthStore.getState()).toEqual(before);
   });
 });
