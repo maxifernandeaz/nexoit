@@ -158,3 +158,14 @@ export type DashboardMaintenanceByPriority =
 export type GetDashboardQuery = NonNullable<
   operations['DashboardController_getSummary']['parameters']['query']
 >;
+
+// Auditoría (SPEC 19)
+export type AuditLogActorSummary = RawSchemas['AuditLogActorSummaryDto'];
+export type AuditLogOrganizationSummary =
+  RawSchemas['AuditLogOrganizationSummaryDto'];
+export type AuditLogResponse = RawSchemas['AuditLogResponseDto'];
+export type AuditLogListMeta = RawSchemas['AuditLogListMetaDto'];
+export type AuditLogListResponse = RawSchemas['AuditLogListResponseDto'];
+export type ListAuditLogsQuery = NonNullable<
+  operations['AuditController_findAll']['parameters']['query']
+>;
