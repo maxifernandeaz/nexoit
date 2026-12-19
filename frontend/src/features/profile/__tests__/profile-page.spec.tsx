@@ -334,4 +334,104 @@ describe('ProfilePage', () => {
       screen.getByText(/Al menos 12 caracteres y un máximo de 72 bytes UTF-8/),
     ).toBeInTheDocument();
   });
+
+  it('envía solo currentPassword y newPassword al cambiar la contraseña', async () => {
+    const user = userEvent.setup();
+    vi.mocked(profileApi.changePassword).mockRejectedValue({
+      status: 401,
+      message: 'La contraseña actual es incorrecta.',
+      messages: ['La contraseña actual es incorrecta.'],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    } satisfies ApiError);
+
+    renderProfilePage();
+
+    await user.type(screen.getByLabelText('Contraseña actual'), 'OldPassword123!');
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'NewPassword123!');
+    await user.type(
+      screen.getByLabelText('Confirmar nueva contraseña'),
+      'NewPassword123!',
+    );
+    await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+
+    await waitFor(() => {
+      expect(profileApi.changePassword).toHaveBeenCalledWith({
+        currentPassword: 'OldPassword123!',
+        newPassword: 'NewPassword123!',
+      });
+    });
+  });
+
+  it('muestra el texto genérico y la lista completa cuando el backend devuelve varios mensajes 400', async () => {
+    const user = userEvent.setup();
+    const messages = [
+      'Debe tener al menos 12 caracteres.',
+      'Debe incluir al menos 3 de 4 categorías.',
+    ];
+    vi.mocked(profileApi.changePassword).mockRejectedValue({
+      status: 400,
+      message: 'Error de validación',
+      messages,
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    } satisfies ApiError);
+
+    renderProfilePage();
+
+    await user.type(screen.getByLabelText('Contraseña actual'), 'OldPassword123!');
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'NewPassword123!');
+    await user.type(
+      screen.getByLabelText('Confirmar nueva contraseña'),
+      'NewPassword123!',
+    );
+    await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+
+    expect(
+      await screen.findByText('La nueva contraseña no cumple los requisitos:'),
+    ).toBeInTheDocument();
+    for (const message of messages) {
+      expect(
+        screen.getByRole('listitem', { name: expect.stringContaining(message) }),
+      ).toBeInTheDocument();
+    }
+    expect(
+      screen.queryByText('Error de validación'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('muestra directamente el mensaje cuando el backend devuelve un solo mensaje 400', async () => {
+    const user = userEvent.setup();
+    const message = 'La nueva contraseña debe ser distinta a la contraseña actual';
+    vi.mocked(profileApi.changePassword).mockRejectedValue({
+      status: 400,
+      message,
+      messages: [message],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    } satisfies ApiError);
+
+    renderProfilePage();
+
+    await user.type(screen.getByLabelText('Contraseña actual'), 'OldPassword123!');
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'NewPassword123!');
+    await user.type(
+      screen.getByLabelText('Confirmar nueva contraseña'),
+      'NewPassword123!',
+    );
+    await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+
+    expect(
+      await screen.findByText((_, element) =>
+        (element?.textContent ?? '').includes(message),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('La nueva contraseña no cumple los requisitos:'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+  });
 });

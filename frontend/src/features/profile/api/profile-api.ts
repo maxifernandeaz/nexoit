@@ -31,7 +31,10 @@ export const profileApi = {
   ): Promise<ChangePasswordResponse> {
     const response = await apiClient.patch<ChangePasswordResponse>(
       '/users/me/password',
-      payload,
+      {
+        currentPassword: payload.currentPassword,
+        newPassword: payload.newPassword,
+      },
     );
     return response.data;
   },

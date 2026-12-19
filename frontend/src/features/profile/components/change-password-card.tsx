@@ -48,10 +48,16 @@ function formatPasswordError(error: unknown): PasswordErrorPresentation {
   }
 
   if (error.status === 400) {
-    const details = error.messages.length > 1 ? error.messages : [];
+    if (error.messages.length > 1) {
+      return {
+        message: 'La nueva contraseña no cumple los requisitos:',
+        details: error.messages,
+      };
+    }
+
     return {
-      message: error.message || 'La nueva contraseña no cumple los requisitos.',
-      details,
+      message: error.messages[0] || 'La nueva contraseña no cumple los requisitos.',
+      details: [],
     };
   }
 
@@ -114,14 +120,20 @@ export function ChangePasswordCard({ user }: ChangePasswordCardProps) {
 
   const onSubmit = handleSubmit((values) => {
     setServerError(null);
-    changePassword.mutate(values, {
-      onSuccess: () => {
-        reset();
+    changePassword.mutate(
+      {
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
       },
-      onError: (error: unknown) => {
-        setServerError(formatPasswordError(error));
+      {
+        onSuccess: () => {
+          reset();
+        },
+        onError: (error: unknown) => {
+          setServerError(formatPasswordError(error));
+        },
       },
-    });
+    );
   });
 
   return (

@@ -103,4 +103,29 @@ describe('profileApi', () => {
     expect(seenConfig?.url).toBe('/users/me/password');
     expect(JSON.parse(String(seenConfig?.data))).toEqual(payload);
   });
+
+  it('changePassword envía exclusivamente currentPassword y newPassword aunque el payload incluya confirmNewPassword', async () => {
+    let seenConfig: InternalAxiosRequestConfig | undefined;
+    apiClient.defaults.adapter = async (config) => {
+      seenConfig = config;
+      return {
+        data: { message: 'Contraseña actualizada correctamente' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await profileApi.changePassword({
+      currentPassword: 'OldPassword123!',
+      newPassword: 'NewPassword123!',
+      confirmNewPassword: 'NewPassword123!',
+    });
+
+    expect(JSON.parse(String(seenConfig?.data))).toEqual({
+      currentPassword: 'OldPassword123!',
+      newPassword: 'NewPassword123!',
+    });
+  });
 });

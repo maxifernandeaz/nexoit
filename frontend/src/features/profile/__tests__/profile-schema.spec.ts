@@ -124,6 +124,41 @@ describe('createChangePasswordSchema', () => {
     expect(shortLocalSchema.safeParse({ ...valid, newPassword: pwdNoAb, confirmNewPassword: pwdNoAb }).success).toBe(true);
   });
 
+  it('normaliza la comparación con toLowerCase de forma equivalente a toLocaleLowerCase', () => {
+    const emailSchema = createChangePasswordSchema({
+      email: 'USUARIO@NEXOIT.LOCAL',
+      fullName: 'Nombre Seguro',
+    });
+    const withEmail = 'Xusuario@nexoit.local1!';
+    expect('USUARIO@NEXOIT.LOCAL'.toLowerCase()).toBe(
+      'USUARIO@NEXOIT.LOCAL'.toLocaleLowerCase(),
+    );
+    expect(
+      emailSchema.safeParse({
+        ...valid,
+        newPassword: withEmail,
+        confirmNewPassword: withEmail,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('reporta una sola vez el mensaje de correo cuando la contraseña contiene el email completo', () => {
+    const withEmail = 'Xadmin.user@nexoit.local1!';
+    const result = schema.safeParse({
+      ...valid,
+      newPassword: withEmail,
+      confirmNewPassword: withEmail,
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const emailMessages = result.error.issues.filter(
+        (issue) => issue.message === 'La nueva contraseña no debe contener tu correo electrónico.',
+      );
+      expect(emailMessages).toHaveLength(1);
+    }
+  });
+
   it('rechaza tokens del nombre >= 3 e ignora tokens cortos', () => {
     // El token del contexto es "Álvaro" (acentuado); la comparación es case-insensitive con toLocaleLowerCase
     const withNameToken = 'MiClaveÁlvaro123!';

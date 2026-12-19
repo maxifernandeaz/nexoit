@@ -47,7 +47,7 @@ function countPasswordClasses(value: string): number {
 }
 
 function normalizeForContains(value: string): string {
-  return value.toLocaleLowerCase();
+  return value.toLowerCase();
 }
 
 function containsInsensitive(haystack: string, needle: string): boolean {
@@ -111,15 +111,12 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         });
       }
 
-      if (email.length > 0 && containsInsensitive(newPassword, email)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['newPassword'],
-          message: 'La nueva contraseña no debe contener tu correo electrónico.',
-        });
-      }
+      const containsEmail =
+        email.length > 0 && containsInsensitive(newPassword, email);
+      const containsLocalPart =
+        localPart.length >= 3 && containsInsensitive(newPassword, localPart);
 
-      if (localPart.length >= 3 && containsInsensitive(newPassword, localPart)) {
+      if (containsEmail || containsLocalPart) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
