@@ -10,7 +10,7 @@ import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { MaintenancePage } from '@/features/maintenance/pages/maintenance-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
 import { AuditLogsPage } from '@/features/audit/pages/audit-logs-page';
-import { PlaceholderPage } from '@/features/placeholder/placeholder-page';
+import { ProfilePage } from '@/features/profile/pages/profile-page';
 import { TicketsPage } from '@/features/tickets/pages/tickets-page';
 import { UsersPage } from '@/features/users/pages/users-page';
 import {
@@ -113,11 +113,7 @@ export function AppRouter() {
           path={ROUTE_PATHS.PROFILE}
           element={
             <RequirePermission resource="profile">
-              <PlaceholderPage
-                title="Mi perfil"
-                description="Datos de cuenta y preferencias del usuario."
-                routePath={ROUTE_PATHS.PROFILE}
-              />
+              <ProfilePage />
             </RequirePermission>
           }
         />

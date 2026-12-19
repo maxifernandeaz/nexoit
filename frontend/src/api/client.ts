@@ -7,15 +7,42 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
 }
 
-function isAuthEndpoint(url: string | undefined): boolean {
+function normalizeEndpointPath(url: string | undefined): string {
   if (!url) {
-    return false;
+    return '';
   }
   const withoutQuery = url.split('?')[0] ?? '';
-  const normalized = withoutQuery.startsWith('/')
-    ? withoutQuery
-    : `/${withoutQuery}`;
+  return withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+}
+
+function isAuthEndpoint(url: string | undefined): boolean {
+  const normalized = normalizeEndpointPath(url);
+  if (normalized.length === 0) {
+    return false;
+  }
   return normalized === '/auth' || normalized.startsWith('/auth/');
+}
+
+function isIncorrectCurrentPassword401(
+  config: RetryableRequestConfig | undefined,
+  responseData: unknown,
+): boolean {
+  if (!config) {
+    return false;
+  }
+  if ((config.method ?? '').toLowerCase() !== 'patch') {
+    return false;
+  }
+  if (normalizeEndpointPath(config.url) !== '/users/me/password') {
+    return false;
+  }
+  return (
+    typeof responseData === 'object' &&
+    responseData !== null &&
+    'message' in responseData &&
+    (responseData as { message?: unknown }).message ===
+      'Contraseña actual incorrecta'
+  );
 }
 
 export const apiClient = axios.create({
@@ -51,7 +78,8 @@ apiClient.interceptors.response.use(
       if (
         originalConfig &&
         !originalConfig._retry &&
-        !isAuthEndpoint(originalConfig.url)
+        !isAuthEndpoint(originalConfig.url) &&
+        !isIncorrectCurrentPassword401(originalConfig, error.response.data)
       ) {
         originalConfig._retry = true;
 

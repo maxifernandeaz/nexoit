@@ -169,3 +169,8 @@ export type AuditLogListResponse = RawSchemas['AuditLogListResponseDto'];
 export type ListAuditLogsQuery = NonNullable<
   operations['AuditController_findAll']['parameters']['query']
 >;
+
+// Perfil propio (SPEC 20)
+export type UpdateProfileRequest = RawSchemas['UpdateProfileDto'];
+export type UpdateProfileResponse = RawSchemas['UpdateProfileResponseDto'];
+export type ChangePasswordRequest = RawSchemas['ChangePasswordDto'];
