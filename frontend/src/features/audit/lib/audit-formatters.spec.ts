@@ -10,7 +10,9 @@ import {
   isValidAuditEntityType,
   isValidUuidV4,
   isoUtcToDateTimeLocal,
+  normalizeIsoUtcDateTime,
   validateAuditDateRange,
+  validateAuditIsoDateRange,
 } from './audit-formatters';
 
 describe('audit-formatters', () => {
@@ -98,5 +100,35 @@ describe('audit-formatters', () => {
         new Date(ok.to).getTime(),
       );
     }
+  });
+
+  it('normaliza y valida rangos ISO 8601 con zona horaria explícita', () => {
+    expect(normalizeIsoUtcDateTime('2026-12-01T10:00:00-03:00')).toBe(
+      '2026-12-01T13:00:00.000Z',
+    );
+    expect(normalizeIsoUtcDateTime('2026-12-01')).toBeNull();
+    expect(normalizeIsoUtcDateTime('2026-02-30T10:00:00Z')).toBeNull();
+
+    const validIso = validateAuditIsoDateRange(
+      '2026-12-01T13:00:00.000Z',
+      '2026-12-10T13:30:00.000Z',
+    );
+    expect(validIso).toEqual({
+      ok: true,
+      from: '2026-12-01T13:00:00.000Z',
+      to: '2026-12-10T13:30:00.000Z',
+    });
+
+    const invertedIso = validateAuditIsoDateRange(
+      '2026-12-10T13:30:00.000Z',
+      '2026-12-01T13:00:00.000Z',
+    );
+    expect(invertedIso.ok).toBe(false);
+
+    const tooWideIso = validateAuditIsoDateRange(
+      '2026-01-01T00:00:00.000Z',
+      '2026-06-01T00:00:00.000Z',
+    );
+    expect(tooWideIso.ok).toBe(false);
   });
 });

@@ -18,13 +18,13 @@ import { AuditLogsToolbar } from '../components/audit-logs-toolbar';
 import { useAuditLogsList } from '../hooks/use-audit-logs';
 import { useAuditOrganizationFilter } from '../hooks/use-audit-organization-filter';
 import {
-  dateTimeLocalToIsoUtc,
   isValidAuditAction,
   isValidAuditEntityId,
   isValidAuditEntityType,
   isValidUuidV4,
-  isoUtcToDateTimeLocal,
+  normalizeIsoUtcDateTime,
   validateAuditDateRange,
+  validateAuditIsoDateRange,
 } from '../lib/audit-formatters';
 
 function parsePageParam(raw: string | null): number {
@@ -64,12 +64,7 @@ function parseIsoUtcParam(raw: string | null): string {
   if (!value) {
     return '';
   }
-  const local = isoUtcToDateTimeLocal(value);
-  if (!local) {
-    return '';
-  }
-  const roundTrip = dateTimeLocalToIsoUtc(local);
-  return roundTrip ?? '';
+  return normalizeIsoUtcDateTime(value) ?? '';
 }
 
 export function AuditLogsPage() {
@@ -157,22 +152,106 @@ export function AuditLogsPage() {
     });
   }, [orgFilter.canSelectOrganization, rawOrganizationId, updateSearchParams]);
 
+  useEffect(() => {
+    const nextDeletes = new Set<string>();
+
+    const rawAction = searchParams.get('action');
+    if (rawAction !== null && parseActionParam(rawAction) === '') {
+      nextDeletes.add('action');
+    }
+
+    const rawEntityType = searchParams.get('entityType');
+    if (rawEntityType !== null && parseEntityTypeParam(rawEntityType) === '') {
+      nextDeletes.add('entityType');
+    }
+
+    const rawEntityId = searchParams.get('entityId');
+    if (rawEntityId !== null && parseEntityIdParam(rawEntityId) === '') {
+      nextDeletes.add('entityId');
+    }
+
+    const rawActorUserId = searchParams.get('actorUserId');
+    if (rawActorUserId !== null && parseActorUserIdParam(rawActorUserId) === '') {
+      nextDeletes.add('actorUserId');
+    }
+
+    const rawPage = searchParams.get('page');
+    if (rawPage !== null) {
+      const trimmed = rawPage.trim();
+      if (!/^\d+$/.test(trimmed) || Number.parseInt(trimmed, 10) < 1) {
+        nextDeletes.add('page');
+      }
+    }
+
+    const rawFrom = searchParams.get('from');
+    const rawTo = searchParams.get('to');
+    const hasFromParam = rawFrom !== null && rawFrom.trim().length > 0;
+    const hasToParam = rawTo !== null && rawTo.trim().length > 0;
+    const parsedFrom = parseIsoUtcParam(rawFrom);
+    const parsedTo = parseIsoUtcParam(rawTo);
+
+    if (rawFrom !== null && !hasFromParam) {
+      nextDeletes.add('from');
+    }
+    if (rawTo !== null && !hasToParam) {
+      nextDeletes.add('to');
+    }
+    if (hasFromParam && !parsedFrom) {
+      nextDeletes.add('from');
+    }
+    if (hasToParam && !parsedTo) {
+      nextDeletes.add('to');
+    }
+
+    const hasValidFrom = parsedFrom.length > 0;
+    const hasValidTo = parsedTo.length > 0;
+    if (hasValidFrom !== hasValidTo) {
+      if (hasValidFrom) nextDeletes.add('from');
+      if (hasValidTo) nextDeletes.add('to');
+    } else if (hasValidFrom && hasValidTo) {
+      const validation = validateAuditIsoDateRange(parsedFrom, parsedTo);
+      if (!validation.ok) {
+        nextDeletes.add('from');
+        nextDeletes.add('to');
+      }
+    }
+
+    if (nextDeletes.size === 0) {
+      return;
+    }
+
+    updateSearchParams((next) => {
+      for (const key of nextDeletes) {
+        next.delete(key);
+      }
+    });
+  }, [searchParams, updateSearchParams]);
+
   const effectiveDateRange = useMemo(() => {
     if (!from && !to) {
-      return { from: undefined as string | undefined, to: undefined as string | undefined, error: null as string | null };
+      return {
+        from: undefined as string | undefined,
+        to: undefined as string | undefined,
+        error: null as string | null,
+      };
     }
     if ((from && !to) || (!from && to)) {
       return {
         from: undefined,
         to: undefined,
-        error: 'Seleccioná ambas fechas (Desde y Hasta) para filtrar por rango.',
+        error:
+          'El rango de fechas indicado en la URL está incompleto y no se aplicó.',
       };
     }
-    const validation = validateAuditDateRange(from, to);
+    const validation = validateAuditIsoDateRange(from, to);
     if (!validation.ok) {
-      return { from: undefined, to: undefined, error: validation.error ?? 'Rango de fechas inválido.' };
+      return {
+        from: undefined,
+        to: undefined,
+        error: `El rango de fechas indicado en la URL no es válido y no se aplicó. ${validation.error}`,
+      };
     }
-    return { from, to, error: null };
+    return { from: validation.from, to: validation.to, error: null };
   }, [from, to]);
 
   const dateRangeError = dateRangeManualError ?? effectiveDateRange.error;
@@ -358,9 +437,6 @@ export function AuditLogsPage() {
 
   const handleDateRangeChange = useCallback(
     (nextFromLocal: string, nextToLocal: string) => {
-      const nextFrom = nextFromLocal ? dateTimeLocalToIsoUtc(nextFromLocal) : '';
-      const nextTo = nextToLocal ? dateTimeLocalToIsoUtc(nextToLocal) : '';
-
       if (!nextFromLocal && !nextToLocal) {
         setDateRangeManualError(null);
         updateSearchParams((next) => {
@@ -372,25 +448,25 @@ export function AuditLogsPage() {
       }
 
       if (!nextFromLocal || !nextToLocal) {
-        setDateRangeManualError('Seleccioná ambas fechas (Desde y Hasta) para filtrar por rango.');
+        setDateRangeManualError(
+          'Seleccioná ambas fechas (Desde y Hasta) para filtrar por rango. Se mantiene el rango aplicado anteriormente.',
+        );
         return;
       }
 
-      if (!nextFrom || !nextTo) {
-        setDateRangeManualError('Ingresá fechas y horas válidas.');
-        return;
-      }
-
-      const validation = validateAuditDateRange(nextFrom, nextTo);
+      const validation = validateAuditDateRange(nextFromLocal, nextToLocal);
       if (!validation.ok) {
-        setDateRangeManualError(validation.error ?? 'Rango de fechas inválido.');
+        const baseError = validation.error ?? 'Rango de fechas inválido.';
+        setDateRangeManualError(
+          `${baseError} Se mantiene el rango aplicado anteriormente.`,
+        );
         return;
       }
 
       setDateRangeManualError(null);
       updateSearchParams((next) => {
-        next.set('from', nextFrom);
-        next.set('to', nextTo);
+        next.set('from', validation.from);
+        next.set('to', validation.to);
         next.delete('page');
       });
     },
@@ -481,6 +557,8 @@ export function AuditLogsPage() {
         to={to}
         onDateRangeChange={handleDateRangeChange}
         dateRangeError={dateRangeError}
+        appliedFrom={effectiveDateRange.from ?? ''}
+        appliedTo={effectiveDateRange.to ?? ''}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
       />

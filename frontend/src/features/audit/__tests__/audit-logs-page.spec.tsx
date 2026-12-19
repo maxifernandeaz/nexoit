@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -271,5 +271,200 @@ describe('AuditLogsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Todavía no hay registros de auditoría')).toBeInTheDocument();
     });
+  });
+
+  it('aplica un rango válido: actualiza URL con ISO UTC y consulta con from/to', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    renderAuditPage('/audit-logs');
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText('Desde'), {
+      target: { value: '2026-12-01T10:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Hasta'), {
+      target: { value: '2026-12-10T10:30' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search').textContent).toContain('from=');
+      expect(screen.getByTestId('location-search').textContent).toContain('to=');
+    });
+
+    const search = screen.getByTestId('location-search').textContent ?? '';
+    const params = new URLSearchParams(search);
+    const from = params.get('from');
+    const to = params.get('to');
+    expect(from).toMatch(/Z$/);
+    expect(to).toMatch(/Z$/);
+    expect(new Date(from ?? '').getTime()).toBeLessThanOrEqual(
+      new Date(to ?? '').getTime(),
+    );
+
+    await waitFor(() => {
+      const lastCall = vi.mocked(auditApi.listAuditLogs).mock.calls.at(-1)?.[0];
+      expect(lastCall).toMatchObject({ from, to, page: 1, limit: 20 });
+    });
+  });
+
+  it('rango invertido: muestra error y no aplica el rango inválido', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    renderAuditPage('/audit-logs');
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+    vi.mocked(auditApi.listAuditLogs).mockClear();
+
+    fireEvent.change(screen.getByLabelText('Desde'), {
+      target: { value: '2026-12-10T10:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Hasta'), {
+      target: { value: '2026-12-01T10:00' },
+    });
+
+    expect(
+      screen.getByText(/La fecha "Desde" no puede ser posterior a "Hasta"\./),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('location-search').textContent).not.toContain('from=');
+    expect(screen.getByTestId('location-search').textContent).not.toContain('to=');
+    expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  it('rango superior a 90 días: muestra error y no envía el rango inválido', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    renderAuditPage('/audit-logs');
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+    vi.mocked(auditApi.listAuditLogs).mockClear();
+
+    fireEvent.change(screen.getByLabelText('Desde'), {
+      target: { value: '2026-01-01T00:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Hasta'), {
+      target: { value: '2026-06-01T00:00' },
+    });
+
+    expect(
+      screen.getByText(/El rango de fechas no puede superar los 90 días\./),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('location-search').textContent).not.toContain('from=');
+    expect(screen.getByTestId('location-search').textContent).not.toContain('to=');
+    expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  it('rango incompleto: no envía parámetros parciales', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    renderAuditPage('/audit-logs');
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+    vi.mocked(auditApi.listAuditLogs).mockClear();
+
+    fireEvent.change(screen.getByLabelText('Desde'), {
+      target: { value: '2026-12-01T10:00' },
+    });
+
+    expect(
+      screen.getByText(/Seleccioná ambas fechas \(Desde y Hasta\) para filtrar por rango\./),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('location-search').textContent).not.toContain('from=');
+    expect(screen.getByTestId('location-search').textContent).not.toContain('to=');
+    expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  it('de rango válido a inválido: mantiene la consulta aplicada y comunica el estado', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    renderAuditPage('/audit-logs');
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText('Desde'), {
+      target: { value: '2026-12-01T10:00' },
+    });
+    fireEvent.change(screen.getByLabelText('Hasta'), {
+      target: { value: '2026-12-10T10:30' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search').textContent).toContain('from=');
+      expect(screen.getByTestId('location-search').textContent).toContain('to=');
+    });
+
+    const appliedSearch = screen.getByTestId('location-search').textContent ?? '';
+    const appliedParams = new URLSearchParams(appliedSearch);
+    const appliedFrom = appliedParams.get('from');
+    const appliedTo = appliedParams.get('to');
+
+    vi.mocked(auditApi.listAuditLogs).mockClear();
+
+    fireEvent.change(screen.getByLabelText('Hasta'), {
+      target: { value: '2026-11-30T10:30' },
+    });
+
+    expect(
+      screen.getByText(/Se mantiene el rango aplicado anteriormente\./),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Rango aplicado:/)).toBeInTheDocument();
+    expect(screen.queryByText(/sin rango aplicado/)).not.toBeInTheDocument();
+
+    const retainedParams = new URLSearchParams(
+      screen.getByTestId('location-search').textContent ?? '',
+    );
+    expect(retainedParams.get('from')).toBe(appliedFrom);
+    expect(retainedParams.get('to')).toBe(appliedTo);
+    expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
+  });
+
+  it('carga un rango ISO UTC válido desde la URL y lo envía en la consulta', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    const urlFrom = '2026-12-01T13:00:00.000Z';
+    const urlTo = '2026-12-10T13:30:00.000Z';
+
+    renderAuditPage(
+      `/audit-logs?from=${encodeURIComponent(urlFrom)}&to=${encodeURIComponent(urlTo)}`,
+    );
+
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+    const firstCall = vi.mocked(auditApi.listAuditLogs).mock.calls[0]?.[0];
+    expect(firstCall).toMatchObject({
+      from: urlFrom,
+      to: urlTo,
+      page: 1,
+      limit: 20,
+    });
+    expect(screen.queryByText(/Las fechas ingresadas no son válidas/)).not.toBeInTheDocument();
+    expect((screen.getByLabelText('Desde') as HTMLInputElement).value).not.toBe('');
+    expect((screen.getByLabelText('Hasta') as HTMLInputElement).value).not.toBe('');
+  });
+
+  it('limpia de la URL un rango de fechas inválido o incompleto sin enviarlo', async () => {
+    mockMspAdminSession();
+    vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
+    vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
+
+    renderAuditPage(
+      '/audit-logs?from=2026-12-10T13%3A30%3A00.000Z&to=2026-12-01T13%3A00%3A00.000Z',
+    );
+
+    await waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).not.toContain('from=');
+      expect(search).not.toContain('to=');
+    });
+    await waitFor(() => expect(auditApi.listAuditLogs).toHaveBeenCalled());
+    const call = vi.mocked(auditApi.listAuditLogs).mock.calls[0]?.[0];
+    expect(call?.from).toBeUndefined();
+    expect(call?.to).toBeUndefined();
   });
 });

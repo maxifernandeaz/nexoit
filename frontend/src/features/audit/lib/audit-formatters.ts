@@ -22,6 +22,9 @@ export type AuditBadgeVariant =
 const DATE_TIME_LOCAL_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
+const ISO_WITH_TZ_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -178,38 +181,67 @@ export function dateTimeLocalToIsoUtc(localValue: string): string | null {
   return parsed.toISOString();
 }
 
+/**
+ * Valida y normaliza un timestamp ISO 8601 estricto con hora y zona horaria
+ * explícita (`Z` o `±HH:MM`) a ISO UTC (`...Z`).
+ */
+export function normalizeIsoUtcDateTime(
+  value: string | null | undefined,
+): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  const match = ISO_WITH_TZ_REGEX.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hours = Number(match[4]);
+  const minutes = Number(match[5]);
+  const seconds = match[6] ? Number(match[6]) : 0;
+
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hours > 23 ||
+    minutes > 59 ||
+    seconds > 59
+  ) {
+    return null;
+  }
+
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    calendarCheck.getUTCFullYear() !== year ||
+    calendarCheck.getUTCMonth() !== month - 1 ||
+    calendarCheck.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed.toISOString();
+}
+
 export type AuditDateRangeValidationResult =
   | { ok: true; from: string; to: string }
   | { ok: false; error: string };
 
-export function validateAuditDateRange(
-  fromLocal: string,
-  toLocal: string,
+function validateNormalizedIsoBounds(
+  fromIso: string,
+  toIso: string,
 ): AuditDateRangeValidationResult {
-  const trimmedFrom = fromLocal.trim();
-  const trimmedTo = toLocal.trim();
-
-  if (!trimmedFrom && !trimmedTo) {
-    return { ok: true, from: '', to: '' };
-  }
-
-  if (!trimmedFrom || !trimmedTo) {
-    return {
-      ok: false,
-      error: 'Para filtrar por fecha debés completar "Desde" y "Hasta".',
-    };
-  }
-
-  const fromIso = dateTimeLocalToIsoUtc(trimmedFrom);
-  const toIso = dateTimeLocalToIsoUtc(trimmedTo);
-
-  if (!fromIso || !toIso) {
-    return {
-      ok: false,
-      error: 'Las fechas ingresadas no son válidas.',
-    };
-  }
-
   const fromMs = new Date(fromIso).getTime();
   const toMs = new Date(toIso).getTime();
 
@@ -228,4 +260,58 @@ export function validateAuditDateRange(
   }
 
   return { ok: true, from: fromIso, to: toIso };
+}
+
+function validateAuditDateRangeWithParser(
+  fromValue: string,
+  toValue: string,
+  parseToIso: (value: string) => string | null,
+): AuditDateRangeValidationResult {
+  const trimmedFrom = fromValue.trim();
+  const trimmedTo = toValue.trim();
+
+  if (!trimmedFrom && !trimmedTo) {
+    return { ok: true, from: '', to: '' };
+  }
+
+  if (!trimmedFrom || !trimmedTo) {
+    return {
+      ok: false,
+      error: 'Para filtrar por fecha debés completar "Desde" y "Hasta".',
+    };
+  }
+
+  const fromIso = parseToIso(trimmedFrom);
+  const toIso = parseToIso(trimmedTo);
+
+  if (!fromIso || !toIso) {
+    return {
+      ok: false,
+      error: 'Las fechas ingresadas no son válidas.',
+    };
+  }
+
+  return validateNormalizedIsoBounds(fromIso, toIso);
+}
+
+export function validateAuditDateRange(
+  fromLocal: string,
+  toLocal: string,
+): AuditDateRangeValidationResult {
+  return validateAuditDateRangeWithParser(
+    fromLocal,
+    toLocal,
+    dateTimeLocalToIsoUtc,
+  );
+}
+
+export function validateAuditIsoDateRange(
+  fromIso: string,
+  toIso: string,
+): AuditDateRangeValidationResult {
+  return validateAuditDateRangeWithParser(
+    fromIso,
+    toIso,
+    normalizeIsoUtcDateTime,
+  );
 }

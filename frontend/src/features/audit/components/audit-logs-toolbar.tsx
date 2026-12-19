@@ -41,6 +41,8 @@ export interface AuditLogsToolbarProps {
   to: string;
   onDateRangeChange: (from: string, to: string) => void;
   dateRangeError: string | null;
+  appliedFrom: string;
+  appliedTo: string;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
 }
@@ -65,6 +67,8 @@ export function AuditLogsToolbar({
   to,
   onDateRangeChange,
   dateRangeError,
+  appliedFrom,
+  appliedTo,
   hasActiveFilters,
   onResetFilters,
 }: AuditLogsToolbarProps) {
@@ -128,8 +132,19 @@ export function AuditLogsToolbar({
 
   const showOrganizationSelector = isMspSession && isMspAdmin;
 
-  const actionIsKnown = action === '' || AUDIT_ACTION_GROUPS.some((g) => g.actions.includes(action as never));
-  const entityTypeIsKnown = entityType === '' || AUDIT_ENTITY_TYPES.includes(entityType as never);
+  const actionIsKnown =
+    action === '' || AUDIT_ACTION_GROUPS.some((g) => g.actions.includes(action as never));
+  const entityTypeIsKnown =
+    entityType === '' || AUDIT_ENTITY_TYPES.includes(entityType as never);
+
+  const hasDateRangeChanged =
+    fromLocal !== isoUtcToDateTimeLocal(appliedFrom) ||
+    toLocal !== isoUtcToDateTimeLocal(appliedTo);
+  const hasPendingDateRange = !dateRangeError && hasDateRangeChanged;
+  const appliedRangeLabel =
+    appliedFrom && appliedTo
+      ? `${isoUtcToDateTimeLocal(appliedFrom)} a ${isoUtcToDateTimeLocal(appliedTo)}`
+      : 'sin rango aplicado';
 
   return (
     <FilterToolbar
@@ -137,16 +152,26 @@ export function AuditLogsToolbar({
       onResetFilters={onResetFilters}
       footer={
         <div className="flex flex-col gap-3">
-          {(dateRangeError || entityIdError || actorUserIdError) && (
+          {(dateRangeError || entityIdError || actorUserIdError || hasPendingDateRange || (dateRangeError && hasDateRangeChanged)) && (
             <div className="space-y-1" aria-live="polite">
               {dateRangeError ? (
-                <p className="text-danger text-xs">{dateRangeError}</p>
+                <p id="audit-date-range-error" className="text-danger text-xs">{dateRangeError}</p>
+              ) : null}
+              {hasPendingDateRange ? (
+                <p className="text-text-secondary text-xs">
+                  Cambio de fechas pendiente de aplicar. Rango aplicado: {appliedRangeLabel}.
+                </p>
+              ) : null}
+              {dateRangeError && hasDateRangeChanged ? (
+                <p className="text-text-secondary text-xs">
+                  Rango aplicado: {appliedRangeLabel}.
+                </p>
               ) : null}
               {entityIdError ? (
-                <p className="text-danger text-xs">{entityIdError}</p>
+                <p id="audit-entity-id-error" className="text-danger text-xs">{entityIdError}</p>
               ) : null}
               {actorUserIdError ? (
-                <p className="text-danger text-xs">{actorUserIdError}</p>
+                <p id="audit-actor-id-error" className="text-danger text-xs">{actorUserIdError}</p>
               ) : null}
             </div>
           )}
@@ -333,6 +358,8 @@ export function AuditLogsToolbar({
             setFromLocal(next);
             onDateRangeChange(next, toLocal);
           }}
+          aria-invalid={dateRangeError ? true : undefined}
+          aria-describedby={dateRangeError ? 'audit-date-range-error' : undefined}
         />
       </div>
 
@@ -349,6 +376,8 @@ export function AuditLogsToolbar({
             setToLocal(next);
             onDateRangeChange(fromLocal, next);
           }}
+          aria-invalid={dateRangeError ? true : undefined}
+          aria-describedby={dateRangeError ? 'audit-date-range-error' : undefined}
         />
       </div>
     </FilterToolbar>
