@@ -1,13 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { OrganizationOption, Role, UserSummary } from '@/api/generated';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  OrganizationOption,
+  Role,
+  SessionResponse,
+  UserSummary,
+} from '@/api/generated';
+import { profileApi } from '@/features/profile/api/profile-api';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUiStore } from '@/stores/ui.store';
 import { AppRouter } from './app-router';
 import { sanitizeRedirectPath } from './route-access';
 import { ROUTE_PATHS } from './route-paths';
+
+vi.mock('@/features/profile/api/profile-api', () => ({
+  profileApi: {
+    getProfileSession: vi.fn(),
+    updateProfile: vi.fn(),
+    changePassword: vi.fn(),
+  },
+}));
 
 const platformUser: UserSummary = {
   id: 'user-platform-1',
@@ -66,6 +80,18 @@ function renderAppRouter(initialEntries: string[]) {
 
 describe('AppRouter y guards de ruta', () => {
   beforeEach(() => {
+    const pendingSelectionSession: SessionResponse = {
+      accessToken: null,
+      expiresIn: null,
+      tokenType: null,
+      requiresOrganizationSelection: true,
+      user: platformUser,
+      activeOrganization: null,
+      organizations: [],
+    };
+    vi.mocked(profileApi.getProfileSession).mockResolvedValue(
+      pendingSelectionSession,
+    );
     useUiStore.setState({
       sidebarCollapsed: false,
       mobileNavOpen: false,
@@ -288,6 +314,12 @@ describe('AppRouter y guards de ruta', () => {
         expect(
           screen.getByRole('heading', { name: heading }),
         ).toBeInTheDocument();
+        if (path === ROUTE_PATHS.PROFILE) {
+          expect(screen.getByText('Datos personales')).toBeInTheDocument();
+          expect(
+            screen.queryByText('Módulo en construcción'),
+          ).not.toBeInTheDocument();
+        }
         unmount();
       }
     });
@@ -360,6 +392,12 @@ describe('AppRouter y guards de ruta', () => {
         expect(
           screen.getByRole('heading', { name: allowedHeading }),
         ).toBeInTheDocument();
+        if (allowedPath === ROUTE_PATHS.PROFILE) {
+          expect(screen.getByText('Datos personales')).toBeInTheDocument();
+          expect(
+            screen.queryByText('Módulo en construcción'),
+          ).not.toBeInTheDocument();
+        }
         unmount();
 
         renderAppRouter([forbiddenPath]);
