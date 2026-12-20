@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -120,6 +126,26 @@ function renderProfilePage() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+async function findPasswordErrorAlert(): Promise<HTMLElement> {
+  let errorAlert: HTMLElement | undefined;
+
+  await waitFor(() => {
+    const alerts = screen.getAllByRole('alert');
+    errorAlert = alerts.find(
+      (alert) =>
+        within(alert).queryByText('Se cerrarán todas tus sesiones activas') ===
+        null,
+    );
+    expect(errorAlert).toBeDefined();
+  });
+
+  if (!errorAlert) {
+    throw new Error('No se encontró el bloque de errores de contraseña.');
+  }
+
+  return errorAlert;
 }
 
 describe('ProfilePage', () => {
@@ -389,14 +415,18 @@ describe('ProfilePage', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
 
+    const errorBlock = await findPasswordErrorAlert();
     expect(
-      await screen.findByText('La nueva contraseña no cumple los requisitos:'),
+      within(errorBlock).getByText(
+        'La nueva contraseña no cumple los requisitos:',
+      ),
     ).toBeInTheDocument();
-    for (const message of messages) {
-      expect(
-        screen.getByRole('listitem', { name: expect.stringContaining(message) }),
-      ).toBeInTheDocument();
-    }
+    expect(
+      within(errorBlock).getByText('Debe tener al menos 12 caracteres.'),
+    ).toBeInTheDocument();
+    expect(
+      within(errorBlock).getByText('Debe incluir al menos 3 de 4 categorías.'),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText('Error de validación'),
     ).not.toBeInTheDocument();
@@ -424,14 +454,15 @@ describe('ProfilePage', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
 
+    const errorBlock = await findPasswordErrorAlert();
     expect(
-      await screen.findByText((_, element) =>
-        (element?.textContent ?? '').includes(message),
+      within(errorBlock).getByText(
+        'La nueva contraseña debe ser distinta a la contraseña actual',
       ),
     ).toBeInTheDocument();
     expect(
       screen.queryByText('La nueva contraseña no cumple los requisitos:'),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(within(errorBlock).queryByRole('listitem')).not.toBeInTheDocument();
   });
 });

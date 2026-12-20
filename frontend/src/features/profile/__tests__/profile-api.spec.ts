@@ -4,6 +4,7 @@ import { apiClient } from '@/api/client';
 import { authApi } from '@/features/auth/api/auth-api';
 import type { SessionResponse } from '@/api/generated';
 import { profileApi } from '../api/profile-api';
+import type { ChangePasswordFormValues } from '../schemas/profile-schema';
 
 vi.mock('@/features/auth/api/auth-api', () => ({
   authApi: {
@@ -117,11 +118,13 @@ describe('profileApi', () => {
       };
     };
 
-    await profileApi.changePassword({
+    const formValues: ChangePasswordFormValues = {
       currentPassword: 'OldPassword123!',
       newPassword: 'NewPassword123!',
       confirmNewPassword: 'NewPassword123!',
-    });
+    };
+
+    await profileApi.changePassword(formValues);
 
     expect(JSON.parse(String(seenConfig?.data))).toEqual({
       currentPassword: 'OldPassword123!',
