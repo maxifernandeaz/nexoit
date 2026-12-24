@@ -34,12 +34,16 @@ export function createMaskedOutput(
         typeof chunk === 'string' ? Buffer.from(chunk, encoding) : chunk;
       base.write(value, callback);
     },
-  }) as MaskedOutput;
+  }) as unknown as MaskedOutput;
 
   masked.isTTY = base.isTTY;
   masked.mute = false;
 
-  const originalWrite = masked.write.bind(masked);
+  const originalWrite = masked.write.bind(masked) as (
+    chunk: unknown,
+    encoding?: unknown,
+    callback?: unknown,
+  ) => boolean;
   masked.write = ((
     chunk: Buffer | string,
     encoding?: BufferEncoding | ((error?: Error | null) => void),
@@ -53,7 +57,7 @@ export function createMaskedOutput(
       }
       return true;
     }
-    return originalWrite(chunk, encoding as never, callback as never);
+    return originalWrite(chunk, encoding, callback);
   }) as typeof masked.write;
 
   return masked;
