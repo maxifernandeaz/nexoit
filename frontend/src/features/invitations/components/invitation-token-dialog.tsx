@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { CopyIcon } from 'lucide-react';
+import { CopyIcon, Link2Icon } from 'lucide-react';
 import { toast } from 'sonner';
+import { ROUTE_PATHS } from '@/app/router/route-paths';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,7 +28,11 @@ export function InvitationTokenDialog({
 }: InvitationTokenDialogProps) {
   const [copying, setCopying] = useState(false);
 
-  const handleCopy = async () => {
+  const invitationLink = token
+    ? `${window.location.origin}${ROUTE_PATHS.INVITATIONS_ACCEPT}#token=${token}`
+    : '';
+
+  const handleCopyToken = async () => {
     if (!token) {
       return;
     }
@@ -43,13 +48,30 @@ export function InvitationTokenDialog({
     }
   };
 
+  const handleCopyLink = async () => {
+    if (!invitationLink) {
+      return;
+    }
+
+    try {
+      setCopying(true);
+      await navigator.clipboard.writeText(invitationLink);
+      toast.success('Enlace copiado');
+    } catch {
+      toast.error('No se pudo copiar el enlace');
+    } finally {
+      setCopying(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Invitación creada</DialogTitle>
           <DialogDescription>
-            Compartí este token de forma segura con la persona invitada.
+            Compartí este enlace o token de forma segura con la persona
+            invitada.
           </DialogDescription>
         </DialogHeader>
 
@@ -76,14 +98,23 @@ export function InvitationTokenDialog({
               size="icon"
               disabled={!token || copying}
               aria-label="Copiar token"
-              onClick={handleCopy}
+              onClick={handleCopyToken}
             >
               <CopyIcon className="size-4" />
             </Button>
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!token || copying}
+            onClick={handleCopyLink}
+          >
+            <Link2Icon className="size-4" aria-hidden="true" />
+            Copiar enlace
+          </Button>
           <Button type="button" onClick={() => onOpenChange(false)}>
             Cerrar
           </Button>
