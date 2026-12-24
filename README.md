@@ -66,6 +66,29 @@ El backend queda disponible en `http://localhost:3000`, la comprobación de salu
 
 ---
 
+## Crear el primer administrador de plataforma (bootstrap)
+
+En una instalación nueva, antes de usar la aplicación, hay que crear el primer usuario con rol `PLATFORM_ADMIN`. El comando es interactivo (pide correo, nombre completo, contraseña y confirmación; la contraseña no se muestra al escribirla) y se ejecuta contra la base configurada en `backend/.env`.
+
+Requisitos previos:
+- PostgreSQL levantado y migraciones aplicadas (`npm run migration:run`).
+- `backend/.env` con `DATABASE_URL` apuntando a la base correcta y `JWT_ACCESS_SECRET` válido (32 bytes o más). No se necesita `CORS_ORIGIN` para este comando.
+- Ejecutarlo en una terminal interactiva (no por pipe). Se corre después de compilar el backend.
+
+Pasos:
+
+```bash
+cd backend
+npm run build
+npm run admin:create
+```
+
+Notas:
+- Si ya existe un administrador de plataforma activo, el comando aborta sin pedir datos.
+- Si el correo ya está registrado, el comando aborta sin modificar ese usuario.
+- Para verificar a qué base apunta, revisá `DATABASE_URL` en `backend/.env` antes de ejecutar.
+
+---
 ## Variables de entorno
 
 El backend se configura mediante variables de entorno cargadas desde `backend/.env`.
@@ -649,12 +672,6 @@ El frontend es un proyecto Node independiente ubicado en `frontend/` (sin npm wo
    ```
 
 El frontend queda disponible en `http://localhost:5173`. Vite redirige automáticamente las peticiones `/api` hacia `http://localhost:3000` (`changeOrigin: false`).
-
-### Variables de entorno del frontend
-
-Configuradas en `frontend/.env` (valores base en `frontend/.env.example`):
-
-| Variable | Valor por defecto (`frontend/.env.example`) | Propósito |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `/api` | Prefijo base usado por `authClient` y `apiClient` para comunicarse con el backend a través del proxy `/api`. |
 | `VITE_OPENAPI_URL` | `http://localhost:3000/api/docs-json` | URL del documento OpenAPI de Swagger consumida por `npm run api:types` para regenerar `src/api/generated/openapi.ts`. |
@@ -687,3 +704,4 @@ Todos los comandos se ejecutan desde `frontend/`:
 - **SPEC 18 (Dashboard operativo en el frontend):** incluye la ruta operativa `/dashboard` (`DashboardPage`) sobre `GET /api/dashboard`, con vista agregada o filtrada por cliente en MSP sincronizada con `?organizationId=` (sin disparar `GET /api/organizations` para `MSP_TECHNICIAN` y recuperando ante UUID inválido o `404`), 4 KPIs superiores adaptadas al ámbito (`MSP` agregado vs `CLIENT`/filtrado), desgloses con barras proporcionales y enlaces rápidos filtrados según RBAC, aviso contextual en organizaciones `SUSPENDED` y nota aclaratoria en `CLIENT_USER`.
 - **SPEC 21 (Aceptación pública de invitaciones en el frontend):** incluye la ruta pública `/invitations/accept` (`InvitationAcceptPage`) sobre `POST /api/invitations/preview` y `POST /api/invitations/accept`, lectura de token por fragmento `#token=` o pegado manual sin persistencia en storage, formularios diferenciados para cuenta nueva (con política de contraseñas compartida en `lib/password-policy.ts`) y cuenta existente, aviso no bloqueante ante sesión abierta con otro email, cierre de sesión previo al login cuando corresponde (`useLogout`), y botón «Copiar enlace» en `InvitationTokenDialog`.
 - **Módulos pendientes en el frontend:** aún **no** están implementados los módulos de Auditoría (`/audit-logs`) y Perfil (`/profile`).
+
