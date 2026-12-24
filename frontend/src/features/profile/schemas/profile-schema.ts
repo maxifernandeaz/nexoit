@@ -1,9 +1,14 @@
 import { z } from 'zod';
-
-const FULL_NAME_MIN = 2;
-const FULL_NAME_MAX = 120;
-const CONTROL_CHARS_RE = /^[^\p{Cc}]+$/u;
-const NAME_TOKEN_SPLIT_RE = /[\s,.-]+/;
+import {
+  CONTROL_CHARS_RE,
+  FULL_NAME_MAX,
+  FULL_NAME_MIN,
+  hasMinPasswordClasses,
+  hasMinPasswordLength,
+  isWithinPasswordMaxBytes,
+  passwordContainsEmail,
+  passwordContainsName,
+} from '@/lib/password-policy';
 
 export interface ChangePasswordSchemaContext {
   email: string;
@@ -29,44 +34,7 @@ export const updateProfileSchema = z.object({
     .regex(CONTROL_CHARS_RE, 'El nombre completo contiene caracteres inválidos.'),
 });
 
-function codePointLength(value: string): number {
-  return Array.from(value).length;
-}
-
-function utf8ByteLength(value: string): number {
-  return new TextEncoder().encode(value).length;
-}
-
-function countPasswordClasses(value: string): number {
-  let count = 0;
-  if (/\p{Lu}/u.test(value)) count += 1;
-  if (/\p{Ll}/u.test(value)) count += 1;
-  if (/\p{Nd}/u.test(value)) count += 1;
-  if (/[^\p{L}\p{N}]/u.test(value)) count += 1;
-  return count;
-}
-
-function normalizeForContains(value: string): string {
-  return value.toLowerCase();
-}
-
-function containsInsensitive(haystack: string, needle: string): boolean {
-  if (needle.length === 0) return false;
-  return normalizeForContains(haystack).includes(normalizeForContains(needle));
-}
-
-function getNameTokens(fullName: string): string[] {
-  return fullName
-    .trim()
-    .split(NAME_TOKEN_SPLIT_RE)
-    .map((token) => token.trim())
-    .filter((token) => token.length >= 3);
-}
-
 export function createChangePasswordSchema(context: ChangePasswordSchemaContext) {
-  const email = context.email.trim();
-  const localPart = email.split('@')[0] ?? '';
-
   return z
     .object({
       currentPassword: z
@@ -78,7 +46,7 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
     .superRefine((values, ctx) => {
       const { currentPassword, newPassword, confirmNewPassword } = values;
 
-      if (codePointLength(newPassword) < 12) {
+      if (!hasMinPasswordLength(newPassword)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
@@ -86,7 +54,7 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         });
       }
 
-      if (utf8ByteLength(newPassword) > 72) {
+      if (!isWithinPasswordMaxBytes(newPassword)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
@@ -94,7 +62,7 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         });
       }
 
-      if (countPasswordClasses(newPassword) < 3) {
+      if (!hasMinPasswordClasses(newPassword)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
@@ -111,12 +79,7 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         });
       }
 
-      const containsEmail =
-        email.length > 0 && containsInsensitive(newPassword, email);
-      const containsLocalPart =
-        localPart.length >= 3 && containsInsensitive(newPassword, localPart);
-
-      if (containsEmail || containsLocalPart) {
+      if (passwordContainsEmail(newPassword, context.email)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
@@ -124,15 +87,12 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         });
       }
 
-      for (const token of getNameTokens(context.fullName)) {
-        if (containsInsensitive(newPassword, token)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['newPassword'],
-            message: 'La nueva contraseña no debe contener tu nombre.',
-          });
-          break;
-        }
+      if (passwordContainsName(newPassword, context.fullName)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['newPassword'],
+          message: 'La nueva contraseña no debe contener tu nombre.',
+        });
       }
 
       if (confirmNewPassword !== newPassword) {
