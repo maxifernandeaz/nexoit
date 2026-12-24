@@ -1,6 +1,6 @@
 # SPEC 21 — Aceptación pública de invitaciones (`/invitations/accept`)
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 05, SPEC 11, SPEC 12, SPEC 14, SPEC 20
 > **Fecha:** 2026-12-23
 > **Objetivo:** Permitir que una persona invitada acepte su invitación desde el frontend y quede en condiciones de iniciar sesión.
@@ -164,30 +164,30 @@ Cada paso deja el sistema funcionando y se puede commitear solo.
 
 ## Criterios de aceptación
 
-- [ ] AC-01: Un invitado sin cuenta abre el enlace, crea su cuenta e inicia sesión.
-- [ ] AC-02: Un usuario existente acepta con su contraseña actual y ve la nueva organización al iniciar sesión.
-- [ ] AC-03: En una carga sin sesión, con el arranque real de la aplicación, `preview` llega al estado Válida.
-- [ ] AC-04: Un `401` de `accept` muestra el error sin disparar `/auth/refresh` ni redirigir.
-- [ ] AC-05: Con el arranque resuelto, la ruta funciona sin sesión, autenticado y con selección de organización pendiente.
-- [ ] AC-06: Con una sesión de otro email se ve el aviso y se puede aceptar.
-- [ ] AC-07: Con sesión abierta, el botón de éxito ejecuta `useLogout` y lleva a `/login`.
-- [ ] AC-08: Un logout en otra pestaña no saca al usuario de la ruta, con o sin barra final.
-- [ ] AC-09: El token desaparece de la URL y no queda en almacenamiento del navegador.
-- [ ] AC-10: Bajo `StrictMode`, el token del enlace llega a `preview` y genera un solo pedido.
-- [ ] AC-11: Sin fragmento, se puede pegar el token y continuar.
-- [ ] AC-12: Tras un token inválido o un `404`, se puede ingresar otro token.
-- [ ] AC-13: Un token con formato inválido no genera llamadas al backend.
-- [ ] AC-14: El `404` no distingue la causa.
-- [ ] AC-15: Un `400` muestra los mensajes del backend y conserva el formulario.
-- [ ] AC-16: Si la cuenta se creó después de `preview`, un `401` o `409` cambia al formulario de cuenta existente.
-- [ ] AC-17: Un `429` muestra la espera, o el mensaje genérico si no hay `Retry-After`.
-- [ ] AC-18: Un `5xx` o timeout en `preview` permite reintentar.
-- [ ] AC-19: El formulario no permite doble envío.
-- [ ] AC-20: Ante un timeout o `5xx` de `accept`, no hay reintento automático.
-- [ ] AC-21: Un `404` al reintentar `accept` sugiere iniciar sesión.
-- [ ] AC-22: Los tests de perfil de SPEC 20 pasan sin cambios en sus expectativas.
-- [ ] AC-23: El diálogo permite copiar el token y el enlace.
-- [ ] AC-24: En `frontend/`, `npm run typecheck`, `lint`, `test` y `build` terminan sin errores.
+- [x] AC-01: Un invitado sin cuenta abre el enlace, crea su cuenta e inicia sesión.
+- [x] AC-02: Un usuario existente acepta con su contraseña actual y ve la nueva organización al iniciar sesión.
+- [x] AC-03: En una carga sin sesión, con el arranque real de la aplicación, `preview` llega al estado Válida.
+- [x] AC-04: Un `401` de `accept` muestra el error sin disparar `/auth/refresh` ni redirigir.
+- [x] AC-05: Con el arranque resuelto, la ruta funciona sin sesión, autenticado y con selección de organización pendiente.
+- [x] AC-06: Con una sesión de otro email se ve el aviso y se puede aceptar.
+- [x] AC-07: Con sesión abierta, el botón de éxito ejecuta `useLogout` y lleva a `/login`.
+- [x] AC-08: Un logout en otra pestaña no saca al usuario de la ruta, con o sin barra final.
+- [x] AC-09: El token desaparece de la URL y no queda en almacenamiento del navegador.
+- [x] AC-10: Bajo `StrictMode`, el token del enlace llega a `preview` y genera un solo pedido.
+- [x] AC-11: Sin fragmento, se puede pegar el token y continuar.
+- [x] AC-12: Tras un token inválido o un `404`, se puede ingresar otro token.
+- [x] AC-13: Un token con formato inválido no genera llamadas al backend.
+- [x] AC-14: El `404` no distingue la causa.
+- [x] AC-15: Un `400` muestra los mensajes del backend y conserva el formulario.
+- [x] AC-16: Si la cuenta se creó después de `preview`, un `401` o `409` cambia al formulario de cuenta existente.
+- [x] AC-17: Un `429` muestra la espera, o el mensaje genérico si no hay `Retry-After`.
+- [x] AC-18: Un `5xx` o timeout en `preview` permite reintentar.
+- [x] AC-19: El formulario no permite doble envío.
+- [x] AC-20: Ante un timeout o `5xx` de `accept`, no hay reintento automático.
+- [x] AC-21: Un `404` al reintentar `accept` sugiere iniciar sesión.
+- [x] AC-22: Los tests de perfil de SPEC 20 pasan sin cambios en sus expectativas.
+- [x] AC-23: El diálogo permite copiar el token y el enlace.
+- [x] AC-24: En `frontend/`, `npm run typecheck`, `lint`, `test` y `build` terminan sin errores.
 
 ## Decisiones tomadas y descartadas
 

@@ -140,11 +140,11 @@ function formatAcceptError(
 export function useInvitationAcceptFlow() {
   const location = useLocation();
   const navigate = useNavigate();
-  const authStatus = useAuthStore((state) => state.status);
 
   const [token, setToken] = useState<string | null>(() =>
     extractTokenFromHash(location.hash),
   );
+  const [prevHash, setPrevHash] = useState(location.hash);
   const [acceptError, setAcceptError] = useState<AcceptErrorState | null>(null);
   const [switchedToExistingNotice, setSwitchedToExistingNotice] = useState<
     string | null
@@ -152,19 +152,28 @@ export function useInvitationAcceptFlow() {
   const [passwordClearVersion, setPasswordClearVersion] = useState(0);
 
   const lastPreviewedTokenRef = useRef<string | null>(null);
-  const prevAuthStatusRef = useRef(authStatus);
+
+  const hashToken = extractTokenFromHash(location.hash);
+  if (location.hash !== prevHash) {
+    setPrevHash(location.hash);
+    if (hashToken !== null) {
+      setToken(hashToken);
+      setAcceptError(null);
+      setSwitchedToExistingNotice(null);
+    }
+  }
 
   useEffect(() => {
-    const prev = prevAuthStatusRef.current;
-    prevAuthStatusRef.current = authStatus;
-
-    if (
-      (prev === 'authenticated' || prev === 'pending_organization') &&
-      authStatus === 'unauthenticated'
-    ) {
-      setPasswordClearVersion((version) => version + 1);
-    }
-  }, [authStatus]);
+    return useAuthStore.subscribe((state, prevState) => {
+      if (
+        (prevState.status === 'authenticated' ||
+          prevState.status === 'pending_organization') &&
+        state.status === 'unauthenticated'
+      ) {
+        setPasswordClearVersion((version) => version + 1);
+      }
+    });
+  }, []);
 
   const previewMutation = useMutation<
     InvitationPreviewResponse,
@@ -196,15 +205,11 @@ export function useInvitationAcceptFlow() {
     acceptMutation;
 
   useEffect(() => {
-    const hashToken = extractTokenFromHash(location.hash);
     if (hashToken === null) {
       return;
     }
 
-    setAcceptError(null);
-    setSwitchedToExistingNotice(null);
     resetAcceptMutation();
-    setToken((current) => (current === hashToken ? current : hashToken));
     navigate(
       {
         pathname: location.pathname,
@@ -214,7 +219,7 @@ export function useInvitationAcceptFlow() {
       { replace: true },
     );
   }, [
-    location.hash,
+    hashToken,
     location.pathname,
     location.search,
     navigate,
