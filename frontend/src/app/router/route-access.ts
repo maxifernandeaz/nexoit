@@ -1,3 +1,4 @@
+import { matchPath } from 'react-router';
 import type {
   PermissionContext,
   PermissionResource,
@@ -80,6 +81,10 @@ export function sanitizeRedirectPath(
 
 export function getResourceForPath(pathname: string): PermissionResource | null {
   const normalized = pathname.trim();
+  if (matchPath(ROUTE_PATHS.INVITATIONS_ACCEPT, normalized) !== null) {
+    return null;
+  }
+
   for (const entry of PATH_RESOURCE_MAP) {
     if (
       normalized === entry.prefix ||

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authClient } from '@/api/auth-client';
 import type { OrganizationOption, SessionResponse } from '@/api/generated';
+import { refreshSession } from '@/api/refresh-manager';
 import {
   AUTH_BROADCAST_CHANNEL,
   getCoordinatorTabId,
@@ -426,4 +427,99 @@ describe('SessionBridge', () => {
       ROUTE_PATHS.TICKETS,
     );
   });
+
+  it.each([
+    {
+      path: ROUTE_PATHS.INVITATIONS_ACCEPT,
+      eventType: 'LOGOUT' as const,
+    },
+    {
+      path: `${ROUTE_PATHS.INVITATIONS_ACCEPT}/`,
+      eventType: 'LOGOUT' as const,
+    },
+    {
+      path: ROUTE_PATHS.INVITATIONS_ACCEPT,
+      eventType: 'SESSION_INVALIDATED' as const,
+    },
+    {
+      path: `${ROUTE_PATHS.INVITATIONS_ACCEPT}/`,
+      eventType: 'SESSION_INVALIDATED' as const,
+    },
+  ])(
+    'mantiene al usuario en $path cuando otra pestaña emite $eventType',
+    async ({ path, eventType }) => {
+      const { queryClient } = renderBridge(path);
+
+      emitForeignAuthEvent({
+        type: eventType,
+        senderId: `${getCoordinatorTabId()}-tab-2`,
+      });
+
+      await waitFor(() => {
+        expect(useAuthStore.getState().status).toBe('unauthenticated');
+      });
+
+      expect(useUiStore.getState().contextBanner).toBeNull();
+      expect(queryClient.getQueryData(['tenant-data'])).toBeUndefined();
+      expect(screen.getByTestId('current-path')).toHaveTextContent(path);
+    },
+  );
+
+  it.each([
+    ROUTE_PATHS.INVITATIONS_ACCEPT,
+    `${ROUTE_PATHS.INVITATIONS_ACCEPT}/`,
+  ])(
+    'mantiene al usuario en %s cuando se dispara registerSessionInvalidatedHandler',
+    async (path) => {
+      vi.spyOn(bootstrapHookModule, 'isBootstrapInProgress').mockReturnValue(
+        false,
+      );
+      authClient.defaults.adapter = async (config) => {
+        throw makeAxiosHttpError(401, 'Refresh inválido', config);
+      };
+
+      renderBridge(path);
+
+      await expect(refreshSession()).rejects.toMatchObject({ status: 401 });
+
+      await waitFor(() => {
+        expect(useAuthStore.getState().status).toBe('unauthenticated');
+      });
+
+      expect(useUiStore.getState().contextBanner).toBeNull();
+      expect(screen.getByTestId('current-path')).toHaveTextContent(path);
+    },
+  );
+
+  it.each([
+    ROUTE_PATHS.INVITATIONS_ACCEPT,
+    `${ROUTE_PATHS.INVITATIONS_ACCEPT}/`,
+  ])(
+    'actualiza a pending_organization sin redirigir desde %s',
+    async (path) => {
+      authClient.defaults.adapter = async (config) => ({
+        data: pendingSession,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      });
+
+      renderBridge(path);
+
+      emitForeignAuthEvent({
+        type: 'SESSION_ESTABLISHED',
+        senderId: `${getCoordinatorTabId()}-tab-2`,
+        userId: pendingSession.user.id,
+        activeOrganizationId: null,
+        requiresOrganizationSelection: true,
+      });
+
+      await waitFor(() => {
+        expect(useAuthStore.getState().status).toBe('pending_organization');
+      });
+
+      expect(screen.getByTestId('current-path')).toHaveTextContent(path);
+    },
+  );
 });
