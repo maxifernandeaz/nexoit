@@ -265,4 +265,100 @@ describe('apiClient', () => {
       'Bearer refreshed-token',
     ]);
   });
+
+  it.each(['/invitations/preview', '/invitations/accept'])(
+    'omite refreshSession y rechaza directamente ante 401 en POST %s',
+    async (endpoint) => {
+      const adapter = vi.fn(async (config) => {
+        throw new AxiosError(
+          'Request failed with status code 401',
+          'ERR_BAD_REQUEST',
+          config,
+          {},
+          {
+            status: 401,
+            statusText: 'Unauthorized',
+            headers: new AxiosHeaders(),
+            config,
+            data: {
+              statusCode: 401,
+              message: 'Credenciales inválidas',
+            },
+          },
+        );
+      });
+
+      await expect(
+        apiClient.post(endpoint, { token: 'a'.repeat(43) }, { adapter }),
+      ).rejects.toMatchObject({
+        status: 401,
+        message: 'Credenciales inválidas',
+      });
+
+      expect(refreshSession).not.toHaveBeenCalled();
+      expect(adapter).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('ejecuta refreshSession ante 401 en POST /invitations (no excluido)', async () => {
+    useAuthStore.setState({ accessToken: 'expired-token' });
+    vi.mocked(refreshSession).mockImplementationOnce(async () => {
+      useAuthStore.setState({ accessToken: 'refreshed-token' });
+      return {
+        accessToken: 'refreshed-token',
+        expiresIn: 900,
+        tokenType: 'Bearer',
+        requiresOrganizationSelection: false,
+        user: {
+          id: 'user-1',
+          email: 'user@nexoit.test',
+          fullName: 'Usuario Prueba',
+          platformRole: null,
+        },
+        activeOrganization: null,
+        organizations: [],
+      };
+    });
+
+    let callCount = 0;
+    const adapter = vi.fn(async (config) => {
+      callCount += 1;
+      if (callCount === 1) {
+        throw new AxiosError(
+          'Request failed with status code 401',
+          'ERR_BAD_REQUEST',
+          config,
+          {},
+          {
+            status: 401,
+            statusText: 'Unauthorized',
+            headers: new AxiosHeaders(),
+            config,
+            data: {
+              statusCode: 401,
+              message: 'Token de acceso inválido o expirado.',
+            },
+          },
+        );
+      }
+
+      return {
+        data: { ok: true },
+        status: 201,
+        statusText: 'Created',
+        headers: {},
+        config,
+      };
+    });
+
+    const response = await apiClient.post<{ ok: boolean }>(
+      '/invitations',
+      { email: 'user@nexoit.test' },
+      { adapter },
+    );
+
+    expect(response.data).toEqual({ ok: true });
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(adapter).toHaveBeenCalledTimes(2);
+  });
 });

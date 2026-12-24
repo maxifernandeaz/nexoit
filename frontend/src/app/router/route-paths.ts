@@ -6,6 +6,7 @@ export const ROUTE_PATHS = {
   ORGANIZATIONS: '/organizations',
   USERS: '/users',
   INVITATIONS: '/invitations',
+  INVITATIONS_ACCEPT: '/invitations/accept',
   ASSETS: '/assets',
   TICKETS: '/tickets',
   MAINTENANCE: '/maintenance',

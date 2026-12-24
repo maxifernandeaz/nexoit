@@ -6,6 +6,7 @@ import { LoginPage } from '@/features/auth/pages/login-page';
 import { SelectOrganizationPage } from '@/features/auth/pages/select-organization-page';
 import { AssetsPage } from '@/features/assets/pages/assets-page';
 import { DashboardPage } from '@/features/dashboard/pages/dashboard-page';
+import { InvitationAcceptPage } from '@/features/invitation-accept/pages/invitation-accept-page';
 import { InvitationsPage } from '@/features/invitations/pages/invitations-page';
 import { MaintenancePage } from '@/features/maintenance/pages/maintenance-page';
 import { OrganizationsPage } from '@/features/organizations/pages/organizations-page';
@@ -25,6 +26,11 @@ import { ROUTE_PATHS } from './route-paths';
 export function AppRouter() {
   return (
     <Routes>
+      <Route
+        path={ROUTE_PATHS.INVITATIONS_ACCEPT}
+        element={<InvitationAcceptPage />}
+      />
+
       <Route element={<PublicOnlyRoute />}>
         <Route path={ROUTE_PATHS.LOGIN} element={<LoginPage />} />
       </Route>

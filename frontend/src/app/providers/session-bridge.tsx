@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocation, useNavigate } from 'react-router';
+import { matchPath, useLocation, useNavigate } from 'react-router';
 import {
   refreshSession,
   registerOrganizationSelectionRequiredHandler,
@@ -32,9 +32,14 @@ export function SessionBridge() {
     const reconcileNavigationAfterRefresh = () => {
       const authState = useAuthStore.getState();
       const currentPath = pathnameRef.current;
+      const isInvitationAcceptRoute =
+        matchPath(ROUTE_PATHS.INVITATIONS_ACCEPT, currentPath) !== null;
 
       if (authState.status === 'pending_organization') {
-        if (currentPath !== ROUTE_PATHS.SELECT_ORGANIZATION) {
+        if (
+          currentPath !== ROUTE_PATHS.SELECT_ORGANIZATION &&
+          !isInvitationAcceptRoute
+        ) {
           navigate(ROUTE_PATHS.SELECT_ORGANIZATION, { replace: true });
         }
         return;
@@ -67,7 +72,11 @@ export function SessionBridge() {
           },
         });
 
-        if (!duringBootstrap) {
+        if (
+          !duringBootstrap &&
+          matchPath(ROUTE_PATHS.INVITATIONS_ACCEPT, pathnameRef.current) ===
+            null
+        ) {
           navigate(ROUTE_PATHS.LOGIN, { replace: true });
         }
       },
@@ -100,7 +109,12 @@ export function SessionBridge() {
             useUiStore.getState().setContextBanner(null);
           },
         }).then(() => {
-          navigate(ROUTE_PATHS.LOGIN, { replace: true });
+          if (
+            matchPath(ROUTE_PATHS.INVITATIONS_ACCEPT, pathnameRef.current) ===
+            null
+          ) {
+            navigate(ROUTE_PATHS.LOGIN, { replace: true });
+          }
         });
         return;
       }
