@@ -1,16 +1,20 @@
 import { StrictMode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { InternalAxiosRequestConfig } from 'axios';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authClient } from '@/api/auth-client';
 import type { ApiError } from '@/api/error-normalizer';
-import type { InvitationPreviewResponse } from '@/api/generated';
+import type {
+  AcceptInvitationResponse,
+  InvitationPreviewResponse,
+} from '@/api/generated';
 import { SessionBootstrapGate } from '@/app/providers/session-bootstrap-gate';
 import { SessionBridge } from '@/app/providers/session-bridge';
 import { AppRouter } from '@/app/router/app-router';
+import { authApi } from '@/features/auth/api/auth-api';
 import { createAppQueryClient } from '@/lib/query-client';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUiStore } from '@/stores/ui.store';
@@ -21,6 +25,15 @@ vi.mock('../api/invitation-accept-api', () => ({
   invitationAcceptApi: {
     preview: vi.fn(),
     accept: vi.fn(),
+  },
+}));
+
+vi.mock('@/features/auth/api/auth-api', () => ({
+  authApi: {
+    login: vi.fn(),
+    selectOrganization: vi.fn(),
+    logout: vi.fn(),
+    refresh: vi.fn(),
   },
 }));
 
@@ -265,5 +278,335 @@ describe('InvitationAcceptPage - token y preview (Paso 5)', () => {
     expect(screen.getByTestId('location-probe')).toHaveTextContent(
       '/invitations/accept',
     );
+  });
+});
+
+describe('InvitationAcceptPage - formularios, accept y éxito (Paso 6)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({
+      status: 'unauthenticated',
+      sessionEpoch: 0,
+      accessToken: null,
+      expiresIn: null,
+      user: null,
+      activeOrganization: null,
+      organizations: [],
+      isTransitioningContext: false,
+    });
+    useUiStore.setState({
+      sidebarCollapsed: false,
+      mobileNavOpen: false,
+      contextBanner: null,
+    });
+  });
+
+  it('permite crear cuenta nueva enviando { token, password, fullName } sin trim en password y muestra acceso a /login', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce(VALID_PREVIEW);
+    vi.mocked(invitationAcceptApi.accept).mockResolvedValueOnce(
+      {} as AcceptInvitationResponse,
+    );
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    await screen.findByLabelText('Nombre completo');
+
+    await user.type(screen.getByLabelText('Nombre completo'), '  Ana García  ');
+    await user.type(
+      screen.getByLabelText('Contraseña'),
+      '  ClaveSegura!2026  ',
+    );
+    await user.type(
+      screen.getByLabelText('Confirmar contraseña'),
+      '  ClaveSegura!2026  ',
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Crear cuenta y aceptar invitación',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Invitación aceptada')).toBeInTheDocument();
+    });
+
+    expect(invitationAcceptApi.accept).toHaveBeenCalledTimes(1);
+    expect(invitationAcceptApi.accept).toHaveBeenCalledWith({
+      token: VALID_TOKEN,
+      password: '  ClaveSegura!2026  ',
+      fullName: 'Ana García',
+    });
+    expect(
+      screen.getByRole('link', { name: 'Ir a iniciar sesión' }),
+    ).toHaveAttribute('href', '/login');
+  });
+
+  it('en cuenta existente acepta contraseña actual sin reglas de complejidad y maneja 401 en el campo contraseña', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce({
+      ...VALID_PREVIEW,
+      existingUser: true,
+    });
+    vi.mocked(invitationAcceptApi.accept)
+      .mockRejectedValueOnce(makeApiError(401, 'Contraseña actual incorrecta'))
+      .mockResolvedValueOnce({} as AcceptInvitationResponse);
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    const passwordInput = await screen.findByLabelText('Contraseña actual');
+    await user.type(passwordInput, 'clave-corta');
+    await user.click(
+      screen.getByRole('button', { name: 'Aceptar invitación' }),
+    );
+
+    expect(
+      await screen.findByText('Contraseña actual incorrecta'),
+    ).toBeInTheDocument();
+    expect(passwordInput).toHaveAttribute('aria-invalid', 'true');
+
+    await user.clear(passwordInput);
+    await user.type(passwordInput, 'correcta');
+    await user.click(
+      screen.getByRole('button', { name: 'Aceptar invitación' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Invitación aceptada')).toBeInTheDocument();
+    });
+    expect(invitationAcceptApi.accept).toHaveBeenLastCalledWith({
+      token: VALID_TOKEN,
+      password: 'correcta',
+    });
+  });
+
+  it('ante 401 o 409 en cuenta nueva repite preview y cambia al formulario de cuenta existente si existingUser pasó a true', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invitationAcceptApi.preview)
+      .mockResolvedValueOnce({ ...VALID_PREVIEW, existingUser: false })
+      .mockResolvedValueOnce({ ...VALID_PREVIEW, existingUser: true });
+    vi.mocked(invitationAcceptApi.accept).mockRejectedValueOnce(
+      makeApiError(409, 'La cuenta ya existe'),
+    );
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    await screen.findByLabelText('Nombre completo');
+    await user.type(screen.getByLabelText('Nombre completo'), 'Ana García');
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveSegura!2026');
+    await user.type(
+      screen.getByLabelText('Confirmar contraseña'),
+      'ClaveSegura!2026',
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Crear cuenta y aceptar invitación',
+      }),
+    );
+
+    expect(
+      await screen.findByText(
+        'Ya existe una cuenta con este email. Ingresá tu contraseña actual.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Contraseña actual')).toBeInTheDocument();
+    expect(invitationAcceptApi.preview).toHaveBeenCalledTimes(2);
+  });
+
+  it('ante 400 en accept muestra los mensajes del backend y conserva los datos del formulario', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce(VALID_PREVIEW);
+    vi.mocked(invitationAcceptApi.accept).mockRejectedValueOnce({
+      status: 400,
+      message: 'La contraseña fue rechazada por el servidor',
+      messages: ['La contraseña fue rechazada por el servidor'],
+      isNetworkError: false,
+      isTimeout: false,
+      isAborted: false,
+    } satisfies ApiError);
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    const nameInput = await screen.findByLabelText('Nombre completo');
+    await user.type(nameInput, 'Ana García');
+    await user.type(screen.getByLabelText('Contraseña'), 'ClaveSegura!2026');
+    await user.type(
+      screen.getByLabelText('Confirmar contraseña'),
+      'ClaveSegura!2026',
+    );
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Crear cuenta y aceptar invitación',
+      }),
+    );
+
+    expect(
+      await screen.findByText('La contraseña fue rechazada por el servidor'),
+    ).toBeInTheDocument();
+    expect(nameInput).toHaveValue('Ana García');
+  });
+
+  it('ante 404 en accept sugiere iniciar sesión y ante 5xx/timeout no reintenta automáticamente', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce({
+      ...VALID_PREVIEW,
+      existingUser: true,
+    });
+    vi.mocked(invitationAcceptApi.accept)
+      .mockRejectedValueOnce({
+        status: null,
+        message: 'Tiempo de espera agotado',
+        messages: ['Tiempo de espera agotado'],
+        isNetworkError: false,
+        isTimeout: true,
+        isAborted: false,
+      } satisfies ApiError)
+      .mockRejectedValueOnce(makeApiError(404, 'No encontrada'));
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    const passwordInput = await screen.findByLabelText('Contraseña actual');
+    await user.type(passwordInput, 'MiClave123');
+    await user.click(
+      screen.getByRole('button', { name: 'Aceptar invitación' }),
+    );
+
+    expect(
+      await screen.findByText('No pudimos confirmar el resultado.'),
+    ).toBeInTheDocument();
+    expect(invitationAcceptApi.accept).toHaveBeenCalledTimes(1);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Aceptar invitación' }),
+    );
+
+    expect(
+      await screen.findByText('Si ya la habías enviado, probá iniciar sesión.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Ir a iniciar sesión' }),
+    ).toHaveAttribute('href', '/login');
+  });
+
+  it('bloquea doble envío mientras accept está en curso y muestra 429 con Retry-After o genérico', async () => {
+    const user = userEvent.setup();
+    let rejectAccept!: (err: unknown) => void;
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce({
+      ...VALID_PREVIEW,
+      existingUser: true,
+    });
+    vi.mocked(invitationAcceptApi.accept).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectAccept = reject;
+        }),
+    );
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    await user.type(
+      await screen.findByLabelText('Contraseña actual'),
+      'MiClave123',
+    );
+    const submitBtn = screen.getByRole('button', {
+      name: 'Aceptar invitación',
+    });
+    await user.click(submitBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Aceptando invitación/i }),
+      ).toBeDisabled();
+    });
+    expect(invitationAcceptApi.accept).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      rejectAccept(
+        makeApiError(429, 'Demasiados intentos', { retryAfterSeconds: 45 }),
+      );
+    });
+
+    expect(
+      await screen.findByText(
+        'Demasiados intentos. Esperá 45 segundos antes de volver a intentar.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('con sesión abierta ejecuta useLogout al pulsar el botón de éxito y limpia contraseñas al cerrarse una sesión abierta', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({
+      status: 'authenticated',
+      accessToken: 'token-activo',
+      user: {
+        id: 'user-9',
+        email: 'invitada@acme.com',
+        fullName: 'Ana García',
+        platformRole: null,
+      },
+      activeOrganization: null,
+      organizations: [],
+    });
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce(VALID_PREVIEW);
+    vi.mocked(invitationAcceptApi.accept).mockResolvedValueOnce(
+      {} as AcceptInvitationResponse,
+    );
+    vi.mocked(authApi.logout).mockResolvedValueOnce(undefined);
+
+    const queryClient = createAppQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[`/invitations/accept#token=${VALID_TOKEN}`]}>
+          <LocationProbe />
+          <Routes>
+            <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
+            <Route path="/login" element={<div>Login destino</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const nameInput = await screen.findByLabelText('Nombre completo');
+    const passwordInput = screen.getByLabelText('Contraseña');
+    const confirmInput = screen.getByLabelText('Confirmar contraseña');
+
+    await user.type(nameInput, 'Ana García');
+    await user.type(passwordInput, 'ClaveSegura!2026');
+    await user.type(confirmInput, 'ClaveSegura!2026');
+
+    // Al cerrarse la sesión abierta, se limpian las contraseñas conservando el nombre
+    act(() => {
+      useAuthStore.getState().clearSession();
+    });
+    expect(passwordInput).toHaveValue('');
+    expect(confirmInput).toHaveValue('');
+    expect(nameInput).toHaveValue('Ana García');
+
+    // Restauramos sesión abierta para verificar el botón de éxito con useLogout
+    act(() => {
+      useAuthStore.setState({
+        status: 'authenticated',
+        accessToken: 'token-activo',
+      });
+    });
+
+    await user.type(passwordInput, 'ClaveSegura!2026');
+    await user.type(confirmInput, 'ClaveSegura!2026');
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Crear cuenta y aceptar invitación',
+      }),
+    );
+
+    const logoutSuccessBtn = await screen.findByRole('button', {
+      name: 'Cerrar sesión e iniciar sesión nuevamente',
+    });
+    await user.click(logoutSuccessBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Login destino')).toBeInTheDocument();
+    });
+    expect(authApi.logout).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe('unauthenticated');
   });
 });

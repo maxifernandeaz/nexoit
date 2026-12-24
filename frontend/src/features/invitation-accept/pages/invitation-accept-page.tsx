@@ -1,8 +1,13 @@
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, Info, Loader2, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router';
+import { ROUTE_PATHS } from '@/app/router/route-paths';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ExistingAccountForm } from '../components/existing-account-form';
+import { InvitationAcceptedCard } from '../components/invitation-accepted-card';
 import { InvitationSummaryCard } from '../components/invitation-summary-card';
 import { ManualTokenForm } from '../components/manual-token-form';
+import { NewAccountForm } from '../components/new-account-form';
 import { useInvitationAcceptFlow } from '../hooks/use-invitation-accept-flow';
 
 export function InvitationAcceptPage() {
@@ -10,10 +15,15 @@ export function InvitationAcceptPage() {
     step,
     preview,
     previewError,
+    acceptError,
+    switchedToExistingNotice,
+    passwordClearVersion,
     isPreviewPending,
+    isAcceptPending,
     submitManualToken,
     resetToken,
     retryPreview,
+    submitAccept,
   } = useInvitationAcceptFlow();
 
   return (
@@ -120,7 +130,91 @@ export function InvitationAcceptPage() {
           {step === 'valid' && preview ? (
             <div className="space-y-5">
               <InvitationSummaryCard preview={preview} />
+
+              {switchedToExistingNotice ? (
+                <Alert variant="warning">
+                  <Info className="size-4" aria-hidden="true" />
+                  <AlertTitle>Cuenta existente detectada</AlertTitle>
+                  <AlertDescription>
+                    {switchedToExistingNotice}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              {acceptError && acceptError.kind !== 'invalid_credentials' ? (
+                <Alert variant="destructive">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertTitle>
+                    {acceptError.kind === 'uncertain'
+                      ? 'Error de confirmación'
+                      : 'No pudimos aceptar la invitación'}
+                  </AlertTitle>
+                  <AlertDescription className="space-y-2">
+                    {acceptError.kind === 'not_found' ? (
+                      <>
+                        <p>{acceptError.message}</p>
+                        <p>Si ya la habías enviado, probá iniciar sesión.</p>
+                      </>
+                    ) : acceptError.messages.length > 1 ? (
+                      <ul className="list-disc pl-4">
+                        {acceptError.messages.map((msg) => (
+                          <li key={msg}>{msg}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>{acceptError.message}</p>
+                    )}
+
+                    {acceptError.kind === 'not_found' ||
+                    acceptError.kind === 'conflict' ? (
+                      <div className="pt-1 flex flex-wrap gap-2">
+                        <Button asChild size="sm" variant="outline">
+                          <Link to={ROUTE_PATHS.LOGIN}>Ir a iniciar sesión</Link>
+                        </Button>
+                        {acceptError.kind === 'not_found' ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={resetToken}
+                          >
+                            Ingresar otro token
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              {preview.existingUser ? (
+                <ExistingAccountForm
+                  isSubmitting={isAcceptPending}
+                  passwordClearVersion={passwordClearVersion}
+                  serverPasswordError={
+                    acceptError?.kind === 'invalid_credentials'
+                      ? acceptError.message
+                      : null
+                  }
+                  onSubmit={async (values) => {
+                    await submitAccept(values);
+                  }}
+                />
+              ) : (
+                <NewAccountForm
+                  email={preview.email}
+                  isSubmitting={isAcceptPending}
+                  passwordClearVersion={passwordClearVersion}
+                  onSubmit={async (values) => {
+                    await submitAccept(values);
+                  }}
+                />
+              )}
             </div>
+          ) : null}
+
+          {step === 'accepted' && preview ? (
+            <InvitationAcceptedCard organizationName={preview.organizationName} />
           ) : null}
         </main>
 
