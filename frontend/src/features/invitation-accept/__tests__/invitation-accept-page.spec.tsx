@@ -609,4 +609,69 @@ describe('InvitationAcceptPage - formularios, accept y éxito (Paso 6)', () => {
     expect(authApi.logout).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().status).toBe('unauthenticated');
   });
+
+  it('con sesión de otro email (incluso pending_organization) muestra el aviso sin bloquear accept', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({
+      status: 'pending_organization',
+      accessToken: null,
+      user: {
+        id: 'user-other',
+        email: 'otra.persona@nexoit.local',
+        fullName: 'Otra Persona',
+        platformRole: null,
+      },
+      activeOrganization: null,
+      organizations: [],
+    });
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce({
+      ...VALID_PREVIEW,
+      existingUser: true,
+    });
+    vi.mocked(invitationAcceptApi.accept).mockResolvedValueOnce(
+      {} as AcceptInvitationResponse,
+    );
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    expect(
+      await screen.findByText(
+        'Tenés la sesión de otra.persona@nexoit.local y esta invitación es para invitada@acme.com',
+      ),
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByLabelText('Contraseña actual'),
+      'ClaveActual123',
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Aceptar invitación' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Invitación aceptada')).toBeInTheDocument();
+    });
+    expect(invitationAcceptApi.accept).toHaveBeenCalledTimes(1);
+  });
+
+  it('no muestra el aviso cuando el email de la sesión coincide con el de la invitación', async () => {
+    useAuthStore.setState({
+      status: 'authenticated',
+      accessToken: 'token-activo',
+      user: {
+        id: 'user-same',
+        email: 'INVITADA@ACME.COM',
+        fullName: 'Invitada',
+        platformRole: null,
+      },
+      activeOrganization: null,
+      organizations: [],
+    });
+    vi.mocked(invitationAcceptApi.preview).mockResolvedValueOnce(VALID_PREVIEW);
+
+    renderPage(`/invitations/accept#token=${VALID_TOKEN}`);
+
+    await screen.findByLabelText('Nombre completo');
+    expect(screen.queryByText(/Tenés la sesión de/i)).not.toBeInTheDocument();
+  });
 });

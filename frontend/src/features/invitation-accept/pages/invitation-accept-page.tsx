@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ROUTE_PATHS } from '@/app/router/route-paths';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/stores/auth.store';
 import { ExistingAccountForm } from '../components/existing-account-form';
 import { InvitationAcceptedCard } from '../components/invitation-accepted-card';
 import { InvitationSummaryCard } from '../components/invitation-summary-card';
@@ -11,6 +12,8 @@ import { NewAccountForm } from '../components/new-account-form';
 import { useInvitationAcceptFlow } from '../hooks/use-invitation-accept-flow';
 
 export function InvitationAcceptPage() {
+  const authStatus = useAuthStore((state) => state.status);
+  const sessionUser = useAuthStore((state) => state.user);
   const {
     step,
     preview,
@@ -25,6 +28,15 @@ export function InvitationAcceptPage() {
     retryPreview,
     submitAccept,
   } = useInvitationAcceptFlow();
+
+  const hasOpenSession =
+    authStatus === 'authenticated' || authStatus === 'pending_organization';
+  const sessionEmail = sessionUser?.email?.trim() ?? '';
+  const hasDifferentSessionEmail =
+    hasOpenSession &&
+    sessionEmail.length > 0 &&
+    preview !== null &&
+    sessionEmail.toLowerCase() !== preview.email.trim().toLowerCase();
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-bg-surface lg:grid-cols-2">
@@ -130,6 +142,16 @@ export function InvitationAcceptPage() {
           {step === 'valid' && preview ? (
             <div className="space-y-5">
               <InvitationSummaryCard preview={preview} />
+
+              {hasDifferentSessionEmail ? (
+                <Alert variant="warning">
+                  <Info className="size-4" aria-hidden="true" />
+                  <AlertTitle>Sesión activa con otro email</AlertTitle>
+                  <AlertDescription>
+                    {`Tenés la sesión de ${sessionEmail} y esta invitación es para ${preview.email}`}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
 
               {switchedToExistingNotice ? (
                 <Alert variant="warning">
