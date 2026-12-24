@@ -72,6 +72,11 @@ export type InvitationListResponse = RawSchemas['InvitationListResponseDto'];
 export type ListInvitationsQuery = NonNullable<
   operations['InvitationsController_list']['parameters']['query']
 >;
+export type PreviewInvitationRequest = RawSchemas['PreviewInvitationDto'];
+export type InvitationPreviewResponse =
+  RawSchemas['InvitationPreviewResponseDto'];
+export type AcceptInvitationRequest = RawSchemas['AcceptInvitationDto'];
+export type AcceptInvitationResponse = RawSchemas['UserMemberResponseDto'];
 
 // Inventario (SPEC 15)
 export type AssetCategory = RawSchemas['AssetResponseDto']['category'];
