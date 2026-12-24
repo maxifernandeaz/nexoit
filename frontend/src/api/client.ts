@@ -23,6 +23,22 @@ function isAuthEndpoint(url: string | undefined): boolean {
   return normalized === '/auth' || normalized.startsWith('/auth/');
 }
 
+function isPublicInvitationEndpoint(
+  config: RetryableRequestConfig | undefined,
+): boolean {
+  if (!config) {
+    return false;
+  }
+  if ((config.method ?? '').toLowerCase() !== 'post') {
+    return false;
+  }
+  const normalized = normalizeEndpointPath(config.url);
+  return (
+    normalized === '/invitations/preview' ||
+    normalized === '/invitations/accept'
+  );
+}
+
 function isIncorrectCurrentPassword401(
   config: RetryableRequestConfig | undefined,
   responseData: unknown,
@@ -79,6 +95,7 @@ apiClient.interceptors.response.use(
         originalConfig &&
         !originalConfig._retry &&
         !isAuthEndpoint(originalConfig.url) &&
+        !isPublicInvitationEndpoint(originalConfig) &&
         !isIncorrectCurrentPassword401(originalConfig, error.response.data)
       ) {
         originalConfig._retry = true;
