@@ -20,6 +20,20 @@ interface PostgresDriverError {
   constraint?: string;
 }
 
+interface ForeignKeyCatalogRow {
+  conname: string;
+  contype: string;
+  confdeltype: string;
+  es_tabla: boolean;
+  referencia_organizations: boolean;
+  definicion: string;
+}
+
+interface IncomingReferenceColumn {
+  tabla: string;
+  columna: string;
+}
+
 describe('Restricciones de base de datos (e2e)', () => {
   let ds: DataSource;
 
@@ -123,6 +137,67 @@ describe('Restricciones de base de datos (e2e)', () => {
 
     expect(caught).toBeInstanceOf(QueryFailedError);
     return (caught as QueryFailedError).driverError as PostgresDriverError;
+  }
+
+  async function assertMspRestrictForeignKey(
+    queryRunner: QueryRunner,
+    tableName: string,
+    constraintName: string,
+  ): Promise<void> {
+    const rows = (await queryRunner.manager.query(
+      `SELECT c.conname, c.contype, c.confdeltype,
+              (c.conrelid = to_regclass($2)) AS es_tabla,
+              (c.confrelid = to_regclass('public.organizations')) AS referencia_organizations,
+              pg_get_constraintdef(c.oid) AS definicion
+       FROM pg_constraint c
+       WHERE c.conname = $1
+         AND c.conrelid = to_regclass($2)`,
+      [constraintName, `public.${tableName}`],
+    )) as ForeignKeyCatalogRow[];
+
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row.conname).toBe(constraintName);
+    expect(row.contype).toBe('f');
+    expect(row.confdeltype).toBe('r');
+    expect(row.es_tabla).toBe(true);
+    expect(row.referencia_organizations).toBe(true);
+    expect(row.definicion).toContain('msp_id');
+    expect(row.definicion).toContain('ON DELETE RESTRICT');
+  }
+
+  async function assertOnlyExpectedIncomingReference(
+    queryRunner: QueryRunner,
+    mspId: string,
+    expected: IncomingReferenceColumn,
+  ): Promise<void> {
+    const columns = (await queryRunner.manager.query(
+      `SELECT cls.relname AS tabla, a.attname AS columna
+       FROM pg_constraint c
+       JOIN pg_class cls ON cls.oid = c.conrelid
+       JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+       CROSS JOIN LATERAL unnest(c.conkey) AS k(attnum)
+       JOIN pg_attribute a
+         ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+       WHERE c.contype = 'f'
+         AND c.confrelid = to_regclass('public.organizations')
+         AND ns.nspname = 'public'`,
+    )) as IncomingReferenceColumn[];
+
+    for (const col of columns) {
+      const quotedTable = `"${col.tabla.replace(/"/g, '""')}"`;
+      const quotedColumn = `"${col.columna.replace(/"/g, '""')}"`;
+      const rows = (await queryRunner.manager.query(
+        `SELECT 1 FROM "public".${quotedTable} WHERE ${quotedColumn} = $1`,
+        [mspId],
+      )) as unknown[];
+
+      if (col.tabla === expected.tabla && col.columna === expected.columna) {
+        expect(rows).toHaveLength(1);
+      } else {
+        expect(rows).toHaveLength(0);
+      }
+    }
   }
 
   it('valida CHECK assets_status_assigned_user_check (23514) en INSERT y UPDATE', async () => {
@@ -669,6 +744,55 @@ describe('Restricciones de base de datos (e2e)', () => {
       expect(clientOrgErr.code).toBe('23503');
       expect(clientOrgErr.constraint).toBe('FK_tickets_organization_id');
 
+      // Aislamos FK_tickets_msp_id: eliminamos el ticket y el CLIENT dependiente
+      // para que organizations.msp_id no interfiera en el DELETE del MSP bajo prueba.
+      await queryRunner.manager.query(`DELETE FROM "tickets" WHERE "id" = $1`, [ticketId]);
+      await queryRunner.manager.query(`DELETE FROM "organizations" WHERE "id" = $1`, [clientId]);
+
+      const mspBId = randomUUID();
+      const clientBId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type")
+         VALUES ($1, $2, $3, $4)`,
+        [mspBId, 'MSP B Ticket FK', `mspb-ticket-${mspBId.slice(0, 8)}`, OrganizationType.MSP],
+      );
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          clientBId,
+          'Client B Ticket FK',
+          `clientb-ticket-${clientBId.slice(0, 8)}`,
+          OrganizationType.CLIENT,
+          mspBId,
+        ],
+      );
+
+      const isolatedTicketId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "tickets" ("id", "msp_id", "organization_id", "ticket_number", "code", "title", "description", "status", "priority", "category", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          isolatedTicketId,
+          mspId,
+          clientBId,
+          1,
+          'TKT-0001',
+          'Ticket FK MSP aislado',
+          'Aislar FK_tickets_msp_id',
+          TicketStatus.OPEN,
+          TicketPriority.MEDIUM,
+          TicketCategory.OTHER,
+          userId,
+        ],
+      );
+
+      await assertMspRestrictForeignKey(queryRunner, 'tickets', 'FK_tickets_msp_id');
+      await assertOnlyExpectedIncomingReference(queryRunner, mspId, {
+        tabla: 'tickets',
+        columna: 'msp_id',
+      });
+
       const mspOrgErr = await runSavepointExpectingFailure(
         queryRunner,
         'sp_del_ticket_msp',
@@ -1214,6 +1338,68 @@ describe('Restricciones de base de datos (e2e)', () => {
       );
       expect(clientOrgErr.code).toBe('23503');
       expect(clientOrgErr.constraint).toBe('FK_maintenance_tasks_organization_id');
+
+      // Aislamos FK_maintenance_tasks_msp_id: eliminamos las tareas y el CLIENT
+      // dependiente para que organizations.msp_id no interfiera en el DELETE del MSP.
+      await queryRunner.manager.query(
+        `DELETE FROM "maintenance_tasks" WHERE "id" = $1`,
+        [secondTaskId],
+      );
+      await queryRunner.manager.query(
+        `DELETE FROM "maintenance_tasks" WHERE "id" = $1`,
+        [firstTaskId],
+      );
+      await queryRunner.manager.query(
+        `DELETE FROM "organizations" WHERE "id" = $1`,
+        [clientId],
+      );
+
+      const mspBId = randomUUID();
+      const clientBId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type")
+         VALUES ($1, $2, $3, $4)`,
+        [mspBId, 'MSP B MNT FK', `mspb-mnt-${mspBId.slice(0, 8)}`, OrganizationType.MSP],
+      );
+      await queryRunner.manager.query(
+        `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          clientBId,
+          'Client B MNT FK',
+          `clientb-mnt-${clientBId.slice(0, 8)}`,
+          OrganizationType.CLIENT,
+          mspBId,
+        ],
+      );
+
+      const isolatedTaskId = randomUUID();
+      await queryRunner.manager.query(
+        `INSERT INTO "maintenance_tasks" ("id", "msp_id", "organization_id", "task_number", "code", "title", "status", "priority", "frequency", "scheduled_at", "created_by_user_id")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10)`,
+        [
+          isolatedTaskId,
+          mspId,
+          clientBId,
+          1,
+          'MNT-0001',
+          'Tarea FK MSP aislada',
+          MaintenanceStatus.SCHEDULED,
+          MaintenancePriority.MEDIUM,
+          MaintenanceFrequency.NONE,
+          userId,
+        ],
+      );
+
+      await assertMspRestrictForeignKey(
+        queryRunner,
+        'maintenance_tasks',
+        'FK_maintenance_tasks_msp_id',
+      );
+      await assertOnlyExpectedIncomingReference(queryRunner, mspId, {
+        tabla: 'maintenance_tasks',
+        columna: 'msp_id',
+      });
 
       const mspOrgErr = await runSavepointExpectingFailure(
         queryRunner,

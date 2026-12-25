@@ -3,7 +3,16 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { Asset } from '../src/database/entities/asset.entity.js';
@@ -56,6 +65,10 @@ describe('Maintenance Endpoints (e2e)', () => {
 
   beforeEach(async () => {
     await truncateAll(dataSource);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   function http() {
@@ -231,6 +244,8 @@ describe('Maintenance Endpoints (e2e)', () => {
   }
 
   it('CRUD completo, numeración independiente por MSP sin reutilización tras DELETE, validación de DTOs y resumen sin mspId/email', async () => {
+    vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+
     const msp1 = await createDbOrganization({
       name: 'MSP Uno',
       type: OrganizationType.MSP,
