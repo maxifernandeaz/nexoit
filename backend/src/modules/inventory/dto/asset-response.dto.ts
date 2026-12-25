@@ -65,10 +65,18 @@ export class AssetResponseDto {
   @ApiPropertyOptional({ example: 'Dell', nullable: true, type: String })
   brand!: string | null;
 
-  @ApiPropertyOptional({ example: 'Latitude 5540', nullable: true, type: String })
+  @ApiPropertyOptional({
+    example: 'Latitude 5540',
+    nullable: true,
+    type: String,
+  })
   model!: string | null;
 
-  @ApiPropertyOptional({ example: 'SN-ABC-12345', nullable: true, type: String })
+  @ApiPropertyOptional({
+    example: 'SN-ABC-12345',
+    nullable: true,
+    type: String,
+  })
   serialNumber!: string | null;
 
   @ApiPropertyOptional({

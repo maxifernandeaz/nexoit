@@ -13,12 +13,12 @@ describe('transaction-retry.util', () => {
     });
 
     it('debe retornar true para 40001 y 40P01 dentro de driverError', () => {
-      expect(
-        isRetryablePostgresError({ driverError: { code: '40001' } }),
-      ).toBe(true);
-      expect(
-        isRetryablePostgresError({ driverError: { code: '40P01' } }),
-      ).toBe(true);
+      expect(isRetryablePostgresError({ driverError: { code: '40001' } })).toBe(
+        true,
+      );
+      expect(isRetryablePostgresError({ driverError: { code: '40P01' } })).toBe(
+        true,
+      );
     });
 
     it('debe retornar false para otros códigos de PostgreSQL u otros errores', () => {

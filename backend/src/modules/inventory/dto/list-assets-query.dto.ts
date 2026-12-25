@@ -13,7 +13,10 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { AssetCategory, AssetStatus } from '../../../database/entities/enums.js';
+import {
+  AssetCategory,
+  AssetStatus,
+} from '../../../database/entities/enums.js';
 import {
   DEFAULT_LIMIT,
   DEFAULT_PAGE,
@@ -78,7 +81,9 @@ export class ListAssetsQueryDto {
     return value;
   })
   @IsOptional()
-  @IsBoolean({ message: 'unassigned debe ser un valor booleano (true o false)' })
+  @IsBoolean({
+    message: 'unassigned debe ser un valor booleano (true o false)',
+  })
   unassigned?: boolean;
 
   @ApiPropertyOptional({

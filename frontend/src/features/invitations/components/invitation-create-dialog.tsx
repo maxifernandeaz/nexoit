@@ -122,7 +122,11 @@ function InvitationCreateDialogContent({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          className="space-y-4"
+          noValidate
+        >
           {formError && (
             <Alert variant="destructive">
               <AlertCircleIcon className="size-4" />

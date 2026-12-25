@@ -40,95 +40,96 @@ export function DashboardKpiGrid({
 }: DashboardKpiGridProps) {
   const isMspAggregated = data.organizations !== null;
 
-  const items: KpiItem[] = isMspAggregated && data.organizations
-    ? [
-        {
-          key: 'organizations',
-          label: 'Clientes',
-          value: data.organizations.total,
-          detail: `${data.organizations.active} activas · ${data.organizations.suspended} suspendidas`,
-          icon: Building2Icon,
-          iconContainerClass: 'bg-blue-50 text-blue-600',
-          href: canReadOrganizations ? buildOrganizationsLink() : undefined,
-        },
-        {
-          key: 'assets',
-          label: 'Activos',
-          value: data.assets.total,
-          detail: `${data.assets.unassigned} sin asignar`,
-          icon: LaptopIcon,
-          iconContainerClass: 'bg-indigo-50 text-indigo-600',
-          href: buildAssetsLink({ organizationId }),
-        },
-        {
-          key: 'tickets',
-          label: 'Tickets abiertos',
-          value: data.tickets.open,
-          detail: `${data.tickets.unassigned} sin asignar · ${data.tickets.total} totales`,
-          icon: TicketIcon,
-          iconContainerClass: 'bg-emerald-50 text-emerald-600',
-          href: buildTicketsLink({ organizationId }),
-        },
-        {
-          key: 'maintenance',
-          label: 'Mantenimiento',
-          value: data.maintenance.overdue,
-          detail: `Vencidas · ${data.maintenance.upcoming7d} próx. 7 días`,
-          icon: CalendarClockIcon,
-          iconContainerClass:
-            data.maintenance.overdue > 0
-              ? 'bg-red-50 text-red-600'
-              : 'bg-amber-50 text-amber-600',
-          href: buildMaintenanceLink({
-            organizationId,
-            overdue: data.maintenance.overdue > 0 ? 'OVERDUE' : undefined,
-          }),
-        },
-      ]
-    : [
-        {
-          key: 'assets-total',
-          label: 'Activos totales',
-          value: data.assets.total,
-          detail: `${data.assets.byStatus.ACTIVE} activos operativos`,
-          icon: LaptopIcon,
-          iconContainerClass: 'bg-blue-50 text-blue-600',
-          href: buildAssetsLink({ organizationId }),
-        },
-        {
-          key: 'assets-unassigned',
-          label: 'Activos sin asignar',
-          value: data.assets.unassigned,
-          detail: `${data.assets.byStatus.IN_STOCK} en stock`,
-          icon: UserXIcon,
-          iconContainerClass: 'bg-indigo-50 text-indigo-600',
-          href: buildAssetsLink({ organizationId, assignment: 'UNASSIGNED' }),
-        },
-        {
-          key: 'tickets',
-          label: 'Tickets abiertos',
-          value: data.tickets.open,
-          detail: `${data.tickets.unassigned} sin asignar · ${data.tickets.total} totales`,
-          icon: TicketIcon,
-          iconContainerClass: 'bg-emerald-50 text-emerald-600',
-          href: buildTicketsLink({ organizationId }),
-        },
-        {
-          key: 'maintenance',
-          label: 'Mantenimiento',
-          value: data.maintenance.overdue,
-          detail: `Vencidas · ${data.maintenance.upcoming7d} próx. 7 días`,
-          icon: CalendarClockIcon,
-          iconContainerClass:
-            data.maintenance.overdue > 0
-              ? 'bg-red-50 text-red-600'
-              : 'bg-amber-50 text-amber-600',
-          href: buildMaintenanceLink({
-            organizationId,
-            overdue: data.maintenance.overdue > 0 ? 'OVERDUE' : undefined,
-          }),
-        },
-      ];
+  const items: KpiItem[] =
+    isMspAggregated && data.organizations
+      ? [
+          {
+            key: 'organizations',
+            label: 'Clientes',
+            value: data.organizations.total,
+            detail: `${data.organizations.active} activas · ${data.organizations.suspended} suspendidas`,
+            icon: Building2Icon,
+            iconContainerClass: 'bg-blue-50 text-blue-600',
+            href: canReadOrganizations ? buildOrganizationsLink() : undefined,
+          },
+          {
+            key: 'assets',
+            label: 'Activos',
+            value: data.assets.total,
+            detail: `${data.assets.unassigned} sin asignar`,
+            icon: LaptopIcon,
+            iconContainerClass: 'bg-indigo-50 text-indigo-600',
+            href: buildAssetsLink({ organizationId }),
+          },
+          {
+            key: 'tickets',
+            label: 'Tickets abiertos',
+            value: data.tickets.open,
+            detail: `${data.tickets.unassigned} sin asignar · ${data.tickets.total} totales`,
+            icon: TicketIcon,
+            iconContainerClass: 'bg-emerald-50 text-emerald-600',
+            href: buildTicketsLink({ organizationId }),
+          },
+          {
+            key: 'maintenance',
+            label: 'Mantenimiento',
+            value: data.maintenance.overdue,
+            detail: `Vencidas · ${data.maintenance.upcoming7d} próx. 7 días`,
+            icon: CalendarClockIcon,
+            iconContainerClass:
+              data.maintenance.overdue > 0
+                ? 'bg-red-50 text-red-600'
+                : 'bg-amber-50 text-amber-600',
+            href: buildMaintenanceLink({
+              organizationId,
+              overdue: data.maintenance.overdue > 0 ? 'OVERDUE' : undefined,
+            }),
+          },
+        ]
+      : [
+          {
+            key: 'assets-total',
+            label: 'Activos totales',
+            value: data.assets.total,
+            detail: `${data.assets.byStatus.ACTIVE} activos operativos`,
+            icon: LaptopIcon,
+            iconContainerClass: 'bg-blue-50 text-blue-600',
+            href: buildAssetsLink({ organizationId }),
+          },
+          {
+            key: 'assets-unassigned',
+            label: 'Activos sin asignar',
+            value: data.assets.unassigned,
+            detail: `${data.assets.byStatus.IN_STOCK} en stock`,
+            icon: UserXIcon,
+            iconContainerClass: 'bg-indigo-50 text-indigo-600',
+            href: buildAssetsLink({ organizationId, assignment: 'UNASSIGNED' }),
+          },
+          {
+            key: 'tickets',
+            label: 'Tickets abiertos',
+            value: data.tickets.open,
+            detail: `${data.tickets.unassigned} sin asignar · ${data.tickets.total} totales`,
+            icon: TicketIcon,
+            iconContainerClass: 'bg-emerald-50 text-emerald-600',
+            href: buildTicketsLink({ organizationId }),
+          },
+          {
+            key: 'maintenance',
+            label: 'Mantenimiento',
+            value: data.maintenance.overdue,
+            detail: `Vencidas · ${data.maintenance.upcoming7d} próx. 7 días`,
+            icon: CalendarClockIcon,
+            iconContainerClass:
+              data.maintenance.overdue > 0
+                ? 'bg-red-50 text-red-600'
+                : 'bg-amber-50 text-amber-600',
+            href: buildMaintenanceLink({
+              organizationId,
+              overdue: data.maintenance.overdue > 0 ? 'OVERDUE' : undefined,
+            }),
+          },
+        ];
 
   return (
     <section
@@ -151,7 +152,9 @@ export function DashboardKpiGrid({
               <p className="text-2xl font-bold tracking-tight tabular-nums text-foreground">
                 {item.value}
               </p>
-              <p className="text-sm font-medium text-foreground">{item.label}</p>
+              <p className="text-sm font-medium text-foreground">
+                {item.label}
+              </p>
               <p className="truncate text-xs text-muted-foreground">
                 {item.detail}
               </p>

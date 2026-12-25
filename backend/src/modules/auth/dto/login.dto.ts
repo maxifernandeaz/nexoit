@@ -20,6 +20,8 @@ export class LoginDto {
   })
   @IsString({ message: 'La contraseña debe ser una cadena de texto' })
   @IsNotEmpty({ message: 'La contraseña es obligatoria' })
-  @MaxLength(512, { message: 'La contraseña no puede exceder los 512 caracteres' })
+  @MaxLength(512, {
+    message: 'La contraseña no puede exceder los 512 caracteres',
+  })
   password: string;
 }

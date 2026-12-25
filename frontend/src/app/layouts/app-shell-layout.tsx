@@ -115,9 +115,7 @@ export function AppShellLayout() {
         return;
       }
 
-      toast.error(
-        'No pudimos cambiar de organización. Intentá nuevamente.',
-      );
+      toast.error('No pudimos cambiar de organización. Intentá nuevamente.');
     } finally {
       setIsSwitchingOrganization(false);
     }

@@ -663,8 +663,12 @@ describe('Audit Endpoints (e2e)', () => {
     const clientPublicDetail = await getAuditLogById(publicCommentEvent.id)
       .set('Authorization', `Bearer ${clientAdminToken}`)
       .expect(200);
-    expect((clientPublicDetail.body as AuditLogResponseDto).ipAddress).toBeNull();
-    expect((clientPublicDetail.body as AuditLogResponseDto).userAgent).toBeNull();
+    expect(
+      (clientPublicDetail.body as AuditLogResponseDto).ipAddress,
+    ).toBeNull();
+    expect(
+      (clientPublicDetail.body as AuditLogResponseDto).userAgent,
+    ).toBeNull();
 
     // 2. MSP_ADMIN en sesión CLIENT: acotado a clientA, pero SÍ ve comentario interno, IP/UA y email enmascarado
     const mspInClientListRes = await getAuditLogs()

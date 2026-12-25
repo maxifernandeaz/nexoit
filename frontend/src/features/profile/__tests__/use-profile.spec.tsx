@@ -13,7 +13,11 @@ import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/stores/auth.store';
 import { useUiStore } from '@/stores/ui.store';
 import { profileApi } from '../api/profile-api';
-import { useChangePassword, useProfileSession, useUpdateProfile } from '../hooks/use-profile';
+import {
+  useChangePassword,
+  useProfileSession,
+  useUpdateProfile,
+} from '../hooks/use-profile';
 import { screen } from '@testing-library/react';
 
 const toastSuccess = vi.fn();
@@ -44,7 +48,9 @@ vi.mock('../api/profile-api', () => ({
 class MockBroadcastChannel {
   static channels = new Map<string, Set<MockBroadcastChannel>>();
 
-  private readonly listeners = new Set<(event: MessageEvent<unknown>) => void>();
+  private readonly listeners = new Set<
+    (event: MessageEvent<unknown>) => void
+  >();
 
   readonly name: string;
 
@@ -55,13 +61,19 @@ class MockBroadcastChannel {
     MockBroadcastChannel.channels.set(name, set);
   }
 
-  addEventListener(type: string, listener: (event: MessageEvent<unknown>) => void) {
+  addEventListener(
+    type: string,
+    listener: (event: MessageEvent<unknown>) => void,
+  ) {
     if (type === 'message') {
       this.listeners.add(listener);
     }
   }
 
-  removeEventListener(type: string, listener: (event: MessageEvent<unknown>) => void) {
+  removeEventListener(
+    type: string,
+    listener: (event: MessageEvent<unknown>) => void,
+  ) {
     if (type === 'message') {
       this.listeners.delete(listener);
     }
@@ -153,7 +165,9 @@ describe('use-profile hooks', () => {
   });
 
   function wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    return (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
   }
 
   it('useProfileSession consulta /auth/me con queryKey profile.detail(scopeKey) y sincroniza el store preservando token/contexto', async () => {
@@ -191,7 +205,9 @@ describe('use-profile hooks', () => {
     expect(state.status).toBe('authenticated');
     expect(state.organizations).toHaveLength(2);
 
-    const cached = queryClient.getQueryData(queryKeys.profile.detail(result.current.scopeKey));
+    const cached = queryClient.getQueryData(
+      queryKeys.profile.detail(result.current.scopeKey),
+    );
     expect(cached).toEqual(syncedSession);
   });
 
@@ -218,7 +234,9 @@ describe('use-profile hooks', () => {
     );
     expect(cached?.user.fullName).toBe('Nombre Editado');
     expect(cached?.activeOrganization?.id).toBe('org-1');
-    expect(toastSuccess).toHaveBeenCalledWith('Perfil actualizado correctamente.');
+    expect(toastSuccess).toHaveBeenCalledWith(
+      'Perfil actualizado correctamente.',
+    );
   });
 
   it('useChangePassword muestra toast y reutiliza useLogout (una sola limpieza/evento) cerrando sesión', async () => {
@@ -227,7 +245,10 @@ describe('use-profile hooks', () => {
     });
     vi.mocked(authApi.logout).mockResolvedValue(undefined);
     const publishSpy = vi.spyOn(sessionCoordinator, 'publishAuthEvent');
-    queryClient.setQueryData(queryKeys.profile.detail('user-1:MSP_ADMIN:org-1'), session);
+    queryClient.setQueryData(
+      queryKeys.profile.detail('user-1:MSP_ADMIN:org-1'),
+      session,
+    );
     useUiStore.getState().setContextBanner({ variant: 'info', title: 'ctx' });
 
     const { result } = renderHook(() => useChangePassword(), {
@@ -236,7 +257,15 @@ describe('use-profile hooks', () => {
           <MemoryRouter initialEntries={[ROUTE_PATHS.PROFILE]}>
             <SessionBridge />
             <Routes>
-              <Route path="*" element={<><LocationProbe testId="path-main" />{children}</>} />
+              <Route
+                path="*"
+                element={
+                  <>
+                    <LocationProbe testId="path-main" />
+                    {children}
+                  </>
+                }
+              />
             </Routes>
           </MemoryRouter>
         </QueryClientProvider>
@@ -260,10 +289,16 @@ describe('use-profile hooks', () => {
     expect(useAuthStore.getState().status).toBe('unauthenticated');
     expect(useAuthStore.getState().accessToken).toBeNull();
     expect(useUiStore.getState().contextBanner).toBeNull();
-    expect(queryClient.getQueryData(queryKeys.profile.detail('user-1:MSP_ADMIN:org-1'))).toBeUndefined();
+    expect(
+      queryClient.getQueryData(
+        queryKeys.profile.detail('user-1:MSP_ADMIN:org-1'),
+      ),
+    ).toBeUndefined();
 
     await waitFor(() => {
-      expect(screen.getByTestId('path-main')).toHaveTextContent(ROUTE_PATHS.LOGIN);
+      expect(screen.getByTestId('path-main')).toHaveTextContent(
+        ROUTE_PATHS.LOGIN,
+      );
     });
   });
 });

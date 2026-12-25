@@ -385,7 +385,9 @@ describe('SessionService', () => {
         membershipRepo,
       );
 
-      expect(await service.getSelectableOrganizations(inactiveUser)).toEqual([]);
+      expect(await service.getSelectableOrganizations(inactiveUser)).toEqual(
+        [],
+      );
 
       const deletedUser: User = {
         ...normalUser,
@@ -777,10 +779,7 @@ describe('SessionService', () => {
       };
 
       const userRepo = createMockUserRepo(normalUser);
-      const orgRepo = createMockOrgRepo(null, [
-        suspendedClient,
-        deletedClient,
-      ]);
+      const orgRepo = createMockOrgRepo(null, [suspendedClient, deletedClient]);
       const membershipRepo = createMockMembershipRepo([membershipMsp]);
 
       const service = new SessionService(userRepo, orgRepo, membershipRepo);
@@ -1071,11 +1070,10 @@ describe('SessionService', () => {
       expect(childInclusion?.role).toBe(Role.MSP_ADMIN);
       expect(childInclusion?.mspId).toBe(mspOrg.id);
 
-      const contextInclusion =
-        await serviceInclusion.resolveEffectiveContext(
-          normalUser.id,
-          clientOrg.id,
-        );
+      const contextInclusion = await serviceInclusion.resolveEffectiveContext(
+        normalUser.id,
+        clientOrg.id,
+      );
       expect(contextInclusion).toEqual({
         orgId: clientOrg.id,
         mspId: mspOrg.id,
@@ -1109,11 +1107,10 @@ describe('SessionService', () => {
       expect(clientPrecedence).toHaveLength(1);
       expect(clientPrecedence[0].role).toBe(Role.MSP_ADMIN);
 
-      const contextPrecedence =
-        await servicePrecedence.resolveEffectiveContext(
-          normalUser.id,
-          clientOrg.id,
-        );
+      const contextPrecedence = await servicePrecedence.resolveEffectiveContext(
+        normalUser.id,
+        clientOrg.id,
+      );
       expect(contextPrecedence).toEqual({
         orgId: clientOrg.id,
         mspId: mspOrg.id,

@@ -40,20 +40,23 @@ vi.mock('../api/invitations-api', async (importOriginal) => {
   };
 });
 
-vi.mock('@/features/organizations/api/organizations-api', async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import('@/features/organizations/api/organizations-api')
-    >();
-  return {
-    ...actual,
-    organizationsApi: {
-      ...actual.organizationsApi,
-      listOrganizations: vi.fn(),
-      getOrganization: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  '@/features/organizations/api/organizations-api',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/features/organizations/api/organizations-api')
+      >();
+    return {
+      ...actual,
+      organizationsApi: {
+        ...actual.organizationsApi,
+        listOrganizations: vi.fn(),
+        getOrganization: vi.fn(),
+      },
+    };
+  },
+);
 
 const mockedInvitationsApi = vi.mocked(invitationsApi);
 const mockedOrganizationsApi = vi.mocked(organizationsApi);
@@ -136,7 +139,9 @@ const orgById: Record<string, OrganizationResponse> = {
   [clientOrgId]: clientOrgResponse,
 };
 
-function makeInvitation(overrides?: Partial<InvitationResponse>): InvitationResponse {
+function makeInvitation(
+  overrides?: Partial<InvitationResponse>,
+): InvitationResponse {
   return {
     id: 'inv-1',
     email: 'invitado@acme.com',
@@ -281,8 +286,12 @@ describe('InvitationsPage (integración)', () => {
       expect(mockedInvitationsApi.listInvitations).toHaveBeenCalled();
     });
 
-    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+    await user.click(
+      await screen.findByRole('button', { name: 'Nueva invitación' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Nueva invitación',
+    });
 
     await user.type(
       within(dialog).getByLabelText('Correo electrónico'),
@@ -291,9 +300,13 @@ describe('InvitationsPage (integración)', () => {
 
     const roleSelect = within(dialog).getByLabelText('Rol');
     expect(within(roleSelect).getAllByRole('option')).toHaveLength(1);
-    expect(within(roleSelect).getByRole('option', { name: 'Administrador MSP' })).toBeInTheDocument();
+    expect(
+      within(roleSelect).getByRole('option', { name: 'Administrador MSP' }),
+    ).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Crear invitación' }));
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Crear invitación' }),
+    );
 
     await waitFor(() => {
       expect(mockedInvitationsApi.createInvitation).toHaveBeenCalledWith({
@@ -303,9 +316,15 @@ describe('InvitationsPage (integración)', () => {
       });
     });
 
-    const tokenDialog = await screen.findByRole('dialog', { name: 'Invitación creada' });
-    expect(within(tokenDialog).getByDisplayValue('token-secreto-123')).toBeInTheDocument();
-    expect(within(tokenDialog).getByText(/no se volverá a mostrar/i)).toBeInTheDocument();
+    const tokenDialog = await screen.findByRole('dialog', {
+      name: 'Invitación creada',
+    });
+    expect(
+      within(tokenDialog).getByDisplayValue('token-secreto-123'),
+    ).toBeInTheDocument();
+    expect(
+      within(tokenDialog).getByText(/no se volverá a mostrar/i),
+    ).toBeInTheDocument();
     expect(within(tokenDialog).queryByRole('link')).not.toBeInTheDocument();
   });
 
@@ -317,24 +336,35 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
-    const initialListCalls = mockedInvitationsApi.listInvitations.mock.calls.length;
+    await user.click(
+      await screen.findByRole('button', { name: 'Nueva invitación' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Nueva invitación',
+    });
+    const initialListCalls =
+      mockedInvitationsApi.listInvitations.mock.calls.length;
 
     await user.type(
       within(dialog).getByLabelText('Correo electrónico'),
       'nueva@acme.com',
     );
-    await user.click(within(dialog).getByRole('button', { name: 'Crear invitación' }));
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Crear invitación' }),
+    );
 
     await waitFor(() => {
       expect(toastSpies.error).toHaveBeenCalled();
     });
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Nueva invitación' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: 'Nueva invitación' }),
+      ).not.toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThan(initialListCalls);
+      expect(
+        mockedInvitationsApi.listInvitations.mock.calls.length,
+      ).toBeGreaterThan(initialListCalls);
     });
   });
 
@@ -343,19 +373,28 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+    await user.click(
+      await screen.findByRole('button', { name: 'Nueva invitación' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Nueva invitación',
+    });
 
     const emailInput = within(dialog).getByLabelText('Correo electrónico');
     await user.type(emailInput, 'no-es-un-email');
-    await user.click(within(dialog).getByRole('button', { name: 'Crear invitación' }));
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Crear invitación' }),
+    );
 
     const errorMessage = await within(dialog).findByText(
       'Ingresá un correo electrónico válido',
     );
     expect(errorMessage).toBeInTheDocument();
     expect(emailInput).toHaveAttribute('aria-invalid', 'true');
-    expect(emailInput).toHaveAttribute('aria-describedby', 'invitation-email-error');
+    expect(emailInput).toHaveAttribute(
+      'aria-describedby',
+      'invitation-email-error',
+    );
     expect(dialog.querySelector('#invitation-email-error')).toHaveTextContent(
       'Ingresá un correo electrónico válido',
     );
@@ -370,13 +409,23 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage(`/invitations?organizationId=${clientOrgId}`);
 
-    await user.click(await screen.findByRole('button', { name: 'Nueva invitación' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+    await user.click(
+      await screen.findByRole('button', { name: 'Nueva invitación' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Nueva invitación',
+    });
 
     const roleSelect = within(dialog).getByLabelText('Rol');
-    expect(within(roleSelect).getByRole('option', { name: 'Administrador Cliente' })).toBeInTheDocument();
-    expect(within(roleSelect).getByRole('option', { name: 'Usuario Cliente' })).toBeInTheDocument();
-    expect(within(roleSelect).queryByRole('option', { name: 'Administrador MSP' })).not.toBeInTheDocument();
+    expect(
+      within(roleSelect).getByRole('option', { name: 'Administrador Cliente' }),
+    ).toBeInTheDocument();
+    expect(
+      within(roleSelect).getByRole('option', { name: 'Usuario Cliente' }),
+    ).toBeInTheDocument();
+    expect(
+      within(roleSelect).queryByRole('option', { name: 'Administrador MSP' }),
+    ).not.toBeInTheDocument();
   });
 
   it('CLIENT_ADMIN solo ve CLIENT_USER y no ve revocar sobre otros roles', async () => {
@@ -395,8 +444,16 @@ describe('InvitationsPage (integración)', () => {
     );
     mockedInvitationsApi.listInvitations.mockResolvedValue(
       makeList([
-        makeInvitation({ id: 'inv-user', role: 'CLIENT_USER', email: 'user@acme.com' }),
-        makeInvitation({ id: 'inv-admin', role: 'CLIENT_ADMIN', email: 'admin@acme.com' }),
+        makeInvitation({
+          id: 'inv-user',
+          role: 'CLIENT_USER',
+          email: 'user@acme.com',
+        }),
+        makeInvitation({
+          id: 'inv-admin',
+          role: 'CLIENT_ADMIN',
+          email: 'admin@acme.com',
+        }),
       ]),
     );
 
@@ -406,17 +463,27 @@ describe('InvitationsPage (integración)', () => {
     await screen.findByText('user@acme.com');
     await screen.findByText('admin@acme.com');
 
-    await user.click(screen.getByRole('button', { name: 'Acciones para user@acme.com' }));
-    expect(screen.getByRole('menuitem', { name: 'Revocar' })).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones para user@acme.com' }),
+    );
+    expect(
+      screen.getByRole('menuitem', { name: 'Revocar' }),
+    ).toBeInTheDocument();
     await user.keyboard('{Escape}');
 
-    expect(screen.queryByRole('button', { name: 'Acciones para admin@acme.com' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Acciones para admin@acme.com' }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Nueva invitación' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nueva invitación' });
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Nueva invitación',
+    });
     const roleSelect = within(dialog).getByLabelText('Rol');
     expect(within(roleSelect).getAllByRole('option')).toHaveLength(1);
-    expect(within(roleSelect).getByRole('option', { name: 'Usuario Cliente' })).toBeInTheDocument();
+    expect(
+      within(roleSelect).getByRole('option', { name: 'Usuario Cliente' }),
+    ).toBeInTheDocument();
   });
 
   it('muestra estados de invitación en la tabla', async () => {
@@ -439,34 +506,60 @@ describe('InvitationsPage (integración)', () => {
   it('revoca invitación PENDING con 200 e invalida la lista (incluye ya revocada)', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.listInvitations.mockResolvedValue(
-      makeList([makeInvitation({ id: 'inv-revoke', email: 'revocar@acme.com', status: 'PENDING' })]),
+      makeList([
+        makeInvitation({
+          id: 'inv-revoke',
+          email: 'revocar@acme.com',
+          status: 'PENDING',
+        }),
+      ]),
     );
     mockedInvitationsApi.revokeInvitation.mockResolvedValue(
-      makeInvitation({ id: 'inv-revoke', email: 'revocar@acme.com', status: 'REVOKED' }),
+      makeInvitation({
+        id: 'inv-revoke',
+        email: 'revocar@acme.com',
+        status: 'REVOKED',
+      }),
     );
 
     renderInvitationsPage();
 
     await screen.findByText('revocar@acme.com');
-    await user.click(screen.getByRole('button', { name: 'Acciones para revocar@acme.com' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones para revocar@acme.com' }),
+    );
     await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
-    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Revocar invitación',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revocar invitación' }),
+    );
 
     await waitFor(() => {
-      expect(mockedInvitationsApi.revokeInvitation).toHaveBeenCalledWith('inv-revoke');
+      expect(mockedInvitationsApi.revokeInvitation).toHaveBeenCalledWith(
+        'inv-revoke',
+      );
     });
     expect(toastSpies.success).toHaveBeenCalled();
     await waitFor(() => {
-      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(
+        mockedInvitationsApi.listInvitations.mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
     });
   });
 
   it('muestra error 409 al revocar, no cierra el diálogo e invalida la lista', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.listInvitations.mockResolvedValue(
-      makeList([makeInvitation({ id: 'inv-409', email: 'conflicto@acme.com', status: 'PENDING' })]),
+      makeList([
+        makeInvitation({
+          id: 'inv-409',
+          email: 'conflicto@acme.com',
+          status: 'PENDING',
+        }),
+      ]),
     );
     mockedInvitationsApi.revokeInvitation.mockRejectedValue(
       makeApiError(409, 'La invitación ya fue aceptada'),
@@ -474,23 +567,42 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
     await screen.findByText('conflicto@acme.com');
-    const initialListCalls = mockedInvitationsApi.listInvitations.mock.calls.length;
-    await user.click(screen.getByRole('button', { name: 'Acciones para conflicto@acme.com' }));
+    const initialListCalls =
+      mockedInvitationsApi.listInvitations.mock.calls.length;
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones para conflicto@acme.com' }),
+    );
     await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
-    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Revocar invitación',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revocar invitación' }),
+    );
 
-    expect(await within(dialog).findByText('La invitación ya fue aceptada')).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Revocar invitación' })).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText('La invitación ya fue aceptada'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Revocar invitación' }),
+    ).toBeInTheDocument();
     await waitFor(() => {
-      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThan(initialListCalls);
+      expect(
+        mockedInvitationsApi.listInvitations.mock.calls.length,
+      ).toBeGreaterThan(initialListCalls);
     });
   });
 
   it('muestra 409 de organización suspendida sin cerrar ni invalidar la lista', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.listInvitations.mockResolvedValue(
-      makeList([makeInvitation({ id: 'inv-suspended', email: 'suspendida@acme.com', status: 'PENDING' })]),
+      makeList([
+        makeInvitation({
+          id: 'inv-suspended',
+          email: 'suspendida@acme.com',
+          status: 'PENDING',
+        }),
+      ]),
     );
     mockedInvitationsApi.revokeInvitation.mockRejectedValue(
       makeApiError(409, 'La organización se encuentra suspendida'),
@@ -498,21 +610,42 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
     await screen.findByText('suspendida@acme.com');
-    const initialListCalls = mockedInvitationsApi.listInvitations.mock.calls.length;
-    await user.click(screen.getByRole('button', { name: 'Acciones para suspendida@acme.com' }));
+    const initialListCalls =
+      mockedInvitationsApi.listInvitations.mock.calls.length;
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones para suspendida@acme.com' }),
+    );
     await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
-    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Revocar invitación',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revocar invitación' }),
+    );
 
-    expect(await within(dialog).findByText('La organización se encuentra suspendida')).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Revocar invitación' })).toBeInTheDocument();
-    expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBe(initialListCalls);
+    expect(
+      await within(dialog).findByText(
+        'La organización se encuentra suspendida',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Revocar invitación' }),
+    ).toBeInTheDocument();
+    expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBe(
+      initialListCalls,
+    );
   });
 
   it('maneja 404 al revocar: toast, cierra e invalida', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.listInvitations.mockResolvedValue(
-      makeList([makeInvitation({ id: 'inv-404', email: 'perdida@acme.com', status: 'PENDING' })]),
+      makeList([
+        makeInvitation({
+          id: 'inv-404',
+          email: 'perdida@acme.com',
+          status: 'PENDING',
+        }),
+      ]),
     );
     mockedInvitationsApi.revokeInvitation.mockRejectedValue(
       makeApiError(404, 'Invitación no encontrada'),
@@ -520,23 +653,37 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
     await screen.findByText('perdida@acme.com');
-    await user.click(screen.getByRole('button', { name: 'Acciones para perdida@acme.com' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones para perdida@acme.com' }),
+    );
     await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
-    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Revocar invitación',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revocar invitación' }),
+    );
 
     await waitFor(() => {
       expect(toastSpies.error).toHaveBeenCalled();
     });
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Revocar invitación' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: 'Revocar invitación' }),
+      ).not.toBeInTheDocument();
     });
   });
 
   it('muestra 429 con retryAfterSeconds al revocar', async () => {
     const user = userEvent.setup();
     mockedInvitationsApi.listInvitations.mockResolvedValue(
-      makeList([makeInvitation({ id: 'inv-429', email: 'rate@acme.com', status: 'PENDING' })]),
+      makeList([
+        makeInvitation({
+          id: 'inv-429',
+          email: 'rate@acme.com',
+          status: 'PENDING',
+        }),
+      ]),
     );
     mockedInvitationsApi.revokeInvitation.mockRejectedValue(
       makeApiError(429, 'Demasiadas solicitudes', 30),
@@ -544,10 +691,16 @@ describe('InvitationsPage (integración)', () => {
 
     renderInvitationsPage();
     await screen.findByText('rate@acme.com');
-    await user.click(screen.getByRole('button', { name: 'Acciones para rate@acme.com' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Acciones para rate@acme.com' }),
+    );
     await user.click(screen.getByRole('menuitem', { name: 'Revocar' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Revocar invitación' });
-    await user.click(within(dialog).getByRole('button', { name: 'Revocar invitación' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Revocar invitación',
+    });
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revocar invitación' }),
+    );
 
     expect(await within(dialog).findByText(/30 segundos/i)).toBeInTheDocument();
   });
@@ -564,11 +717,15 @@ describe('InvitationsPage (integración)', () => {
     } satisfies ApiError);
 
     renderInvitationsPage();
-    expect(await screen.findByText('No pudimos cargar las invitaciones')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No pudimos cargar las invitaciones'),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     await waitFor(() => {
-      expect(mockedInvitationsApi.listInvitations.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(
+        mockedInvitationsApi.listInvitations.mock.calls.length,
+      ).toBeGreaterThanOrEqual(2);
     });
   });
 

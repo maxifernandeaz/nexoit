@@ -730,7 +730,10 @@ export class AuthService {
       where: { id: dto.organizationId },
       select: { id: true, type: true, mspId: true },
     });
-    if (targetOrgInfo?.type === OrganizationType.CLIENT && targetOrgInfo.mspId) {
+    if (
+      targetOrgInfo?.type === OrganizationType.CLIENT &&
+      targetOrgInfo.mspId
+    ) {
       lockResources.push(`org:${targetOrgInfo.mspId}`);
     }
 
@@ -751,8 +754,7 @@ export class AuthService {
         // 1. Detección de reúso vs selección concurrente legítima sobre el mismo token pendiente
         if (token.revokedAt !== null) {
           const isConcurrentSelect =
-            initialToken.revokedAt === null &&
-            token.organizationId === null;
+            initialToken.revokedAt === null && token.organizationId === null;
 
           if (isConcurrentSelect) {
             // Carrera concurrente legítima de selección sobre el mismo token pendiente:
@@ -1053,11 +1055,10 @@ export class AuthService {
     }
 
     // Caso 3: Sesión con organización activa (token.organizationId !== null)
-    const effectiveContext =
-      await this.sessionService.resolveEffectiveContext(
-        user.id,
-        token.organizationId,
-      );
+    const effectiveContext = await this.sessionService.resolveEffectiveContext(
+      user.id,
+      token.organizationId,
+    );
 
     if (!effectiveContext) {
       throw new UnauthorizedException({
@@ -1266,7 +1267,10 @@ export class AuthService {
 
     const now = new Date();
 
-    if (token.revokedAt !== null || token.expiresAt.getTime() <= now.getTime()) {
+    if (
+      token.revokedAt !== null ||
+      token.expiresAt.getTime() <= now.getTime()
+    ) {
       throw new UnauthorizedException({
         statusCode: 401,
         message: 'Sesión inválida o expirada',

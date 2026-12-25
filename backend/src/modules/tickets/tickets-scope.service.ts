@@ -77,20 +77,10 @@ export class TicketsScopeService {
     const isMspSession = auth.orgId === auth.mspId;
 
     if (isMspSession) {
-      return this.resolveForMspMutation(
-        auth,
-        requestedOrgId,
-        options,
-        context,
-      );
+      return this.resolveForMspMutation(auth, requestedOrgId, options, context);
     }
 
-    return this.resolveForClientSession(
-      auth,
-      requestedOrgId,
-      options,
-      context,
-    );
+    return this.resolveForClientSession(auth, requestedOrgId, options, context);
   }
 
   /**
@@ -162,7 +152,11 @@ export class TicketsScopeService {
     const isMspSession = auth.orgId === auth.mspId;
     const org =
       ticket.organization ??
-      (await this.findOrganization(ticket.organizationId, options.manager, true));
+      (await this.findOrganization(
+        ticket.organizationId,
+        options.manager,
+        true,
+      ));
 
     if (isMspSession) {
       if (
@@ -191,7 +185,11 @@ export class TicketsScopeService {
     }
 
     if (options.requireActiveOrg) {
-      if (!org || org.deletedAt !== null || org.type !== OrganizationType.CLIENT) {
+      if (
+        !org ||
+        org.deletedAt !== null ||
+        org.type !== OrganizationType.CLIENT
+      ) {
         throw new NotFoundException(TICKET_NOT_FOUND_MESSAGE);
       }
       if (org.status !== OrganizationStatus.ACTIVE) {
@@ -199,10 +197,7 @@ export class TicketsScopeService {
       }
     }
 
-    if (
-      auth.role === Role.CLIENT_USER &&
-      ticket.requesterId !== auth.userId
-    ) {
+    if (auth.role === Role.CLIENT_USER && ticket.requesterId !== auth.userId) {
       throw new ForbiddenException(ACCESS_DENIED_MESSAGE);
     }
   }

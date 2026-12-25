@@ -328,9 +328,14 @@ describe('maintenance-rules', () => {
   describe('computeNextScheduledAt', () => {
     it('devuelve null para NONE y suma +7 días UTC exactos para WEEKLY', () => {
       const base = new Date('2026-12-28T14:30:15.250Z');
-      expect(computeNextScheduledAt(base, MaintenanceFrequency.NONE)).toBeNull();
       expect(
-        computeNextScheduledAt(base, MaintenanceFrequency.WEEKLY)?.toISOString(),
+        computeNextScheduledAt(base, MaintenanceFrequency.NONE),
+      ).toBeNull();
+      expect(
+        computeNextScheduledAt(
+          base,
+          MaintenanceFrequency.WEEKLY,
+        )?.toISOString(),
       ).toBe('2027-01-04T14:30:15.250Z');
     });
 

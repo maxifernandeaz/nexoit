@@ -165,15 +165,17 @@ export function TargetOrganizationPickerDialog({
             </Alert>
           )}
 
-          {!listQuery.isLoading && !listQuery.isError && filteredItems.length === 0 && (
-            <p className="text-text-secondary py-6 text-center text-sm">
-              {typeFilter === 'CLIENT'
-                ? 'No hay empresas cliente disponibles.'
-                : search
-                  ? 'No se encontraron organizaciones para la búsqueda.'
-                  : (emptyLabel ?? 'No hay organizaciones disponibles.')}
-            </p>
-          )}
+          {!listQuery.isLoading &&
+            !listQuery.isError &&
+            filteredItems.length === 0 && (
+              <p className="text-text-secondary py-6 text-center text-sm">
+                {typeFilter === 'CLIENT'
+                  ? 'No hay empresas cliente disponibles.'
+                  : search
+                    ? 'No se encontraron organizaciones para la búsqueda.'
+                    : (emptyLabel ?? 'No hay organizaciones disponibles.')}
+              </p>
+            )}
 
           {!listQuery.isError && filteredItems.length > 0 && (
             <ul className="space-y-2">

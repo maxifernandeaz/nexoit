@@ -20,7 +20,11 @@ import { Role } from './enums.js';
 
 @Entity({ name: 'users' })
 export class User {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'email', type: 'text', unique: true })
@@ -47,7 +51,12 @@ export class User {
   @Column({ name: 'session_version', type: 'integer', default: 0 })
   sessionVersion: number;
 
-  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', precision: 3, nullable: true })
+  @DeleteDateColumn({
+    name: 'deleted_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   deletedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
@@ -83,9 +92,15 @@ export class User {
   @OneToMany(() => TicketComment, (comment) => comment.author)
   ticketComments: Relation<TicketComment[]>;
 
-  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.createdBy)
+  @OneToMany(
+    () => MaintenanceTask,
+    (maintenanceTask) => maintenanceTask.createdBy,
+  )
   createdMaintenanceTasks: Relation<MaintenanceTask[]>;
 
-  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.assignedTo)
+  @OneToMany(
+    () => MaintenanceTask,
+    (maintenanceTask) => maintenanceTask.assignedTo,
+  )
   assignedMaintenanceTasks: Relation<MaintenanceTask[]>;
 }

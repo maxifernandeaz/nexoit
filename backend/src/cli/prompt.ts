@@ -16,10 +16,9 @@ export function isInteractiveTerminal(io: PromptIo = {}): boolean {
   const output = io.output ?? process.stdout;
   return Boolean(
     (input as NodeJS.ReadableStream & { isTTY?: boolean }).isTTY &&
-      (output as NodeJS.WritableStream & { isTTY?: boolean }).isTTY,
+    (output as NodeJS.WritableStream & { isTTY?: boolean }).isTTY,
   );
 }
-
 
 export function createMaskedOutput(
   output: NodeJS.WritableStream = process.stdout,
@@ -71,7 +70,6 @@ export function createMaskedOutput(
 
   return masked;
 }
-
 
 export async function promptVisible(
   question: string,

@@ -12,7 +12,11 @@ function createOutput(isTTY = true) {
   const output = new PassThrough() as PassThrough & { isTTY: boolean };
   output.isTTY = isTTY;
   const originalWrite = output.write.bind(output);
-  output.write = ((chunk: Buffer | string, encoding?: BufferEncoding | ((error?: Error | null) => void), cb?: (error?: Error | null) => void) => {
+  output.write = ((
+    chunk: Buffer | string,
+    encoding?: BufferEncoding | ((error?: Error | null) => void),
+    cb?: (error?: Error | null) => void,
+  ) => {
     written += typeof chunk === 'string' ? chunk : chunk.toString();
     if (typeof encoding === 'function') {
       return originalWrite(chunk, encoding);

@@ -206,7 +206,12 @@ describe('TicketsScopeService', () => {
       );
 
       await expect(
-        service.resolveForList(mspAdminAuth, otherClientId, {}, { method: 'GET' }),
+        service.resolveForList(
+          mspAdminAuth,
+          otherClientId,
+          {},
+          { method: 'GET' },
+        ),
       ).rejects.toThrow(NotFoundException);
 
       expect(auditRecordMock).toHaveBeenCalledWith(

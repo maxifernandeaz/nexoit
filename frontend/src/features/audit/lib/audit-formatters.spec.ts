@@ -74,7 +74,11 @@ describe('audit-formatters', () => {
   });
 
   it('valida rango de fechas (ambos requeridos, orden y máximo 90 días)', () => {
-    expect(validateAuditDateRange('', '')).toEqual({ ok: true, from: '', to: '' });
+    expect(validateAuditDateRange('', '')).toEqual({
+      ok: true,
+      from: '',
+      to: '',
+    });
 
     const onlyFrom = validateAuditDateRange('2026-12-01T00:00', '');
     expect(onlyFrom.ok).toBe(false);

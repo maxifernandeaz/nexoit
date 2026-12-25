@@ -16,7 +16,11 @@ import { User } from './user.entity.js';
 @Index('idx_ticket_comments_ticket_id_created_at', ['ticketId', 'createdAt'])
 @Index('idx_ticket_comments_organization_id', ['organizationId'])
 export class TicketComment {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'ticket_id', type: 'uuid' })

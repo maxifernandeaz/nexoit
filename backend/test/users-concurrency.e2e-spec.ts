@@ -33,7 +33,8 @@ describe('Users & Invitations Endpoints (e2e) - Concurrencia', () => {
   function http() {
     const server = app.getHttpServer();
     return {
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
@@ -41,7 +42,9 @@ describe('Users & Invitations Endpoints (e2e) - Concurrencia', () => {
     };
   }
 
-  function extractCookies(setCookieHeader: string | string[] | undefined): string[] {
+  function extractCookies(
+    setCookieHeader: string | string[] | undefined,
+  ): string[] {
     if (Array.isArray(setCookieHeader)) {
       return setCookieHeader;
     }

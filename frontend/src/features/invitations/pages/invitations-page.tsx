@@ -114,9 +114,11 @@ export function InvitationsPage() {
 
   const canSelectOrganization =
     (sessionCtx.scope === 'MSP' && sessionCtx.role === 'MSP_ADMIN') ||
-    (sessionCtx.scope === 'PLATFORM' && sessionCtx.platformRole === 'PLATFORM_ADMIN');
+    (sessionCtx.scope === 'PLATFORM' &&
+      sessionCtx.platformRole === 'PLATFORM_ADMIN');
 
-  const canCreate = can(targetCtx, 'invitations', 'create') && !resolution.isLoading;
+  const canCreate =
+    can(targetCtx, 'invitations', 'create') && !resolution.isLoading;
   const isSuspended = targetOrganization?.status === 'SUSPENDED';
 
   const notifiedFallbackRef = useRef<string | null>(null);

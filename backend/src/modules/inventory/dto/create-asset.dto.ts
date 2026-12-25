@@ -11,7 +11,10 @@ import {
   MinLength,
 } from 'class-validator';
 import type { AssetSpecifications } from '../../../database/entities/asset.entity.js';
-import { AssetCategory, AssetStatus } from '../../../database/entities/enums.js';
+import {
+  AssetCategory,
+  AssetStatus,
+} from '../../../database/entities/enums.js';
 import { validateAndNormalizeSpecifications } from '../inventory-rules.js';
 import {
   MAX_ASSET_NAME_LENGTH,

@@ -39,10 +39,7 @@ import {
 import { ListInvitationsQueryDto } from './dto/list-invitations-query.dto.js';
 import { PreviewInvitationDto } from './dto/preview-invitation.dto.js';
 import { UserMemberResponseDto } from './dto/user-response.dto.js';
-import {
-  UserRequestContext,
-  UserScopeService,
-} from './user-scope.service.js';
+import { UserRequestContext, UserScopeService } from './user-scope.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
   DEFAULT_INVITATION_TTL_HOURS,
@@ -274,7 +271,11 @@ export class InvitationsService {
       relations: { organization: true },
     });
 
-    if (!preloaded || !preloaded.organization || preloaded.organization.deletedAt !== null) {
+    if (
+      !preloaded ||
+      !preloaded.organization ||
+      preloaded.organization.deletedAt !== null
+    ) {
       throw new NotFoundException(INVITATION_NOT_FOUND_MESSAGE);
     }
 
@@ -717,7 +718,8 @@ export class InvitationsService {
       return false;
     }
     const record = error as Record<string, unknown>;
-    const directCode = typeof record.code === 'string' ? record.code : undefined;
+    const directCode =
+      typeof record.code === 'string' ? record.code : undefined;
     let driverCode: string | undefined;
     if (record.driverError && typeof record.driverError === 'object') {
       const driverRecord = record.driverError as Record<string, unknown>;
@@ -802,7 +804,10 @@ export class InvitationsService {
     }
   }
 
-  computeStatus(invitation: Invitation, now: Date = new Date()): InvitationStatus {
+  computeStatus(
+    invitation: Invitation,
+    now: Date = new Date(),
+  ): InvitationStatus {
     if (invitation.acceptedAt !== null) {
       return 'ACCEPTED';
     }

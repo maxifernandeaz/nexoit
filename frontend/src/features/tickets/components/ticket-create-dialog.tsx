@@ -3,10 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { AlertCircleIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type {
-  OrganizationOption,
-  TicketResponse,
-} from '@/api/generated';
+import type { OrganizationOption, TicketResponse } from '@/api/generated';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -108,19 +105,14 @@ function TicketCreateDialogContent({
     ? (selectedClientOrg?.id ?? null)
     : (activeOrganization?.id ?? null);
 
-  const isSelectedClientSuspended =
-    selectedClientOrg?.status === 'SUSPENDED';
+  const isSelectedClientSuspended = selectedClientOrg?.status === 'SUSPENDED';
 
   const {
     register,
     handleSubmit,
     setValue,
     formState: { errors },
-  } = useForm<
-    CreateTicketFormValues,
-    unknown,
-    CreateTicketFormOutput
-  >({
+  } = useForm<CreateTicketFormValues, unknown, CreateTicketFormOutput>({
     resolver: zodResolver(createTicketFormSchema),
     defaultValues: {
       organizationId: initialClientOrg?.id ?? '',
@@ -179,12 +171,16 @@ function TicketCreateDialogContent({
     setSubmitError(null);
 
     if (isMspSession && !effectiveClientOrgId) {
-      setSubmitError('Seleccioná una empresa cliente activa para crear el ticket.');
+      setSubmitError(
+        'Seleccioná una empresa cliente activa para crear el ticket.',
+      );
       return;
     }
 
     if (isSelectedClientSuspended) {
-      setSubmitError('No se pueden crear tickets en una organización suspendida.');
+      setSubmitError(
+        'No se pueden crear tickets en una organización suspendida.',
+      );
       return;
     }
 

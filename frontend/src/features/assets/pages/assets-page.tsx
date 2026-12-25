@@ -36,9 +36,7 @@ import { useAssetsTargetOrganization } from '../hooks/use-assets-target-organiza
 import { ASSET_CATEGORIES, ASSET_STATUSES } from '../schemas/asset-schema';
 
 type AssetFormState =
-  | { mode: 'create' }
-  | { mode: 'edit'; asset: AssetResponse }
-  | null;
+  { mode: 'create' } | { mode: 'edit'; asset: AssetResponse } | null;
 
 function parsePageParam(raw: string | null): number {
   if (!raw || !/^\d+$/.test(raw)) {
@@ -143,7 +141,8 @@ export function AssetsPage() {
   }, [authStatus, user, activeOrganization, targetOrganization, isSuspended]);
 
   const showCreateButton =
-    targetOrganization !== null && (canCreate || (isSuspended && canCreateIfActive));
+    targetOrganization !== null &&
+    (canCreate || (isSuspended && canCreateIfActive));
 
   const mspClientsQuery = useTargetOrganizationsList(
     { page: 1, limit: TARGET_ORGANIZATIONS_PAGE_SIZE },

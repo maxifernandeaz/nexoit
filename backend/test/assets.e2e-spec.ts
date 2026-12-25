@@ -54,7 +54,8 @@ describe('Assets Endpoints (e2e)', () => {
     const server = app.getHttpServer();
     return {
       get: (urlPath: string) => request(server).get(urlPath),
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
@@ -404,7 +405,12 @@ describe('Assets Endpoints (e2e)', () => {
           serialNumber: '  SN-DUP-1  ',
           location: '',
           notes: '  Asignada a soporte\nTurno mañana  ',
-          specifications: { ' cpu ': 'Core i7', ramGb: 16, docked: true, extra: null },
+          specifications: {
+            ' cpu ': 'Core i7',
+            ramGb: 16,
+            docked: true,
+            extra: null,
+          },
         })
         .expect(201);
 
@@ -431,7 +437,12 @@ describe('Assets Endpoints (e2e)', () => {
         serialNumber: 'SN-DUP-1',
         location: null,
         notes: 'Asignada a soporte\nTurno mañana',
-        specifications: { cpu: 'Core i7', ramGb: 16, docked: true, extra: null },
+        specifications: {
+          cpu: 'Core i7',
+          ramGb: 16,
+          docked: true,
+          extra: null,
+        },
       });
       expect(createRes.body).not.toHaveProperty('deletedAt');
 
@@ -480,14 +491,18 @@ describe('Assets Endpoints (e2e)', () => {
         role: Role.MSP_ADMIN,
       });
 
-      const userInClientB = await createDbUser({ fullName: 'Other Client Member' });
+      const userInClientB = await createDbUser({
+        fullName: 'Other Client Member',
+      });
       await createDbMembership({
         userId: userInClientB.id,
         organizationId: clientB.id,
         role: Role.CLIENT_USER,
       });
 
-      const inactiveMembershipUser = await createDbUser({ fullName: 'Inactive Membership' });
+      const inactiveMembershipUser = await createDbUser({
+        fullName: 'Inactive Membership',
+      });
       await createDbMembership({
         userId: inactiveMembershipUser.id,
         organizationId: clientA.id,
@@ -702,9 +717,9 @@ describe('Assets Endpoints (e2e)', () => {
         )
         .set('Authorization', `Bearer ${mspToken}`)
         .expect(200);
-      expect(byAssignedRes.body.items.map((i: { id: string }) => i.id)).toEqual([
-        a1.id,
-      ]);
+      expect(byAssignedRes.body.items.map((i: { id: string }) => i.id)).toEqual(
+        [a1.id],
+      );
 
       // ?unassigned=true
       const unassignedTrueRes = await http()
@@ -739,25 +754,25 @@ describe('Assets Endpoints (e2e)', () => {
         .get('/api/assets?search=100%25')
         .set('Authorization', `Bearer ${mspToken}`)
         .expect(200);
-      expect(searchPercent.body.items.map((i: { id: string }) => i.id)).toEqual([
-        a1.id,
-      ]);
+      expect(searchPercent.body.items.map((i: { id: string }) => i.id)).toEqual(
+        [a1.id],
+      );
 
       const searchUnderscore = await http()
         .get('/api/assets?search=SN_UNDER')
         .set('Authorization', `Bearer ${mspToken}`)
         .expect(200);
-      expect(searchUnderscore.body.items.map((i: { id: string }) => i.id)).toEqual([
-        a1.id,
-      ]);
+      expect(
+        searchUnderscore.body.items.map((i: { id: string }) => i.id),
+      ).toEqual([a1.id]);
 
       const searchBackslash = await http()
         .get('/api/assets?search=%5CDeposito%5C')
         .set('Authorization', `Bearer ${mspToken}`)
         .expect(200);
-      expect(searchBackslash.body.items.map((i: { id: string }) => i.id)).toEqual([
-        a1.id,
-      ]);
+      expect(
+        searchBackslash.body.items.map((i: { id: string }) => i.id),
+      ).toEqual([a1.id]);
 
       // search con solo espacios se ignora
       const clientAdminToken = signAccessToken({
@@ -1242,9 +1257,7 @@ describe('Assets Endpoints (e2e)', () => {
       });
 
       // Eliminamos clientA, clientB y memberships activas de msp para aislar la precondición de activos
-      await dataSource
-        .getRepository(Organization)
-        .softDelete([clientA.id]);
+      await dataSource.getRepository(Organization).softDelete([clientA.id]);
       await dataSource
         .getRepository(Membership)
         .update({ organizationId: msp.id }, { isActive: false });

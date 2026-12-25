@@ -251,9 +251,7 @@ describe('AppShell y accesibilidad base', () => {
     expect(activeOption).toHaveAttribute('aria-current', 'true');
     expect(activeOption).toHaveAttribute('aria-disabled', 'true');
 
-    await user.click(
-      screen.getByRole('menuitem', { name: /Acme Corp/i }),
-    );
+    await user.click(screen.getByRole('menuitem', { name: /Acme Corp/i }));
     expect(onSelectOrganization).toHaveBeenCalledWith('org-client-1');
 
     await user.click(screen.getByRole('button', { name: 'Menú de usuario' }));

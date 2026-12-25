@@ -133,7 +133,8 @@ export function AuditLogsToolbar({
   const showOrganizationSelector = isMspSession && isMspAdmin;
 
   const actionIsKnown =
-    action === '' || AUDIT_ACTION_GROUPS.some((g) => g.actions.includes(action as never));
+    action === '' ||
+    AUDIT_ACTION_GROUPS.some((g) => g.actions.includes(action as never));
   const entityTypeIsKnown =
     entityType === '' || AUDIT_ENTITY_TYPES.includes(entityType as never);
 
@@ -152,14 +153,21 @@ export function AuditLogsToolbar({
       onResetFilters={onResetFilters}
       footer={
         <div className="flex flex-col gap-3">
-          {(dateRangeError || entityIdError || actorUserIdError || hasPendingDateRange || (dateRangeError && hasDateRangeChanged)) && (
+          {(dateRangeError ||
+            entityIdError ||
+            actorUserIdError ||
+            hasPendingDateRange ||
+            (dateRangeError && hasDateRangeChanged)) && (
             <div className="space-y-1" aria-live="polite">
               {dateRangeError ? (
-                <p id="audit-date-range-error" className="text-danger text-xs">{dateRangeError}</p>
+                <p id="audit-date-range-error" className="text-danger text-xs">
+                  {dateRangeError}
+                </p>
               ) : null}
               {hasPendingDateRange ? (
                 <p className="text-text-secondary text-xs">
-                  Cambio de fechas pendiente de aplicar. Rango aplicado: {appliedRangeLabel}.
+                  Cambio de fechas pendiente de aplicar. Rango aplicado:{' '}
+                  {appliedRangeLabel}.
                 </p>
               ) : null}
               {dateRangeError && hasDateRangeChanged ? (
@@ -168,17 +176,23 @@ export function AuditLogsToolbar({
                 </p>
               ) : null}
               {entityIdError ? (
-                <p id="audit-entity-id-error" className="text-danger text-xs">{entityIdError}</p>
+                <p id="audit-entity-id-error" className="text-danger text-xs">
+                  {entityIdError}
+                </p>
               ) : null}
               {actorUserIdError ? (
-                <p id="audit-actor-id-error" className="text-danger text-xs">{actorUserIdError}</p>
+                <p id="audit-actor-id-error" className="text-danger text-xs">
+                  {actorUserIdError}
+                </p>
               ) : null}
             </div>
           )}
 
           {(actorUserId || entityId) && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-text-secondary text-xs font-medium">Filtros activos:</span>
+              <span className="text-text-secondary text-xs font-medium">
+                Filtros activos:
+              </span>
               {actorUserId ? (
                 <button
                   type="button"
@@ -186,7 +200,8 @@ export function AuditLogsToolbar({
                   className="border-border bg-bg-subtle text-text-primary hover:bg-bg-muted inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
                   aria-label="Quitar filtro por actor"
                 >
-                  Actor: <span className="font-mono">{actorUserId.slice(0, 8)}…</span>
+                  Actor:{' '}
+                  <span className="font-mono">{actorUserId.slice(0, 8)}…</span>
                   <span aria-hidden="true">×</span>
                 </button>
               ) : null}
@@ -197,7 +212,12 @@ export function AuditLogsToolbar({
                   className="border-border bg-bg-subtle text-text-primary hover:bg-bg-muted inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
                   aria-label="Quitar filtro por entidad"
                 >
-                  Entidad: <span className="font-mono">{entityId.length > 18 ? `${entityId.slice(0, 18)}…` : entityId}</span>
+                  Entidad:{' '}
+                  <span className="font-mono">
+                    {entityId.length > 18
+                      ? `${entityId.slice(0, 18)}…`
+                      : entityId}
+                  </span>
                   <span aria-hidden="true">×</span>
                 </button>
               ) : null}
@@ -280,7 +300,9 @@ export function AuditLogsToolbar({
         >
           <option value="">Todos los tipos</option>
           {!entityTypeIsKnown && entityType ? (
-            <option value={entityType}>{getAuditEntityTypeLabel(entityType)}</option>
+            <option value={entityType}>
+              {getAuditEntityTypeLabel(entityType)}
+            </option>
           ) : null}
           {AUDIT_ENTITY_TYPES.map((item) => (
             <option key={item} value={item}>
@@ -314,7 +336,9 @@ export function AuditLogsToolbar({
             placeholder="ID exacto de la entidad"
             className="pl-9"
             aria-invalid={entityIdError ? true : undefined}
-            aria-describedby={entityIdError ? 'audit-entity-id-error' : undefined}
+            aria-describedby={
+              entityIdError ? 'audit-entity-id-error' : undefined
+            }
             autoComplete="off"
             spellCheck={false}
           />
@@ -339,7 +363,9 @@ export function AuditLogsToolbar({
           }}
           placeholder="UUID del actor (exacto)"
           aria-invalid={actorUserIdError ? true : undefined}
-          aria-describedby={actorUserIdError ? 'audit-actor-id-error' : undefined}
+          aria-describedby={
+            actorUserIdError ? 'audit-actor-id-error' : undefined
+          }
           autoComplete="off"
           spellCheck={false}
         />
@@ -359,7 +385,9 @@ export function AuditLogsToolbar({
             onDateRangeChange(next, toLocal);
           }}
           aria-invalid={dateRangeError ? true : undefined}
-          aria-describedby={dateRangeError ? 'audit-date-range-error' : undefined}
+          aria-describedby={
+            dateRangeError ? 'audit-date-range-error' : undefined
+          }
         />
       </div>
 
@@ -377,7 +405,9 @@ export function AuditLogsToolbar({
             onDateRangeChange(fromLocal, next);
           }}
           aria-invalid={dateRangeError ? true : undefined}
-          aria-describedby={dateRangeError ? 'audit-date-range-error' : undefined}
+          aria-describedby={
+            dateRangeError ? 'audit-date-range-error' : undefined
+          }
         />
       </div>
     </FilterToolbar>

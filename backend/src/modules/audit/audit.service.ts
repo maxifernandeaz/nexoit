@@ -56,9 +56,7 @@ export function isProhibitedMetadataKey(key: string): boolean {
   if (ALLOWED_SAFE_METADATA_KEYS.has(normalized)) {
     return false;
   }
-  return SENSITIVE_KEY_PATTERNS.some((pattern) =>
-    normalized.includes(pattern),
-  );
+  return SENSITIVE_KEY_PATTERNS.some((pattern) => normalized.includes(pattern));
 }
 
 export function validateMetadata(metadata: unknown, path = ''): void {

@@ -13,7 +13,10 @@ import {
   ValidateIf,
 } from 'class-validator';
 import type { AssetSpecifications } from '../../../database/entities/asset.entity.js';
-import { AssetCategory, AssetStatus } from '../../../database/entities/enums.js';
+import {
+  AssetCategory,
+  AssetStatus,
+} from '../../../database/entities/enums.js';
 import { validateAndNormalizeSpecifications } from '../inventory-rules.js';
 import {
   AT_LEAST_ONE_FIELD_REQUIRED_MESSAGE,
@@ -54,7 +57,8 @@ function trimUpperToNullOrValue(value: unknown): unknown {
 
 export class UpdateAssetDto {
   @ApiPropertyOptional({
-    description: 'UUID v4 del usuario asignado al activo (o null para desasignar)',
+    description:
+      'UUID v4 del usuario asignado al activo (o null para desasignar)',
     format: 'uuid',
     nullable: true,
     type: String,
@@ -236,8 +240,7 @@ export class UpdateAssetDto {
   notes?: string | null;
 
   @ApiPropertyOptional({
-    description:
-      'Especificaciones técnicas planas (o null para limpiar)',
+    description: 'Especificaciones técnicas planas (o null para limpiar)',
     example: { ramGb: 32, ssdGb: 512 },
     nullable: true,
     type: 'object',

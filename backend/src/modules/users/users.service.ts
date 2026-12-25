@@ -40,10 +40,7 @@ import {
   UserListResponseDto,
   UserMemberResponseDto,
 } from './dto/user-response.dto.js';
-import {
-  UserRequestContext,
-  UserScopeService,
-} from './user-scope.service.js';
+import { UserRequestContext, UserScopeService } from './user-scope.service.js';
 import { UserSessionRevocationService } from './user-session-revocation.service.js';
 import {
   ACCESS_DENIED_MESSAGE,
@@ -82,12 +79,13 @@ export class UsersService {
     query: ListUsersQueryDto,
     context?: UserRequestContext,
   ): Promise<UserListResponseDto> {
-    const { actorRole, targetOrg } = await this.userScopeService.resolveForUsers(
-      auth,
-      query.organizationId,
-      { requireActive: false },
-      context,
-    );
+    const { actorRole, targetOrg } =
+      await this.userScopeService.resolveForUsers(
+        auth,
+        query.organizationId,
+        { requireActive: false },
+        context,
+      );
 
     if (
       actorRole === Role.CLIENT_ADMIN &&
@@ -156,12 +154,13 @@ export class UsersService {
     query: TargetOrganizationQueryDto,
     context?: UserRequestContext,
   ): Promise<UserMemberResponseDto> {
-    const { actorRole, targetOrg } = await this.userScopeService.resolveForUsers(
-      auth,
-      query.organizationId,
-      { requireActive: false },
-      context,
-    );
+    const { actorRole, targetOrg } =
+      await this.userScopeService.resolveForUsers(
+        auth,
+        query.organizationId,
+        { requireActive: false },
+        context,
+      );
 
     const membership = await this.membershipRepository
       .createQueryBuilder('membership')

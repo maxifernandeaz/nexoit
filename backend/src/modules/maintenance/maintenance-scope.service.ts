@@ -82,20 +82,10 @@ export class MaintenanceScopeService {
     const isMspSession = auth.orgId === auth.mspId;
 
     if (isMspSession) {
-      return this.resolveForMspMutation(
-        auth,
-        requestedOrgId,
-        options,
-        context,
-      );
+      return this.resolveForMspMutation(auth, requestedOrgId, options, context);
     }
 
-    return this.resolveForClientSession(
-      auth,
-      requestedOrgId,
-      options,
-      context,
-    );
+    return this.resolveForClientSession(auth, requestedOrgId, options, context);
   }
 
   /**

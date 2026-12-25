@@ -169,8 +169,7 @@ export class InventoryController {
   @ApiForbiddenResponse({ description: 'Acceso denegado' })
   @ApiNotFoundResponse({ description: 'Activo no encontrado' })
   @ApiConflictResponse({
-    description:
-      'Organización suspendida, activo RETIRED o assetTag ya en uso',
+    description: 'Organización suspendida, activo RETIRED o assetTag ya en uso',
   })
   @ApiTooManyRequestsResponse({ description: 'Demasiadas solicitudes' })
   @ApiResponse({ status: 503, description: 'Servicio no disponible' })

@@ -119,7 +119,9 @@ describe('POST /api/auth/login (e2e)', () => {
     // Verificaciones de la cookie nexo_rt
     const cookies = res.headers['set-cookie'];
     expect(cookies).toBeDefined();
-    const cookieHeader = Array.isArray(cookies) ? cookies.join('; ') : String(cookies);
+    const cookieHeader = Array.isArray(cookies)
+      ? cookies.join('; ')
+      : String(cookies);
     expect(cookieHeader).toContain('nexo_rt=');
     expect(cookieHeader.toLowerCase()).toContain('httponly');
     expect(cookieHeader.toLowerCase()).toContain('path=/api/auth');
@@ -181,7 +183,9 @@ describe('POST /api/auth/login (e2e)', () => {
     // Cookie emitida
     const cookies = res.headers['set-cookie'];
     expect(cookies).toBeDefined();
-    const cookieHeader = Array.isArray(cookies) ? cookies.join('; ') : String(cookies);
+    const cookieHeader = Array.isArray(cookies)
+      ? cookies.join('; ')
+      : String(cookies);
     expect(cookieHeader).toContain('nexo_rt=');
 
     // Auditoría

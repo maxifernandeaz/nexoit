@@ -58,18 +58,12 @@ const maintenanceTitleSchema = trimmedString
 function buildNullableTextSchema(fieldLabel: string) {
   return trimmedString
     .transform((value) => (value === '' ? null : value))
-    .refine(
-      (value) => value === null || value.length >= MAINTENANCE_TEXT_MIN,
-      {
-        message: `${fieldLabel} debe tener al menos ${MAINTENANCE_TEXT_MIN} carácter.`,
-      },
-    )
-    .refine(
-      (value) => value === null || value.length <= MAINTENANCE_TEXT_MAX,
-      {
-        message: `${fieldLabel} no puede superar los ${MAINTENANCE_TEXT_MAX} caracteres.`,
-      },
-    )
+    .refine((value) => value === null || value.length >= MAINTENANCE_TEXT_MIN, {
+      message: `${fieldLabel} debe tener al menos ${MAINTENANCE_TEXT_MIN} carácter.`,
+    })
+    .refine((value) => value === null || value.length <= MAINTENANCE_TEXT_MAX, {
+      message: `${fieldLabel} no puede superar los ${MAINTENANCE_TEXT_MAX} caracteres.`,
+    })
     .refine(
       (value) =>
         value === null ||

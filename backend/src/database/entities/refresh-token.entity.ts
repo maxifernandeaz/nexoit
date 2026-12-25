@@ -14,9 +14,16 @@ import { User } from './user.entity.js';
 @Entity({ name: 'refresh_tokens' })
 @Index('idx_refresh_tokens_user_id_revoked_at', ['userId', 'revokedAt'])
 @Index('idx_refresh_tokens_family_id_revoked_at', ['familyId', 'revokedAt'])
-@Index('idx_refresh_tokens_organization_id_revoked_at', ['organizationId', 'revokedAt'])
+@Index('idx_refresh_tokens_organization_id_revoked_at', [
+  'organizationId',
+  'revokedAt',
+])
 export class RefreshToken {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'user_id', type: 'uuid' })
@@ -25,7 +32,11 @@ export class RefreshToken {
   @Column({ name: 'organization_id', type: 'uuid', nullable: true })
   organizationId: string | null;
 
-  @Column({ name: 'family_id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @Column({
+    name: 'family_id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   familyId: string;
 
   @Column({ name: 'token_hash', type: 'text', unique: true, select: false })
@@ -34,7 +45,12 @@ export class RefreshToken {
   @Column({ name: 'expires_at', type: 'timestamptz', precision: 3 })
   expiresAt: Date;
 
-  @Column({ name: 'revoked_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'revoked_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   revokedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })

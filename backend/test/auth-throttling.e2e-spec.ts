@@ -231,54 +231,50 @@ describe('Rate limiting y AuthThrottlerGuard (e2e)', () => {
   });
 
   describe('Throttler loginIp: límite de 20 peticiones por minuto por IP', () => {
-    it(
-      'dispara 429 a la petición 21 desde la misma IP aunque se alternen emails distintos',
-      async () => {
-        const ip = '198.51.100.50';
+    it('dispara 429 a la petición 21 desde la misma IP aunque se alternen emails distintos', async () => {
+      const ip = '198.51.100.50';
 
-        for (let i = 1; i <= 20; i++) {
-          const res = await request(app.getHttpServer())
-            .post('/api/auth/login')
-            .set('X-Forwarded-For', ip)
-            .send({
-              email: `alternado-${i}@msp.test`,
-              password: 'WrongPassword!',
-            });
-
-          expect(res.status).toBe(401);
-        }
-
-        // La petición 21 desde la misma IP excede loginIp
-        const res21 = await request(app.getHttpServer())
+      for (let i = 1; i <= 20; i++) {
+        const res = await request(app.getHttpServer())
           .post('/api/auth/login')
           .set('X-Forwarded-For', ip)
           .send({
-            email: 'alternado-21@msp.test',
+            email: `alternado-${i}@msp.test`,
             password: 'WrongPassword!',
           });
 
-        expect(res21.status).toBe(429);
-        expect(res21.body).toEqual({
-          statusCode: 429,
-          message: 'Demasiadas solicitudes',
+        expect(res.status).toBe(401);
+      }
+
+      // La petición 21 desde la misma IP excede loginIp
+      const res21 = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send({
+          email: 'alternado-21@msp.test',
+          password: 'WrongPassword!',
         });
-        expect(res21.headers['retry-after']).toBeDefined();
-        const retryAfter21 = Number(res21.headers['retry-after']);
-        expect(Number.isInteger(retryAfter21)).toBe(true);
-        expect(retryAfter21).toBeGreaterThanOrEqual(1);
 
-        // Desde otra IP, alternado-21 NO está bloqueado
-        const resOtherIp = await request(app.getHttpServer())
-          .post('/api/auth/login')
-          .set('X-Forwarded-For', '198.51.100.51')
-          .send({
-            email: 'alternado-21@msp.test',
-            password: 'WrongPassword!',
-          });
-        expect(resOtherIp.status).toBe(401);
-      },
-      25000,
-    );
+      expect(res21.status).toBe(429);
+      expect(res21.body).toEqual({
+        statusCode: 429,
+        message: 'Demasiadas solicitudes',
+      });
+      expect(res21.headers['retry-after']).toBeDefined();
+      const retryAfter21 = Number(res21.headers['retry-after']);
+      expect(Number.isInteger(retryAfter21)).toBe(true);
+      expect(retryAfter21).toBeGreaterThanOrEqual(1);
+
+      // Desde otra IP, alternado-21 NO está bloqueado
+      const resOtherIp = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', '198.51.100.51')
+        .send({
+          email: 'alternado-21@msp.test',
+          password: 'WrongPassword!',
+        });
+      expect(resOtherIp.status).toBe(401);
+    }, 25000);
   });
 
   describe('Throttler refresh: límite de 30 peticiones por minuto por IP', () => {

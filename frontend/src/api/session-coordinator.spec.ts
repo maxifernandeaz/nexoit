@@ -13,7 +13,9 @@ import {
 class MockBroadcastChannel {
   static channels = new Map<string, Set<MockBroadcastChannel>>();
 
-  private readonly listeners = new Set<(event: MessageEvent<unknown>) => void>();
+  private readonly listeners = new Set<
+    (event: MessageEvent<unknown>) => void
+  >();
 
   readonly name: string;
 

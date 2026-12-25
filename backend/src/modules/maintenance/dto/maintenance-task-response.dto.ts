@@ -73,7 +73,10 @@ export class MaintenanceTaskResponseDto {
   })
   description!: string | null;
 
-  @ApiProperty({ enum: MaintenanceStatus, example: MaintenanceStatus.SCHEDULED })
+  @ApiProperty({
+    enum: MaintenanceStatus,
+    example: MaintenanceStatus.SCHEDULED,
+  })
   status!: MaintenanceStatus;
 
   @ApiProperty({

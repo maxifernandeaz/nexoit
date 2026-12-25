@@ -103,7 +103,8 @@ export class MaintenanceService {
     const frequency = dto.frequency ?? MaintenanceFrequency.NONE;
     const scheduledAt = new Date(dto.scheduledAt);
     const normalizedTitle = normalizeRequiredText(dto.title);
-    const normalizedDescription = normalizeNullableText(dto.description) ?? null;
+    const normalizedDescription =
+      normalizeNullableText(dto.description) ?? null;
 
     const lockKeys = [`org:${mspId}`, `org:${clientId}`];
     if (assignedToId) {
@@ -529,10 +530,7 @@ export class MaintenanceService {
             );
           }
 
-          if (
-            nextAssetId !== null &&
-            nextAssetId !== reloadedTask.assetId
-          ) {
+          if (nextAssetId !== null && nextAssetId !== reloadedTask.assetId) {
             await this.assertValidAsset(
               manager,
               nextAssetId,

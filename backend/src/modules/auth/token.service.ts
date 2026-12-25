@@ -107,9 +107,7 @@ export class TokenService {
         algorithms: ['HS256'],
       });
     } catch {
-      throw new UnauthorizedException(
-        'Token de acceso inválido o expirado.',
-      );
+      throw new UnauthorizedException('Token de acceso inválido o expirado.');
     }
 
     return this.validatePayload(decoded);

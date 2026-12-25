@@ -293,9 +293,9 @@ describe('dashboard-rules', () => {
     });
 
     it('propaga InternalServerErrorException si una columna cruda es inválida', () => {
-      expect(() =>
-        mapTicketsSummary({ total: '-1', open: '0' }),
-      ).toThrow(InternalServerErrorException);
+      expect(() => mapTicketsSummary({ total: '-1', open: '0' })).toThrow(
+        InternalServerErrorException,
+      );
       expect(() =>
         mapAssetsSummary({ total: '1', unassigned: 'not-a-number' }),
       ).toThrow(InternalServerErrorException);

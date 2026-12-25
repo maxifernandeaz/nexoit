@@ -24,8 +24,14 @@ import {
   AssetListResponseDto,
 } from './dto/asset-response.dto.js';
 import { CreateAssetDto } from './dto/create-asset.dto.js';
-import { ListAssetsQueryDto, validateListAssetsQuery } from './dto/list-assets-query.dto.js';
-import { UpdateAssetDto, validateUpdateAssetPayload } from './dto/update-asset.dto.js';
+import {
+  ListAssetsQueryDto,
+  validateListAssetsQuery,
+} from './dto/list-assets-query.dto.js';
+import {
+  UpdateAssetDto,
+  validateUpdateAssetPayload,
+} from './dto/update-asset.dto.js';
 import {
   type AssetUpdateSnapshot,
   computeAssetUpdateDiff,
@@ -97,7 +103,8 @@ export class InventoryService {
     const normalizedAssetTag = normalizeAssetTag(dto.assetTag) ?? null;
     const normalizedBrand = normalizeOptionalText(dto.brand) ?? null;
     const normalizedModel = normalizeOptionalText(dto.model) ?? null;
-    const normalizedSerialNumber = normalizeOptionalText(dto.serialNumber) ?? null;
+    const normalizedSerialNumber =
+      normalizeOptionalText(dto.serialNumber) ?? null;
     const normalizedLocation = normalizeOptionalText(dto.location) ?? null;
     const normalizedNotes = normalizeOptionalText(dto.notes) ?? null;
     const normalizedSpecifications =
@@ -424,24 +431,31 @@ export class InventoryService {
 
           // Normalizar campos del DTO
           const normalizedName =
-            dto.name !== undefined ? normalizeRequiredText(dto.name) : undefined;
+            dto.name !== undefined
+              ? normalizeRequiredText(dto.name)
+              : undefined;
           const normalizedAssetTag = normalizeAssetTag(dto.assetTag);
           const normalizedBrand = normalizeOptionalText(dto.brand);
           const normalizedModel = normalizeOptionalText(dto.model);
-          const normalizedSerialNumber = normalizeOptionalText(dto.serialNumber);
+          const normalizedSerialNumber = normalizeOptionalText(
+            dto.serialNumber,
+          );
           const normalizedLocation = normalizeOptionalText(dto.location);
           const normalizedNotes = normalizeOptionalText(dto.notes);
-          const normalizedSpecifications =
-            validateAndNormalizeSpecifications(dto.specifications);
+          const normalizedSpecifications = validateAndNormalizeSpecifications(
+            dto.specifications,
+          );
 
           // Resolver status y assignedUserId resultantes
-          const { status: resultingStatus, assignedUserId: resultingAssignedUserId } =
-            resolveUpdateStatusAndAssignment(
-              reloadedAsset.status,
-              reloadedAsset.assignedUserId,
-              dto.status,
-              dto.assignedUserId,
-            );
+          const {
+            status: resultingStatus,
+            assignedUserId: resultingAssignedUserId,
+          } = resolveUpdateStatusAndAssignment(
+            reloadedAsset.status,
+            reloadedAsset.assignedUserId,
+            dto.status,
+            dto.assignedUserId,
+          );
 
           // Validar assignedUserId si cambió a un nuevo usuario
           if (
@@ -472,28 +486,35 @@ export class InventoryService {
 
           const nextSnapshot: AssetUpdateSnapshot = {
             name: normalizedName ?? reloadedAsset.name,
-            assetTag: normalizedAssetTag !== undefined
-              ? normalizedAssetTag
-              : reloadedAsset.assetTag,
+            assetTag:
+              normalizedAssetTag !== undefined
+                ? normalizedAssetTag
+                : reloadedAsset.assetTag,
             category: dto.category ?? reloadedAsset.category,
-            brand: normalizedBrand !== undefined
-              ? normalizedBrand
-              : reloadedAsset.brand,
-            model: normalizedModel !== undefined
-              ? normalizedModel
-              : reloadedAsset.model,
-            serialNumber: normalizedSerialNumber !== undefined
-              ? normalizedSerialNumber
-              : reloadedAsset.serialNumber,
-            location: normalizedLocation !== undefined
-              ? normalizedLocation
-              : reloadedAsset.location,
-            notes: normalizedNotes !== undefined
-              ? normalizedNotes
-              : reloadedAsset.notes,
-            specifications: normalizedSpecifications !== undefined
-              ? normalizedSpecifications
-              : reloadedAsset.specifications,
+            brand:
+              normalizedBrand !== undefined
+                ? normalizedBrand
+                : reloadedAsset.brand,
+            model:
+              normalizedModel !== undefined
+                ? normalizedModel
+                : reloadedAsset.model,
+            serialNumber:
+              normalizedSerialNumber !== undefined
+                ? normalizedSerialNumber
+                : reloadedAsset.serialNumber,
+            location:
+              normalizedLocation !== undefined
+                ? normalizedLocation
+                : reloadedAsset.location,
+            notes:
+              normalizedNotes !== undefined
+                ? normalizedNotes
+                : reloadedAsset.notes,
+            specifications:
+              normalizedSpecifications !== undefined
+                ? normalizedSpecifications
+                : reloadedAsset.specifications,
             status: resultingStatus,
             assignedUserId: resultingAssignedUserId,
           };

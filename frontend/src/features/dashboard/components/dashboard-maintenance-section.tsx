@@ -79,7 +79,9 @@ export function DashboardMaintenanceSection({
       }
       badges={
         <>
-          <Link to={buildMaintenanceLink({ organizationId, overdue: 'OVERDUE' })}>
+          <Link
+            to={buildMaintenanceLink({ organizationId, overdue: 'OVERDUE' })}
+          >
             <Badge
               variant="outline"
               className={

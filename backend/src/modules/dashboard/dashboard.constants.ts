@@ -1,4 +1,7 @@
-import { MaintenanceStatus, TicketStatus } from '../../database/entities/enums.js';
+import {
+  MaintenanceStatus,
+  TicketStatus,
+} from '../../database/entities/enums.js';
 
 export const UPCOMING_WINDOW_DAYS = 7;
 export const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;

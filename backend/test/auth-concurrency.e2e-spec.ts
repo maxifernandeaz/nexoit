@@ -31,7 +31,8 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
   function http() {
     const server = app.getHttpServer();
     return {
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       get: (urlPath: string) => request(server).get(urlPath).set(CSRF_HEADERS),
     };
   }
@@ -189,14 +190,20 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
       role: Role.MSP_ADMIN,
     });
 
-    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken({
-      userId: user.id,
-      organizationId: msp.id,
-    });
+    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken(
+      {
+        userId: user.id,
+        organizationId: msp.id,
+      },
+    );
 
     const [res1, res2] = await Promise.all([
-      http().post('/api/auth/refresh').set('Cookie', [`nexo_rt=${rawToken}`]),
-      http().post('/api/auth/refresh').set('Cookie', [`nexo_rt=${rawToken}`]),
+      http()
+        .post('/api/auth/refresh')
+        .set('Cookie', [`nexo_rt=${rawToken}`]),
+      http()
+        .post('/api/auth/refresh')
+        .set('Cookie', [`nexo_rt=${rawToken}`]),
     ]);
 
     const statuses = [res1.status, res2.status].sort();
@@ -208,7 +215,10 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
     // Verificar cuerpo de respuesta y cookies
     expect(res200.body).toHaveProperty('accessToken');
     expect(res200.body).toHaveProperty('tokenType', 'Bearer');
-    const newCookie = extractCookieValue(res200.headers['set-cookie'], 'nexo_rt');
+    const newCookie = extractCookieValue(
+      res200.headers['set-cookie'],
+      'nexo_rt',
+    );
     expect(newCookie).toBeTruthy();
     expect(newCookie).not.toBe(rawToken);
 
@@ -257,14 +267,20 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
       role: Role.MSP_ADMIN,
     });
 
-    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken({
-      userId: user.id,
-      organizationId: msp.id,
-    });
+    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken(
+      {
+        userId: user.id,
+        organizationId: msp.id,
+      },
+    );
 
     const [resRefresh, resLogout] = await Promise.all([
-      http().post('/api/auth/refresh').set('Cookie', [`nexo_rt=${rawToken}`]),
-      http().post('/api/auth/logout').set('Cookie', [`nexo_rt=${rawToken}`]),
+      http()
+        .post('/api/auth/refresh')
+        .set('Cookie', [`nexo_rt=${rawToken}`]),
+      http()
+        .post('/api/auth/logout')
+        .set('Cookie', [`nexo_rt=${rawToken}`]),
     ]);
 
     // Logout siempre debe responder 204 y limpiar la cookie
@@ -328,10 +344,12 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
           sessionVersion: user.sessionVersion + 1,
         },
       );
-      await manager.getRepository(RefreshToken).update(
-        { userId: user.id, revokedAt: IsNull() },
-        { revokedAt: new Date() },
-      );
+      await manager
+        .getRepository(RefreshToken)
+        .update(
+          { userId: user.id, revokedAt: IsNull() },
+          { revokedAt: new Date() },
+        );
     });
 
     const [loginRes] = await Promise.all([loginPromise, revokeUserPromise]);
@@ -354,7 +372,9 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
 
     expect(activeTokens).toHaveLength(0);
 
-    const updatedUser = await dataSource.getRepository(User).findOneBy({ id: user.id });
+    const updatedUser = await dataSource
+      .getRepository(User)
+      .findOneBy({ id: user.id });
     expect(updatedUser?.isActive).toBe(false);
     expect(updatedUser?.sessionVersion).toBe(user.sessionVersion + 1);
   });
@@ -387,10 +407,9 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
     const suspendOrgPromise = dataSource.transaction(async (manager) => {
       await acquireAdvisoryLocks(manager, [`org:${targetOrg.id}`]);
 
-      await manager.getRepository(Organization).update(
-        { id: targetOrg.id },
-        { status: OrganizationStatus.SUSPENDED },
-      );
+      await manager
+        .getRepository(Organization)
+        .update({ id: targetOrg.id }, { status: OrganizationStatus.SUSPENDED });
     });
 
     const [selectRes] = await Promise.all([selectPromise, suspendOrgPromise]);
@@ -441,10 +460,12 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
       role: Role.MSP_ADMIN,
     });
 
-    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken({
-      userId: user.id,
-      organizationId: null, // Sesión pendiente
-    });
+    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken(
+      {
+        userId: user.id,
+        organizationId: null, // Sesión pendiente
+      },
+    );
 
     const [resA, resB] = await Promise.all([
       http()
@@ -503,10 +524,12 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
       role: Role.MSP_ADMIN,
     });
 
-    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken({
-      userId: user.id,
-      organizationId: msp.id,
-    });
+    const { rawToken, refreshToken: initialToken } = await createDbRefreshToken(
+      {
+        userId: user.id,
+        organizationId: msp.id,
+      },
+    );
 
     const newPasswordHash = await bcrypt.hash('NewPassword123!', 10);
 
@@ -525,10 +548,12 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
           sessionVersion: user.sessionVersion + 1,
         },
       );
-      await manager.getRepository(RefreshToken).update(
-        { userId: user.id, revokedAt: IsNull() },
-        { revokedAt: new Date() },
-      );
+      await manager
+        .getRepository(RefreshToken)
+        .update(
+          { userId: user.id, revokedAt: IsNull() },
+          { revokedAt: new Date() },
+        );
     });
 
     const [refreshRes] = await Promise.all([
@@ -554,7 +579,9 @@ describe('Pruebas de concurrencia de autenticación y sesión (e2e)', () => {
 
     expect(activeTokens).toHaveLength(0);
 
-    const updatedUser = await dataSource.getRepository(User).findOneBy({ id: user.id });
+    const updatedUser = await dataSource
+      .getRepository(User)
+      .findOneBy({ id: user.id });
     expect(updatedUser?.sessionVersion).toBe(user.sessionVersion + 1);
   });
 });

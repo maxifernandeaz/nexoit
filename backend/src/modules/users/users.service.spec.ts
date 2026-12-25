@@ -96,8 +96,8 @@ describe('UsersService (unit) - último MSP_ADMIN activo', () => {
     } as unknown as EntityManager;
 
     const dataSource = {
-      transaction: vi.fn(
-        async (cb: (em: EntityManager) => Promise<unknown>) => cb(manager),
+      transaction: vi.fn(async (cb: (em: EntityManager) => Promise<unknown>) =>
+        cb(manager),
       ),
     } as unknown as DataSource;
 

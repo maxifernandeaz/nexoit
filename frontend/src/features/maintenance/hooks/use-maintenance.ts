@@ -80,7 +80,8 @@ export function useMaintenanceList(
 
   return useQuery({
     queryKey: queryKeys.maintenance.list(scopeKey, normalizedParams),
-    queryFn: ({ signal }) => maintenanceApi.listMaintenanceTasks(params, signal),
+    queryFn: ({ signal }) =>
+      maintenanceApi.listMaintenanceTasks(params, signal),
     enabled: isEnabled && enabled,
   });
 }

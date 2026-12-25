@@ -68,9 +68,7 @@ function parsePriorityParam(raw: string | null): MaintenancePriority | 'ALL' {
   return MAINTENANCE_PRIORITIES.find((item) => item === raw) ?? 'ALL';
 }
 
-function parseFrequencyParam(
-  raw: string | null,
-): MaintenanceFrequency | 'ALL' {
+function parseFrequencyParam(raw: string | null): MaintenanceFrequency | 'ALL' {
   if (!raw) {
     return 'ALL';
   }
@@ -84,9 +82,7 @@ function parseOverdueParam(raw: string | null): MaintenanceOverdueFilter {
   return 'ALL';
 }
 
-function parseAssignmentParam(
-  raw: string | null,
-): MaintenanceAssignmentFilter {
+function parseAssignmentParam(raw: string | null): MaintenanceAssignmentFilter {
   if (raw === 'UNASSIGNED' || raw === 'MINE') {
     return raw;
   }
@@ -107,9 +103,7 @@ export function MaintenancePage() {
   const priorityFilter = parsePriorityParam(searchParams.get('priority'));
   const frequencyFilter = parseFrequencyParam(searchParams.get('frequency'));
   const overdueFilter = parseOverdueParam(searchParams.get('overdue'));
-  const assignmentFilter = parseAssignmentParam(
-    searchParams.get('assignment'),
-  );
+  const assignmentFilter = parseAssignmentParam(searchParams.get('assignment'));
 
   const [createOpen, setCreateOpen] = useState(false);
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
@@ -234,8 +228,7 @@ export function MaintenancePage() {
     firstLoadedOrg,
   ]);
 
-  const isTargetSuspended =
-    resolvedTargetOrganization?.status === 'SUSPENDED';
+  const isTargetSuspended = resolvedTargetOrganization?.status === 'SUSPENDED';
 
   const permissionContext = buildPermissionContext(
     {
@@ -438,12 +431,12 @@ export function MaintenancePage() {
 
   const hasActiveFilters = Boolean(
     (clientFilter.isMspSession && clientFilter.selectedOrganizationId) ||
-      search ||
-      statusFilter !== 'ALL' ||
-      priorityFilter !== 'ALL' ||
-      frequencyFilter !== 'ALL' ||
-      overdueFilter !== 'ALL' ||
-      (clientFilter.isMspSession && assignmentFilter !== 'ALL'),
+    search ||
+    statusFilter !== 'ALL' ||
+    priorityFilter !== 'ALL' ||
+    frequencyFilter !== 'ALL' ||
+    overdueFilter !== 'ALL' ||
+    (clientFilter.isMspSession && assignmentFilter !== 'ALL'),
   );
 
   return (
@@ -480,9 +473,9 @@ export function MaintenancePage() {
           <AlertTriangleIcon className="size-4" aria-hidden="true" />
           <AlertTitle>Organización suspendida</AlertTitle>
           <AlertDescription>
-            {resolvedTargetOrganization.name} está suspendida. Las tareas
-            pueden consultarse, pero las operaciones de creación, edición y
-            eliminación están deshabilitadas.
+            {resolvedTargetOrganization.name} está suspendida. Las tareas pueden
+            consultarse, pero las operaciones de creación, edición y eliminación
+            están deshabilitadas.
           </AlertDescription>
         </Alert>
       )}

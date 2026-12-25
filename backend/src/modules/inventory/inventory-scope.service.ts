@@ -83,20 +83,10 @@ export class InventoryScopeService {
     const isMspSession = auth.orgId === auth.mspId;
 
     if (isMspSession) {
-      return this.resolveForMspMutation(
-        auth,
-        requestedOrgId,
-        options,
-        context,
-      );
+      return this.resolveForMspMutation(auth, requestedOrgId, options, context);
     }
 
-    return this.resolveForClientSession(
-      auth,
-      requestedOrgId,
-      options,
-      context,
-    );
+    return this.resolveForClientSession(auth, requestedOrgId, options, context);
   }
 
   /**
@@ -182,9 +172,21 @@ export class InventoryScopeService {
 
     const org = await this.findOrganization(requestedOrgId, options.manager);
 
-    if (!org || org.type !== OrganizationType.CLIENT || org.mspId !== auth.mspId) {
-      if (org && (org.type !== OrganizationType.CLIENT || org.mspId !== auth.mspId)) {
-        await this.recordCrossTenantDenied(auth, 'Organization', requestedOrgId, context);
+    if (
+      !org ||
+      org.type !== OrganizationType.CLIENT ||
+      org.mspId !== auth.mspId
+    ) {
+      if (
+        org &&
+        (org.type !== OrganizationType.CLIENT || org.mspId !== auth.mspId)
+      ) {
+        await this.recordCrossTenantDenied(
+          auth,
+          'Organization',
+          requestedOrgId,
+          context,
+        );
       }
       throw new NotFoundException(ORGANIZATION_NOT_FOUND_MESSAGE);
     }
@@ -232,9 +234,21 @@ export class InventoryScopeService {
 
     const org = await this.findOrganization(requestedOrgId, options.manager);
 
-    if (!org || org.type !== OrganizationType.CLIENT || org.mspId !== auth.mspId) {
-      if (org && (org.type !== OrganizationType.CLIENT || org.mspId !== auth.mspId)) {
-        await this.recordCrossTenantDenied(auth, 'Organization', requestedOrgId, context);
+    if (
+      !org ||
+      org.type !== OrganizationType.CLIENT ||
+      org.mspId !== auth.mspId
+    ) {
+      if (
+        org &&
+        (org.type !== OrganizationType.CLIENT || org.mspId !== auth.mspId)
+      ) {
+        await this.recordCrossTenantDenied(
+          auth,
+          'Organization',
+          requestedOrgId,
+          context,
+        );
       }
       throw new NotFoundException(ORGANIZATION_NOT_FOUND_MESSAGE);
     }
@@ -256,7 +270,12 @@ export class InventoryScopeService {
     context?: InventoryRequestContext,
   ): Promise<ResolvedInventoryScope> {
     if (requestedOrgId && requestedOrgId !== auth.orgId) {
-      await this.recordCrossTenantDenied(auth, 'Organization', requestedOrgId, context);
+      await this.recordCrossTenantDenied(
+        auth,
+        'Organization',
+        requestedOrgId,
+        context,
+      );
       throw new NotFoundException(ORGANIZATION_NOT_FOUND_MESSAGE);
     }
 
@@ -285,7 +304,12 @@ export class InventoryScopeService {
     context?: InventoryRequestContext,
   ): Promise<ResolvedInventoryListScope> {
     if (requestedOrgId && requestedOrgId !== auth.orgId) {
-      await this.recordCrossTenantDenied(auth, 'Organization', requestedOrgId, context);
+      await this.recordCrossTenantDenied(
+        auth,
+        'Organization',
+        requestedOrgId,
+        context,
+      );
       throw new NotFoundException(ORGANIZATION_NOT_FOUND_MESSAGE);
     }
 

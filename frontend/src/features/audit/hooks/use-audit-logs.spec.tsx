@@ -26,17 +26,23 @@ vi.mock('../api/audit-api', async (importOriginal) => {
   };
 });
 
-vi.mock('@/features/organizations/api/organizations-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/organizations/api/organizations-api')>();
-  return {
-    ...actual,
-    organizationsApi: {
-      ...actual.organizationsApi,
-      listOrganizations: vi.fn(),
-      getOrganization: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  '@/features/organizations/api/organizations-api',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/features/organizations/api/organizations-api')
+      >();
+    return {
+      ...actual,
+      organizationsApi: {
+        ...actual.organizationsApi,
+        listOrganizations: vi.fn(),
+        getOrganization: vi.fn(),
+      },
+    };
+  },
+);
 
 const MSP_ID = '11111111-1111-4111-8111-111111111111';
 const CLIENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -163,10 +169,9 @@ describe('useAuditOrganizationFilter', () => {
       organizations: [clientAdmin],
     });
 
-    const { result } = renderHook(
-      () => useAuditOrganizationFilter(CLIENT_ID),
-      { wrapper: createWrapper() },
-    );
+    const { result } = renderHook(() => useAuditOrganizationFilter(CLIENT_ID), {
+      wrapper: createWrapper(),
+    });
 
     expect(result.current.isMspSession).toBe(false);
     expect(result.current.canSelectOrganization).toBe(false);
@@ -205,7 +210,9 @@ describe('useAuditOrganizationFilter', () => {
       organizations: [mspAdmin],
     });
 
-    vi.mocked(organizationsApi.getOrganization).mockRejectedValue(notFoundError());
+    vi.mocked(organizationsApi.getOrganization).mockRejectedValue(
+      notFoundError(),
+    );
     vi.mocked(auditApi.listAuditLogs).mockResolvedValue(
       makeListResponse({
         items: [
@@ -243,7 +250,9 @@ describe('useAuditOrganizationFilter', () => {
     await waitFor(() => expect(result.current.isResolving).toBe(false));
 
     expect(result.current.shouldClearOrganizationParam).toBe(false);
-    expect(result.current.selectedOrganizationIdForQuery).toBe(DELETED_CLIENT_ID);
+    expect(result.current.selectedOrganizationIdForQuery).toBe(
+      DELETED_CLIENT_ID,
+    );
     expect(result.current.selectedOrganization?.name).toBe('Cliente Eliminado');
     expect(result.current.selectedOrganization?.isDeleted).toBe(true);
   });
@@ -261,12 +270,13 @@ describe('useAuditOrganizationFilter', () => {
     vi.mocked(organizationsApi.getOrganization).mockResolvedValue(clientOrg);
     vi.mocked(auditApi.listAuditLogs).mockRejectedValue(notFoundError());
 
-    const { result } = renderHook(
-      () => useAuditOrganizationFilter(CLIENT_ID),
-      { wrapper: createWrapper() },
-    );
+    const { result } = renderHook(() => useAuditOrganizationFilter(CLIENT_ID), {
+      wrapper: createWrapper(),
+    });
 
-    await waitFor(() => expect(result.current.shouldClearOrganizationParam).toBe(true));
+    await waitFor(() =>
+      expect(result.current.shouldClearOrganizationParam).toBe(true),
+    );
     expect(result.current.shouldShowOutOfScopeOrganizationNotice).toBe(true);
   });
 });

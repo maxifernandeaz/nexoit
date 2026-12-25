@@ -67,7 +67,9 @@ export function AppTopbar({
   onMobileNavOpenChange,
 }: AppTopbarProps) {
   const rawRole = activeOrganization?.role ?? user?.platformRole ?? null;
-  const roleLabel = rawRole ? formatOrganizationRole(rawRole) : 'Sin sesión activa';
+  const roleLabel = rawRole
+    ? formatOrganizationRole(rawRole)
+    : 'Sin sesión activa';
   const initials = getUserInitials(user?.fullName);
 
   return (

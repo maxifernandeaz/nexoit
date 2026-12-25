@@ -7,7 +7,10 @@ import {
   TicketPriority,
   TicketStatus,
 } from '../../database/entities/enums.js';
-import { DASHBOARD_AGGREGATION_ERROR_MESSAGE, UPCOMING_WINDOW_MS } from './dashboard.constants.js';
+import {
+  DASHBOARD_AGGREGATION_ERROR_MESSAGE,
+  UPCOMING_WINDOW_MS,
+} from './dashboard.constants.js';
 import {
   DashboardAssetsByCategoryDto,
   DashboardAssetsByStatusDto,
@@ -171,7 +174,9 @@ export function mapTicketsSummary(
   const byStatus = Object.assign(new DashboardTicketsByStatusDto(), {
     [TicketStatus.OPEN]: readOptionalCount(row?.status_open),
     [TicketStatus.IN_PROGRESS]: readOptionalCount(row?.status_in_progress),
-    [TicketStatus.WAITING_CLIENT]: readOptionalCount(row?.status_waiting_client),
+    [TicketStatus.WAITING_CLIENT]: readOptionalCount(
+      row?.status_waiting_client,
+    ),
     [TicketStatus.RESOLVED]: readOptionalCount(row?.status_resolved),
     [TicketStatus.CLOSED]: readOptionalCount(row?.status_closed),
   });

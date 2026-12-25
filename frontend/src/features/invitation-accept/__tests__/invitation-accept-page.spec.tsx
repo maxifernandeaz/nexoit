@@ -171,7 +171,9 @@ describe('InvitationAcceptPage - token y preview (Paso 5)', () => {
     );
 
     expect(
-      await screen.findByText('El formato del token de invitación no es válido.'),
+      await screen.findByText(
+        'El formato del token de invitación no es válido.',
+      ),
     ).toBeInTheDocument();
     expect(invitationAcceptApi.preview).not.toHaveBeenCalled();
 
@@ -193,7 +195,9 @@ describe('InvitationAcceptPage - token y preview (Paso 5)', () => {
     renderPage('/invitations/accept#token=invalido');
 
     expect(
-      await screen.findByText('El formato del token de invitación no es válido.'),
+      await screen.findByText(
+        'El formato del token de invitación no es válido.',
+      ),
     ).toBeInTheDocument();
     expect(invitationAcceptApi.preview).not.toHaveBeenCalled();
 
@@ -240,7 +244,9 @@ describe('InvitationAcceptPage - token y preview (Paso 5)', () => {
         },
       },
     });
-    authClient.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+    authClient.defaults.adapter = async (
+      config: InternalAxiosRequestConfig,
+    ) => {
       throw {
         isAxiosError: true,
         config,
@@ -556,10 +562,15 @@ describe('InvitationAcceptPage - formularios, accept y éxito (Paso 6)', () => {
     const queryClient = createAppQueryClient();
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={[`/invitations/accept#token=${VALID_TOKEN}`]}>
+        <MemoryRouter
+          initialEntries={[`/invitations/accept#token=${VALID_TOKEN}`]}
+        >
           <LocationProbe />
           <Routes>
-            <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
+            <Route
+              path="/invitations/accept"
+              element={<InvitationAcceptPage />}
+            />
             <Route path="/login" element={<div>Login destino</div>} />
           </Routes>
         </MemoryRouter>

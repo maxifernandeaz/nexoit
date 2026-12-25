@@ -62,8 +62,5 @@ export const USER_HAS_EXTERNAL_MEMBERSHIPS_MESSAGE =
  * Primero escapa '\', luego '%' y '_'.
  */
 export function escapeLikePattern(input: string): string {
-  return input
-    .replace(/\\/g, '\\\\')
-    .replace(/%/g, '\\%')
-    .replace(/_/g, '\\_');
+  return input.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
 }

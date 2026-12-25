@@ -2,11 +2,7 @@ import { useState, type FormEventHandler } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircleIcon } from 'lucide-react';
-import {
-  useForm,
-  useWatch,
-  type UseFormRegisterReturn,
-} from 'react-hook-form';
+import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { isApiError } from '@/api/error-normalizer';
@@ -32,7 +28,10 @@ import { formatApiErrorMessage } from '@/lib/format-api-error';
 import { getCurrentScopeKey, queryKeys } from '@/lib/query-keys';
 import { useCreateAsset, useUpdateAsset } from '../hooks/use-assets';
 import type { AssetsTargetOrganization } from '../hooks/use-assets-target-organization';
-import { formatAssetCategory, formatAssetStatus } from '../lib/asset-formatters';
+import {
+  formatAssetCategory,
+  formatAssetStatus,
+} from '../lib/asset-formatters';
 import {
   ASSET_CATEGORIES,
   ASSET_STATUSES,
@@ -241,7 +240,9 @@ function CreateAssetFormDialogContent({
     });
   };
 
-  const handleSpecificationsChange = (nextSpecs: AssetSpecifications | null) => {
+  const handleSpecificationsChange = (
+    nextSpecs: AssetSpecifications | null,
+  ) => {
     setValue('specifications', nextSpecs, { shouldValidate: isSubmitted });
   };
 
@@ -311,7 +312,9 @@ function CreateAssetFormDialogContent({
       isSubmitting={isSubmitting}
       canSubmit={!isSubmitting && areSpecsValid}
       formError={formError}
-      assigneeId={isAssigneeDisabled ? null : currentAssignedUserId.trim() || null}
+      assigneeId={
+        isAssigneeDisabled ? null : currentAssignedUserId.trim() || null
+      }
       assignee={isAssigneeDisabled ? null : selectedAssignee}
       initialSpecifications={null}
       statusOptions={CREATE_ASSET_STATUSES}
@@ -407,8 +410,7 @@ function EditAssetFormDialogContent({
     useWatch({ control, name: 'assignedUserId' }) ?? '';
   const watchedBrand = useWatch({ control, name: 'brand' }) ?? '';
   const watchedModel = useWatch({ control, name: 'model' }) ?? '';
-  const watchedSerialNumber =
-    useWatch({ control, name: 'serialNumber' }) ?? '';
+  const watchedSerialNumber = useWatch({ control, name: 'serialNumber' }) ?? '';
   const watchedLocation = useWatch({ control, name: 'location' }) ?? '';
   const watchedNotes = useWatch({ control, name: 'notes' }) ?? '';
   const currentSpecifications =
@@ -458,7 +460,9 @@ function EditAssetFormDialogContent({
     });
   };
 
-  const handleSpecificationsChange = (nextSpecs: AssetSpecifications | null) => {
+  const handleSpecificationsChange = (
+    nextSpecs: AssetSpecifications | null,
+  ) => {
     setValue('specifications', nextSpecs, { shouldValidate: isSubmitted });
   };
 
@@ -525,7 +529,9 @@ function EditAssetFormDialogContent({
       isSubmitting={isSubmitting}
       canSubmit={!isSubmitting && areSpecsValid && hasEditChanges}
       formError={formError}
-      assigneeId={isAssigneeDisabled ? null : currentAssignedUserId.trim() || null}
+      assigneeId={
+        isAssigneeDisabled ? null : currentAssignedUserId.trim() || null
+      }
       assignee={isAssigneeDisabled ? null : selectedAssignee}
       initialSpecifications={initialNormalized.specifications}
       statusOptions={ASSET_STATUSES}
@@ -671,7 +677,8 @@ function AssetFormDialogView({
                 {...registrations.assetTag}
               />
               <p id="asset-tag-hint" className="text-text-secondary text-xs">
-                Opcional. Se normaliza a mayúsculas y debe ser única por empresa.
+                Opcional. Se normaliza a mayúsculas y debe ser única por
+                empresa.
               </p>
               {fieldErrors.assetTag && (
                 <p
@@ -700,7 +707,10 @@ function AssetFormDialogView({
                 ))}
               </select>
               {fieldErrors.category && (
-                <p role="alert" className="text-destructive text-xs font-medium">
+                <p
+                  role="alert"
+                  className="text-destructive text-xs font-medium"
+                >
                   {fieldErrors.category}
                 </p>
               )}
@@ -727,7 +737,10 @@ function AssetFormDialogView({
                 </p>
               )}
               {fieldErrors.status && (
-                <p role="alert" className="text-destructive text-xs font-medium">
+                <p
+                  role="alert"
+                  className="text-destructive text-xs font-medium"
+                >
                   {fieldErrors.status}
                 </p>
               )}
@@ -755,7 +768,10 @@ function AssetFormDialogView({
                 {...registrations.brand}
               />
               {fieldErrors.brand && (
-                <p role="alert" className="text-destructive text-xs font-medium">
+                <p
+                  role="alert"
+                  className="text-destructive text-xs font-medium"
+                >
                   {fieldErrors.brand}
                 </p>
               )}
@@ -771,7 +787,10 @@ function AssetFormDialogView({
                 {...registrations.model}
               />
               {fieldErrors.model && (
-                <p role="alert" className="text-destructive text-xs font-medium">
+                <p
+                  role="alert"
+                  className="text-destructive text-xs font-medium"
+                >
                   {fieldErrors.model}
                 </p>
               )}
@@ -787,7 +806,10 @@ function AssetFormDialogView({
                 {...registrations.serialNumber}
               />
               {fieldErrors.serialNumber && (
-                <p role="alert" className="text-destructive text-xs font-medium">
+                <p
+                  role="alert"
+                  className="text-destructive text-xs font-medium"
+                >
                   {fieldErrors.serialNumber}
                 </p>
               )}
@@ -803,7 +825,10 @@ function AssetFormDialogView({
                 {...registrations.location}
               />
               {fieldErrors.location && (
-                <p role="alert" className="text-destructive text-xs font-medium">
+                <p
+                  role="alert"
+                  className="text-destructive text-xs font-medium"
+                >
                   {fieldErrors.location}
                 </p>
               )}

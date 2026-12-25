@@ -32,12 +32,12 @@ describe('Seguridad fail-fast de base de datos de pruebas', () => {
     });
 
     it('rechaza si TEST_DATABASE_URL o DATABASE_URL no son URLs válidas', () => {
-      expect(() => validateFailFastPhase1('not-a-valid-url', validDevUrl)).toThrow(
-        /TEST_DATABASE_URL no es una URL válida/,
-      );
-      expect(() => validateFailFastPhase1(validTestUrl, 'not-a-valid-url')).toThrow(
-        /DATABASE_URL no es una URL válida/,
-      );
+      expect(() =>
+        validateFailFastPhase1('not-a-valid-url', validDevUrl),
+      ).toThrow(/TEST_DATABASE_URL no es una URL válida/);
+      expect(() =>
+        validateFailFastPhase1(validTestUrl, 'not-a-valid-url'),
+      ).toThrow(/DATABASE_URL no es una URL válida/);
     });
 
     it('rechaza si alguna URL no usa protocolo postgres: o postgresql:', () => {
@@ -77,14 +77,13 @@ describe('Seguridad fail-fast de base de datos de pruebas', () => {
     it('rechaza si DATABASE_URL original apunta a "nexoit_test"', () => {
       const devPointsToTest =
         'postgresql://nexoit:secret@localhost:5432/nexoit_test';
-      expect(() => validateFailFastPhase1(validTestUrl, devPointsToTest)).toThrow(
-        /DATABASE_URL original no puede apuntar a "nexoit_test"/,
-      );
+      expect(() =>
+        validateFailFastPhase1(validTestUrl, devPointsToTest),
+      ).toThrow(/DATABASE_URL original no puede apuntar a "nexoit_test"/);
     });
 
     it('rechaza si DATABASE_URL y TEST_DATABASE_URL son idénticas', () => {
-      const sameUrl =
-        'postgresql://nexoit:secret@localhost:5432/nexoit_test';
+      const sameUrl = 'postgresql://nexoit:secret@localhost:5432/nexoit_test';
       // Aunque devDb apuntara a otra cosa o si ambas fueran la misma
       expect(() => validateFailFastPhase1(sameUrl, sameUrl)).toThrow();
     });
@@ -123,7 +122,10 @@ describe('Seguridad fail-fast de base de datos de pruebas', () => {
       }
 
       try {
-        validateFailFastPhase1('mysql://user:super_secret_pass@localhost/nexoit_test', validDevUrl);
+        validateFailFastPhase1(
+          'mysql://user:super_secret_pass@localhost/nexoit_test',
+          validDevUrl,
+        );
         expect.unreachable('Debería haber lanzado error');
       } catch (error) {
         const message = (error as Error).message;

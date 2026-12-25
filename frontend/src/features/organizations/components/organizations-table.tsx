@@ -156,127 +156,121 @@ export function OrganizationsTable({
   return (
     <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
       <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Slug</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Creada</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((org) => {
-              const targetCtx = buildPermissionContext(
-                { status, user, activeOrganization },
-                { id: org.id, type: org.type, status: org.status },
-              );
-              const canRead = can(targetCtx, 'organizations', 'read');
-              const canEdit = can(targetCtx, 'organizations', 'edit');
-              const canSuspend = can(targetCtx, 'organizations', 'suspend');
-              const canReactivate = can(
-                targetCtx,
-                'organizations',
-                'reactivate',
-              );
-              const canDelete = can(targetCtx, 'organizations', 'delete');
-              const isActiveInSession = activeOrganization?.id === org.id;
+        <TableHeader>
+          <TableRow>
+            <TableHead>Nombre</TableHead>
+            <TableHead>Slug</TableHead>
+            <TableHead>Tipo</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead>Creada</TableHead>
+            <TableHead className="text-right">Acciones</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((org) => {
+            const targetCtx = buildPermissionContext(
+              { status, user, activeOrganization },
+              { id: org.id, type: org.type, status: org.status },
+            );
+            const canRead = can(targetCtx, 'organizations', 'read');
+            const canEdit = can(targetCtx, 'organizations', 'edit');
+            const canSuspend = can(targetCtx, 'organizations', 'suspend');
+            const canReactivate = can(targetCtx, 'organizations', 'reactivate');
+            const canDelete = can(targetCtx, 'organizations', 'delete');
+            const isActiveInSession = activeOrganization?.id === org.id;
 
-              return (
-                <TableRow key={org.id}>
-                  <TableCell className="font-medium">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onViewDetail(org)}
-                        className="text-text-primary hover:text-primary focus-visible:outline-ring rounded-xs text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+            return (
+              <TableRow key={org.id}>
+                <TableCell className="font-medium">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onViewDetail(org)}
+                      className="text-text-primary hover:text-primary focus-visible:outline-ring rounded-xs text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      {org.name}
+                    </button>
+                    {isActiveInSession && (
+                      <Badge variant="outline">Sesión activa</Badge>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <code className="bg-bg-subtle text-text-secondary rounded px-1.5 py-0.5 font-mono text-xs">
+                    {org.slug}
+                  </code>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={org.type === 'MSP' ? 'secondary' : 'neutral'}>
+                    {org.type}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={org.status === 'ACTIVE' ? 'active' : 'warning'}
+                  >
+                    {org.status === 'ACTIVE' ? 'Activa' : 'Suspendida'}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-text-secondary text-sm">
+                  {formatOrganizationDate(org.createdAt)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Acciones para ${org.name}`}
                       >
-                        {org.name}
-                      </button>
-                      {isActiveInSession && (
-                        <Badge variant="outline">Sesión activa</Badge>
+                        <MoreHorizontalIcon className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {canRead && (
+                        <DropdownMenuItem onSelect={() => onViewDetail(org)}>
+                          <EyeIcon className="size-4" />
+                          Ver detalle
+                        </DropdownMenuItem>
                       )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <code className="bg-bg-subtle text-text-secondary rounded px-1.5 py-0.5 font-mono text-xs">
-                      {org.slug}
-                    </code>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={org.type === 'MSP' ? 'secondary' : 'neutral'}
-                    >
-                      {org.type}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={org.status === 'ACTIVE' ? 'active' : 'warning'}
-                    >
-                      {org.status === 'ACTIVE' ? 'Activa' : 'Suspendida'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-text-secondary text-sm">
-                    {formatOrganizationDate(org.createdAt)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Acciones para ${org.name}`}
-                        >
-                          <MoreHorizontalIcon className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {canRead && (
-                          <DropdownMenuItem onSelect={() => onViewDetail(org)}>
-                            <EyeIcon className="size-4" />
-                            Ver detalle
+                      {canEdit && (
+                        <DropdownMenuItem onSelect={() => onEdit(org)}>
+                          <PencilIcon className="size-4" />
+                          Editar
+                        </DropdownMenuItem>
+                      )}
+                      {canSuspend && (
+                        <DropdownMenuItem onSelect={() => onSuspend(org)}>
+                          <PauseCircleIcon className="size-4" />
+                          Suspender
+                        </DropdownMenuItem>
+                      )}
+                      {canReactivate && (
+                        <DropdownMenuItem onSelect={() => onReactivate(org)}>
+                          <PlayCircleIcon className="size-4" />
+                          Reactivar
+                        </DropdownMenuItem>
+                      )}
+                      {canDelete && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => onDelete(org)}
+                          >
+                            <Trash2Icon className="size-4" />
+                            Eliminar
                           </DropdownMenuItem>
-                        )}
-                        {canEdit && (
-                          <DropdownMenuItem onSelect={() => onEdit(org)}>
-                            <PencilIcon className="size-4" />
-                            Editar
-                          </DropdownMenuItem>
-                        )}
-                        {canSuspend && (
-                          <DropdownMenuItem onSelect={() => onSuspend(org)}>
-                            <PauseCircleIcon className="size-4" />
-                            Suspender
-                          </DropdownMenuItem>
-                        )}
-                        {canReactivate && (
-                          <DropdownMenuItem onSelect={() => onReactivate(org)}>
-                            <PlayCircleIcon className="size-4" />
-                            Reactivar
-                          </DropdownMenuItem>
-                        )}
-                        {canDelete && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onSelect={() => onDelete(org)}
-                            >
-                              <Trash2Icon className="size-4" />
-                              Eliminar
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
 
       {meta && (
         <DataTablePagination

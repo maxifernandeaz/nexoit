@@ -10,11 +10,7 @@ import {
 } from '@/lib/ticket-labels';
 
 export type TicketBadgeVariant =
-  | 'default'
-  | 'active'
-  | 'warning'
-  | 'neutral'
-  | 'danger';
+  'default' | 'active' | 'warning' | 'neutral' | 'danger';
 
 export function formatTicketStatus(status: TicketStatus): string {
   return TICKET_STATUS_LABELS[status];

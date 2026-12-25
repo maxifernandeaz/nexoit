@@ -66,9 +66,10 @@ describe('AuditService', () => {
       expect(result).toBe('a'.repeat(512));
 
       // Verificar que no quedan surrogates huérfanos en ninguna posición
-      const hasLoneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
-        result!,
-      );
+      const hasLoneSurrogate =
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+          result!,
+        );
       expect(hasLoneSurrogate).toBe(false);
     });
   });

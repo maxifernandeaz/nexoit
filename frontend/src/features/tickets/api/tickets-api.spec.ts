@@ -18,7 +18,10 @@ describe('ticketsApi', () => {
 
   it('listTickets envía filtros válidos y nunca combina assignedToId con unassigned', async () => {
     vi.mocked(apiClient.get).mockResolvedValue({
-      data: { items: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } },
+      data: {
+        items: [],
+        meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+      },
     });
 
     const controller = new AbortController();

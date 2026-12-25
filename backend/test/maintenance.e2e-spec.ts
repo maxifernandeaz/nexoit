@@ -75,7 +75,8 @@ describe('Maintenance Endpoints (e2e)', () => {
     const server = app.getHttpServer();
     return {
       get: (urlPath: string) => request(server).get(urlPath),
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
@@ -411,7 +412,9 @@ describe('Maintenance Endpoints (e2e)', () => {
       .get(`/api/maintenance/${body1.id}`)
       .set('Authorization', `Bearer ${token1}`)
       .expect(200);
-    expect((detailRes.body as MaintenanceTaskResponseDto).code).toBe('MNT-0001');
+    expect((detailRes.body as MaintenanceTaskResponseDto).code).toBe(
+      'MNT-0001',
+    );
 
     // PATCH inválido: vacío {}, campos inmutables o null en no anulables
     await http()
@@ -453,9 +456,9 @@ describe('Maintenance Endpoints (e2e)', () => {
       })
       .expect(201);
 
-    expect((createAfterDelete.body as MaintenanceTaskResponseDto).taskNumber).toBe(
-      2,
-    );
+    expect(
+      (createAfterDelete.body as MaintenanceTaskResponseDto).taskNumber,
+    ).toBe(2);
     expect((createAfterDelete.body as MaintenanceTaskResponseDto).code).toBe(
       'MNT-0002',
     );
@@ -812,7 +815,9 @@ describe('Maintenance Endpoints (e2e)', () => {
         cancellationReason: 'Equipo dado de baja',
       })
       .expect(200);
-    expect((cancelledRes.body as MaintenanceTaskResponseDto).cancelledAt).not.toBeNull();
+    expect(
+      (cancelledRes.body as MaintenanceTaskResponseDto).cancelledAt,
+    ).not.toBeNull();
     expect(
       (cancelledRes.body as MaintenanceTaskResponseDto).cancellationReason,
     ).toBe('Equipo dado de baja');
@@ -879,7 +884,10 @@ describe('Maintenance Endpoints (e2e)', () => {
 
     await dataSource
       .getRepository(Membership)
-      .update({ userId: mspTech.id, organizationId: msp.id }, { isActive: false });
+      .update(
+        { userId: mspTech.id, organizationId: msp.id },
+        { isActive: false },
+      );
 
     // Completar tarea -> PATCH devuelve la tarea completada, conservando su resumen histórico de asset/assignedTo
     const completedRes = await http()
@@ -906,7 +914,9 @@ describe('Maintenance Endpoints (e2e)', () => {
     expect(nextTask).not.toBeNull();
     expect(nextTask?.code).toBe('MNT-0002');
     expect(nextTask?.status).toBe(MaintenanceStatus.SCHEDULED);
-    expect(nextTask?.scheduledAt.toISOString()).toBe('2026-02-28T15:30:00.000Z');
+    expect(nextTask?.scheduledAt.toISOString()).toBe(
+      '2026-02-28T15:30:00.000Z',
+    );
     expect(nextTask?.assetId).toBeNull();
     expect(nextTask?.assignedToId).toBeNull();
 

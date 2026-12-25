@@ -119,11 +119,7 @@ export function MaintenanceToolbar({
       onResetFilters={onResetFilters}
       actions={
         canCreate ? (
-          <Button
-            type="button"
-            onClick={onCreateClick}
-            className="shrink-0"
-          >
+          <Button type="button" onClick={onCreateClick} className="shrink-0">
             <PlusIcon className="size-4" aria-hidden="true" />
             Nueva tarea
           </Button>
@@ -221,9 +217,7 @@ export function MaintenanceToolbar({
           aria-label="Filtrar por estado"
           value={status}
           onChange={(event) =>
-            onStatusChange(
-              event.target.value as MaintenanceStatus | 'ALL',
-            )
+            onStatusChange(event.target.value as MaintenanceStatus | 'ALL')
           }
         >
           <option value="ALL">Todos</option>
@@ -247,9 +241,7 @@ export function MaintenanceToolbar({
           aria-label="Filtrar por prioridad"
           value={priority}
           onChange={(event) =>
-            onPriorityChange(
-              event.target.value as MaintenancePriority | 'ALL',
-            )
+            onPriorityChange(event.target.value as MaintenancePriority | 'ALL')
           }
         >
           <option value="ALL">Todas</option>
@@ -299,9 +291,7 @@ export function MaintenanceToolbar({
           aria-label="Filtrar por vencimiento"
           value={overdue}
           onChange={(event) =>
-            onOverdueChange(
-              event.target.value as MaintenanceOverdueFilter,
-            )
+            onOverdueChange(event.target.value as MaintenanceOverdueFilter)
           }
         >
           <option value="ALL">Todas</option>

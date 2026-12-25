@@ -59,10 +59,7 @@ const ALLOWED_DASHBOARD_ROLES = new Set<Role>([
   Role.CLIENT_USER,
 ]);
 
-const MSP_STAFF_ROLES = new Set<Role>([
-  Role.MSP_ADMIN,
-  Role.MSP_TECHNICIAN,
-]);
+const MSP_STAFF_ROLES = new Set<Role>([Role.MSP_ADMIN, Role.MSP_TECHNICIAN]);
 
 @Injectable()
 export class DashboardScopeService {
@@ -130,8 +127,7 @@ export class DashboardScopeService {
         mspId: auth.mspId!,
         organizationId: auth.orgId!,
         actorRole: auth.role!,
-        requesterUserId:
-          auth.role === Role.CLIENT_USER ? auth.userId : null,
+        requesterUserId: auth.role === Role.CLIENT_USER ? auth.userId : null,
       },
     };
   }

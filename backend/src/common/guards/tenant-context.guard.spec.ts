@@ -124,7 +124,9 @@ describe('TenantContextGuard', () => {
         user: createClaim({ sessionVersion: 1 }),
       };
 
-      const error = await captureError(guard.canActivate(createContext(request)));
+      const error = await captureError(
+        guard.canActivate(createContext(request)),
+      );
 
       expectSessionInvalid(error);
       expect(resolveMock).not.toHaveBeenCalled();
@@ -174,7 +176,9 @@ describe('TenantContextGuard', () => {
         user: createClaim({ role: Role.CLIENT_USER }),
       };
 
-      const error = await captureError(guard.canActivate(createContext(request)));
+      const error = await captureError(
+        guard.canActivate(createContext(request)),
+      );
 
       expectSessionInvalid(error);
       expect(resolveMock).toHaveBeenCalledWith('user-1', 'org-1');
@@ -309,7 +313,8 @@ describe('TenantContextGuard', () => {
         findUserMock.mockResolvedValue(createUser());
 
         const claimWithoutPlatformRole = createClaim();
-        delete (claimWithoutPlatformRole as Record<string, unknown>).platformRole;
+        delete (claimWithoutPlatformRole as Record<string, unknown>)
+          .platformRole;
 
         const error = await captureError(
           guard.canActivate(createContext({ user: claimWithoutPlatformRole })),

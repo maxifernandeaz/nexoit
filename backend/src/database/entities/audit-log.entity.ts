@@ -23,7 +23,11 @@ import { User } from './user.entity.js';
 ])
 @Index('idx_audit_logs_actor_created_id', ['actorUserId', 'createdAt', 'id'])
 export class AuditLog {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'actor_user_id', type: 'uuid', nullable: true })
@@ -53,7 +57,10 @@ export class AuditLog {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
   createdAt: Date;
 
-  @ManyToOne(() => User, (user) => user.auditLogs, { nullable: true, onDelete: 'RESTRICT' })
+  @ManyToOne(() => User, (user) => user.auditLogs, {
+    nullable: true,
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'actor_user_id' })
   actor: Relation<User | null>;
 

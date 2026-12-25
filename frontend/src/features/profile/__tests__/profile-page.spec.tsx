@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  act,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,9 +73,16 @@ function makeOrganization(
 }
 
 const mspOrg = makeOrganization('org-1', 'NexoIT MSP', 'MSP', 'MSP_ADMIN');
-const clientOrg = makeOrganization('org-2', 'Cliente Demo', 'CLIENT', 'CLIENT_USER');
+const clientOrg = makeOrganization(
+  'org-2',
+  'Cliente Demo',
+  'CLIENT',
+  'CLIENT_USER',
+);
 
-function makeSession(overrides: Partial<SessionResponse> = {}): SessionResponse {
+function makeSession(
+  overrides: Partial<SessionResponse> = {},
+): SessionResponse {
   return {
     accessToken: null,
     expiresIn: null,
@@ -217,9 +218,7 @@ describe('ProfilePage', () => {
     expect(
       await screen.findByText('No pudimos actualizar tu perfil'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Error interno del servidor'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Error interno del servidor')).toBeInTheDocument();
     expect(screen.getByLabelText('Nombre completo')).toHaveValue(
       'Usuario Base',
     );
@@ -279,7 +278,10 @@ describe('ProfilePage', () => {
       'CLIENT',
       'CLIENT_ADMIN',
     );
-    setAuthenticatedSession(baseUser, activeClient, [activeClient, otherClient]);
+    setAuthenticatedSession(baseUser, activeClient, [
+      activeClient,
+      otherClient,
+    ]);
     vi.mocked(profileApi.getProfileSession).mockResolvedValue(
       makeSession({
         activeOrganization: activeClient,
@@ -374,13 +376,21 @@ describe('ProfilePage', () => {
 
     renderProfilePage();
 
-    await user.type(screen.getByLabelText('Contraseña actual'), 'OldPassword123!');
-    await user.type(screen.getByLabelText('Nueva contraseña'), 'NewPassword123!');
+    await user.type(
+      screen.getByLabelText('Contraseña actual'),
+      'OldPassword123!',
+    );
+    await user.type(
+      screen.getByLabelText('Nueva contraseña'),
+      'NewPassword123!',
+    );
     await user.type(
       screen.getByLabelText('Confirmar nueva contraseña'),
       'NewPassword123!',
     );
-    await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Actualizar contraseña' }),
+    );
 
     await waitFor(() => {
       expect(profileApi.changePassword).toHaveBeenCalledWith({
@@ -407,13 +417,21 @@ describe('ProfilePage', () => {
 
     renderProfilePage();
 
-    await user.type(screen.getByLabelText('Contraseña actual'), 'OldPassword123!');
-    await user.type(screen.getByLabelText('Nueva contraseña'), 'NewPassword123!');
+    await user.type(
+      screen.getByLabelText('Contraseña actual'),
+      'OldPassword123!',
+    );
+    await user.type(
+      screen.getByLabelText('Nueva contraseña'),
+      'NewPassword123!',
+    );
     await user.type(
       screen.getByLabelText('Confirmar nueva contraseña'),
       'NewPassword123!',
     );
-    await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Actualizar contraseña' }),
+    );
 
     const errorBlock = await findPasswordErrorAlert();
     expect(
@@ -427,14 +445,13 @@ describe('ProfilePage', () => {
     expect(
       within(errorBlock).getByText('Debe incluir al menos 3 de 4 categorías.'),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText('Error de validación'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Error de validación')).not.toBeInTheDocument();
   });
 
   it('muestra directamente el mensaje cuando el backend devuelve un solo mensaje 400', async () => {
     const user = userEvent.setup();
-    const message = 'La nueva contraseña debe ser distinta a la contraseña actual';
+    const message =
+      'La nueva contraseña debe ser distinta a la contraseña actual';
     vi.mocked(profileApi.changePassword).mockRejectedValue({
       status: 400,
       message,
@@ -446,13 +463,21 @@ describe('ProfilePage', () => {
 
     renderProfilePage();
 
-    await user.type(screen.getByLabelText('Contraseña actual'), 'OldPassword123!');
-    await user.type(screen.getByLabelText('Nueva contraseña'), 'NewPassword123!');
+    await user.type(
+      screen.getByLabelText('Contraseña actual'),
+      'OldPassword123!',
+    );
+    await user.type(
+      screen.getByLabelText('Nueva contraseña'),
+      'NewPassword123!',
+    );
     await user.type(
       screen.getByLabelText('Confirmar nueva contraseña'),
       'NewPassword123!',
     );
-    await user.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Actualizar contraseña' }),
+    );
 
     const errorBlock = await findPasswordErrorAlert();
     expect(

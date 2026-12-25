@@ -219,13 +219,17 @@ export function TicketDetailSheet({
                   : 'Detalle del ticket'}
             </SheetTitle>
             <SheetDescription>
-              Información operativa, activo vinculado e historial de comentarios.
+              Información operativa, activo vinculado e historial de
+              comentarios.
             </SheetDescription>
           </SheetHeader>
 
           <div className="mt-4 space-y-5 px-4 pb-6">
             {detailQuery.isLoading && (
-              <div aria-label="Cargando detalle del ticket" className="space-y-3">
+              <div
+                aria-label="Cargando detalle del ticket"
+                className="space-y-3"
+              >
                 <Skeleton className="h-6 w-40" />
                 <Skeleton className="h-20 w-full" />
                 <Skeleton className="h-32 w-full" />
@@ -429,7 +433,10 @@ export function TicketDetailSheet({
                   <div className="flex items-center justify-between">
                     <h3 className="text-text-primary flex items-center gap-2 text-sm font-semibold">
                       <MessageSquareIcon className="size-4" />
-                      Comentarios ({commentsQuery.data?.pages[0]?.meta.total ?? comments.length})
+                      Comentarios (
+                      {commentsQuery.data?.pages[0]?.meta.total ??
+                        comments.length}
+                      )
                     </h3>
                   </div>
 
@@ -445,7 +452,9 @@ export function TicketDetailSheet({
                       <AlertCircleIcon className="size-4" />
                       <AlertTitle>No pudimos cargar los comentarios</AlertTitle>
                       <AlertDescription className="mt-2 flex items-center justify-between gap-3">
-                        <span>{formatApiErrorMessage(commentsQuery.error)}</span>
+                        <span>
+                          {formatApiErrorMessage(commentsQuery.error)}
+                        </span>
                         <Button
                           type="button"
                           variant="outline"

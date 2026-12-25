@@ -40,7 +40,11 @@ import { User } from './user.entity.js';
 @Index('idx_maintenance_tasks_assigned_to_id', ['assignedToId'])
 @Index('idx_maintenance_tasks_asset_id', ['assetId'])
 export class MaintenanceTask {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'msp_id', type: 'uuid' })
@@ -91,13 +95,28 @@ export class MaintenanceTask {
   @Column({ name: 'scheduled_at', type: 'timestamptz', precision: 3 })
   scheduledAt: Date;
 
-  @Column({ name: 'started_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'started_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   startedAt: Date | null;
 
-  @Column({ name: 'completed_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'completed_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   completedAt: Date | null;
 
-  @Column({ name: 'cancelled_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'cancelled_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   cancelledAt: Date | null;
 
   @Column({ name: 'completion_notes', type: 'text', nullable: true })
@@ -118,7 +137,12 @@ export class MaintenanceTask {
   @Column({ name: 'previous_task_id', type: 'uuid', nullable: true })
   previousTaskId: string | null;
 
-  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', precision: 3, nullable: true })
+  @DeleteDateColumn({
+    name: 'deleted_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   deletedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
@@ -131,9 +155,13 @@ export class MaintenanceTask {
   @JoinColumn({ name: 'msp_id' })
   msp: Relation<Organization>;
 
-  @ManyToOne(() => Organization, (organization) => organization.maintenanceTasks, {
-    onDelete: 'RESTRICT',
-  })
+  @ManyToOne(
+    () => Organization,
+    (organization) => organization.maintenanceTasks,
+    {
+      onDelete: 'RESTRICT',
+    },
+  )
   @JoinColumn({ name: 'organization_id' })
   organization: Relation<Organization>;
 

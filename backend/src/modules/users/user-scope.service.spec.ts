@@ -164,7 +164,9 @@ describe('UserScopeService', () => {
 
     it('permite lectura sobre CLIENT SUSPENDED de su MSP cuando requireActive=false', async () => {
       findOneMock
-        .mockResolvedValueOnce(makeOrg({ id: mspId, type: OrganizationType.MSP }))
+        .mockResolvedValueOnce(
+          makeOrg({ id: mspId, type: OrganizationType.MSP }),
+        )
         .mockResolvedValueOnce(
           makeOrg({
             id: clientId,
@@ -184,7 +186,9 @@ describe('UserScopeService', () => {
 
     it('rechaza con 409 mutación sobre CLIENT SUSPENDED cuando requireActive=true', async () => {
       findOneMock
-        .mockResolvedValueOnce(makeOrg({ id: mspId, type: OrganizationType.MSP }))
+        .mockResolvedValueOnce(
+          makeOrg({ id: mspId, type: OrganizationType.MSP }),
+        )
         .mockResolvedValueOnce(
           makeOrg({
             id: clientId,
@@ -203,7 +207,9 @@ describe('UserScopeService', () => {
 
     it('responde 404 y audita auth.cross_tenant_denied para CLIENT de otra MSP', async () => {
       findOneMock
-        .mockResolvedValueOnce(makeOrg({ id: mspId, type: OrganizationType.MSP }))
+        .mockResolvedValueOnce(
+          makeOrg({ id: mspId, type: OrganizationType.MSP }),
+        )
         .mockResolvedValueOnce(
           makeOrg({
             id: otherClientId,

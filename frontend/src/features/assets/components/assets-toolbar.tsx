@@ -10,7 +10,10 @@ import { TargetOrganizationSelector } from '@/features/organizations/components/
 import type { TargetOrganizationContext } from '@/features/organizations/hooks/use-target-organizations';
 import type { AssignmentFilter } from '../api/assets-api';
 import type { AssetsTargetOrganization } from '../hooks/use-assets-target-organization';
-import { formatAssetCategory, formatAssetStatus } from '../lib/asset-formatters';
+import {
+  formatAssetCategory,
+  formatAssetStatus,
+} from '../lib/asset-formatters';
 import { ASSET_CATEGORIES, ASSET_STATUSES } from '../schemas/asset-schema';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -142,9 +145,7 @@ export function AssetsToolbar({
               onCategoryChange('ALL');
               return;
             }
-            const matched = ASSET_CATEGORIES.find(
-              (option) => option === value,
-            );
+            const matched = ASSET_CATEGORIES.find((option) => option === value);
             onCategoryChange(matched ?? 'ALL');
           }}
         >

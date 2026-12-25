@@ -210,7 +210,9 @@ describe('DashboardPage', () => {
 
     const orgLinks = screen
       .getAllByRole('link')
-      .filter((link) => link.getAttribute('href')?.startsWith('/organizations'));
+      .filter((link) =>
+        link.getAttribute('href')?.startsWith('/organizations'),
+      );
     expect(orgLinks.length).toBeGreaterThan(0);
 
     expect(dashboardApi.getDashboardSummary).toHaveBeenCalledWith(
@@ -259,7 +261,9 @@ describe('DashboardPage', () => {
 
     const orgLinks = screen
       .getAllByRole('link')
-      .filter((link) => link.getAttribute('href')?.startsWith('/organizations'));
+      .filter((link) =>
+        link.getAttribute('href')?.startsWith('/organizations'),
+      );
     expect(orgLinks).toHaveLength(0);
 
     expect(organizationsApi.listOrganizations).not.toHaveBeenCalled();

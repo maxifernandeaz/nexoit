@@ -100,7 +100,11 @@ describe('SessionBootstrapGate', () => {
     expect(button).toBeDisabled();
   });
 
-  it.each(['authenticated', 'unauthenticated', 'pending_organization'] as const)(
+  it.each([
+    'authenticated',
+    'unauthenticated',
+    'pending_organization',
+  ] as const)(
     'renderiza children cuando el estado resuelto es %s',
     (resolvedStatus) => {
       mockedUseBootstrapSession.mockReturnValue({
@@ -117,7 +121,9 @@ describe('SessionBootstrapGate', () => {
       );
 
       expect(screen.getByTestId('app-content')).toBeInTheDocument();
-      expect(screen.queryByText('Verificando sesión...')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Verificando sesión...'),
+      ).not.toBeInTheDocument();
     },
   );
 });

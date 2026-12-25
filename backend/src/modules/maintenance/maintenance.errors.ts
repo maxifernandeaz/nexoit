@@ -156,7 +156,9 @@ export function mapMaintenancePersistenceError(
   }
 
   if (isMaintenanceCheckConstraintViolation(error)) {
-    return new BadRequestException(MAINTENANCE_INVALID_STATE_CONSTRAINT_MESSAGE);
+    return new BadRequestException(
+      MAINTENANCE_INVALID_STATE_CONSTRAINT_MESSAGE,
+    );
   }
 
   return null;

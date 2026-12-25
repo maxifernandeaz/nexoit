@@ -2,24 +2,31 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OrganizationOption, OrganizationResponse, UserSummary } from '@/api/generated';
+import type {
+  OrganizationOption,
+  OrganizationResponse,
+  UserSummary,
+} from '@/api/generated';
 import { organizationsApi } from '@/features/organizations/api/organizations-api';
 import { useAuthStore } from '@/stores/auth.store';
 import { useTicketsClientFilter } from './use-tickets-client-filter';
 
-vi.mock('@/features/organizations/api/organizations-api', async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import('@/features/organizations/api/organizations-api')
-    >();
-  return {
-    ...actual,
-    organizationsApi: {
-      ...actual.organizationsApi,
-      getOrganization: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  '@/features/organizations/api/organizations-api',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/features/organizations/api/organizations-api')
+      >();
+    return {
+      ...actual,
+      organizationsApi: {
+        ...actual.organizationsApi,
+        getOrganization: vi.fn(),
+      },
+    };
+  },
+);
 
 const user: UserSummary = {
   id: '11111111-1111-4111-8111-111111111111',

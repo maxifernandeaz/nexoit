@@ -21,7 +21,9 @@ import { SessionBridge } from './session-bridge';
 class MockBroadcastChannel {
   static channels = new Map<string, Set<MockBroadcastChannel>>();
 
-  private readonly listeners = new Set<(event: MessageEvent<unknown>) => void>();
+  private readonly listeners = new Set<
+    (event: MessageEvent<unknown>) => void
+  >();
 
   readonly name: string;
 
@@ -383,7 +385,11 @@ describe('SessionBridge', () => {
 
   it('preserva la sesión sin expulsar si la reconciliación de SESSION_ESTABLISHED falla con error transitorio', async () => {
     authClient.defaults.adapter = async (config) => {
-      throw makeAxiosHttpError(503, 'Servicio temporalmente no disponible', config);
+      throw makeAxiosHttpError(
+        503,
+        'Servicio temporalmente no disponible',
+        config,
+      );
     };
 
     renderBridge(ROUTE_PATHS.TICKETS);
@@ -406,7 +412,9 @@ describe('SessionBridge', () => {
   });
 
   it('ignora eventos durante bootstrap en progreso para no duplicar refresh ni desviar la ruta inicial', async () => {
-    vi.spyOn(bootstrapHookModule, 'isBootstrapInProgress').mockReturnValue(true);
+    vi.spyOn(bootstrapHookModule, 'isBootstrapInProgress').mockReturnValue(
+      true,
+    );
     const adapterSpy = vi.fn();
     authClient.defaults.adapter = adapterSpy;
 

@@ -195,7 +195,9 @@ export function MaintenanceDetailSheet({
                       type="button"
                       size="sm"
                       disabled={updateMutation.isPending}
-                      onClick={() => void handleQuickStatusChange('IN_PROGRESS')}
+                      onClick={() =>
+                        void handleQuickStatusChange('IN_PROGRESS')
+                      }
                     >
                       <PlayIcon className="mr-1.5 size-4" aria-hidden="true" />
                       Iniciar tarea
@@ -268,7 +270,10 @@ export function MaintenanceDetailSheet({
                       size="sm"
                       onClick={() => onDelete(task)}
                     >
-                      <Trash2Icon className="mr-1.5 size-4" aria-hidden="true" />
+                      <Trash2Icon
+                        className="mr-1.5 size-4"
+                        aria-hidden="true"
+                      />
                       Eliminar
                     </Button>
                   )}
@@ -321,8 +326,9 @@ export function MaintenanceDetailSheet({
                   {task.asset ? (
                     <p className="text-text-primary mt-0.5">
                       {task.asset.name}
-                      {task.asset.assetTag ? ` (${task.asset.assetTag})` : ''} ·{' '}
-                      {formatAssetCategory(task.asset.category)} ·{' '}
+                      {task.asset.assetTag
+                        ? ` (${task.asset.assetTag})`
+                        : ''} · {formatAssetCategory(task.asset.category)} ·{' '}
                       {formatAssetStatus(task.asset.status)}
                     </p>
                   ) : (

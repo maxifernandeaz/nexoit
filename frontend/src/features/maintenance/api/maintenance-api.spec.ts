@@ -18,7 +18,10 @@ describe('maintenanceApi', () => {
 
   it('listMaintenanceTasks envía filtros válidos y nunca combina assignedToId con unassigned', async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce({
-      data: { items: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } },
+      data: {
+        items: [],
+        meta: { page: 1, limit: 20, total: 0, totalPages: 0 },
+      },
     });
 
     await maintenanceApi.listMaintenanceTasks({

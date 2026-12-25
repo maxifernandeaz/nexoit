@@ -22,7 +22,10 @@ const activeOrganization: OrganizationOption = {
   role: 'MSP_ADMIN',
 };
 
-function buildMember(organizationId: string, isActive: boolean): UserMemberResponse {
+function buildMember(
+  organizationId: string,
+  isActive: boolean,
+): UserMemberResponse {
   return {
     id: targetUserId,
     email: 'ana.garcia@acme.com',
@@ -80,8 +83,16 @@ describe('useUpdateUserMembership — aislamiento de caché por organización', 
   }
 
   it('escribe el resultado en la organización objetivo sin sobrescribir la otra', async () => {
-    const detailOrgOne = queryKeys.users.detail(scopeKey, targetUserId, orgOneId);
-    const detailOrgTwo = queryKeys.users.detail(scopeKey, targetUserId, orgTwoId);
+    const detailOrgOne = queryKeys.users.detail(
+      scopeKey,
+      targetUserId,
+      orgOneId,
+    );
+    const detailOrgTwo = queryKeys.users.detail(
+      scopeKey,
+      targetUserId,
+      orgTwoId,
+    );
 
     const memberOrgOne = buildMember(orgOneId, true);
     const memberOrgTwo = buildMember(orgTwoId, true);

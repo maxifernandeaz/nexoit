@@ -4,10 +4,7 @@ import {
   MoreHorizontalIcon,
   Trash2Icon,
 } from 'lucide-react';
-import type {
-  InvitationListMeta,
-  InvitationResponse,
-} from '@/api/generated';
+import type { InvitationListMeta, InvitationResponse } from '@/api/generated';
 import { DataTablePagination } from '@/components/shared/data-table-pagination';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -53,7 +50,9 @@ export interface InvitationsTableProps {
   onRevoke: (invitation: InvitationResponse) => void;
 }
 
-function statusBadgeVariant(status: InvitationResponse['status']): 'active' | 'neutral' | 'warning' | 'danger' {
+function statusBadgeVariant(
+  status: InvitationResponse['status'],
+): 'active' | 'neutral' | 'warning' | 'danger' {
   if (status === 'PENDING') return 'warning';
   if (status === 'ACCEPTED') return 'active';
   if (status === 'REVOKED') return 'neutral';
@@ -174,80 +173,82 @@ export function InvitationsTable({
   return (
     <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
       <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Email</TableHead>
-              <TableHead>Rol</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Expira</TableHead>
-              <TableHead>Creada</TableHead>
-              <TableHead>Invitado por</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((invitation) => {
-              const canRevoke =
-                invitation.status === 'PENDING' &&
-                targetCtx !== null &&
-                can(targetCtx, 'invitations', 'revoke') &&
-                canRevokeInvitation(targetCtx, invitation.role);
+        <TableHeader>
+          <TableRow>
+            <TableHead>Email</TableHead>
+            <TableHead>Rol</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead>Expira</TableHead>
+            <TableHead>Creada</TableHead>
+            <TableHead>Invitado por</TableHead>
+            <TableHead className="text-right">Acciones</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((invitation) => {
+            const canRevoke =
+              invitation.status === 'PENDING' &&
+              targetCtx !== null &&
+              can(targetCtx, 'invitations', 'revoke') &&
+              canRevokeInvitation(targetCtx, invitation.role);
 
-              return (
-                <TableRow key={invitation.id}>
-                  <TableCell className="font-medium">{invitation.email}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">
-                      {formatRoleLabel(invitation.role)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={statusBadgeVariant(invitation.status)}>
-                      {statusLabel(invitation.status)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-text-secondary text-sm">
-                    {formatUserDate(invitation.expiresAt)}
-                  </TableCell>
-                  <TableCell className="text-text-secondary text-sm">
-                    {formatUserDate(invitation.createdAt)}
-                  </TableCell>
-                  <TableCell className="text-text-secondary font-mono text-xs">
-                    {invitation.invitedById
-                      ? `${invitation.invitedById.slice(0, 8)}…`
-                      : '—'}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {canRevoke ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Acciones para ${invitation.email}`}
-                          >
-                            <MoreHorizontalIcon className="size-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => onRevoke(invitation)}
-                          >
-                            <Trash2Icon className="size-4" />
-                            Revocar
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <span className="text-text-secondary text-xs">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+            return (
+              <TableRow key={invitation.id}>
+                <TableCell className="font-medium">
+                  {invitation.email}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="secondary">
+                    {formatRoleLabel(invitation.role)}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={statusBadgeVariant(invitation.status)}>
+                    {statusLabel(invitation.status)}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-text-secondary text-sm">
+                  {formatUserDate(invitation.expiresAt)}
+                </TableCell>
+                <TableCell className="text-text-secondary text-sm">
+                  {formatUserDate(invitation.createdAt)}
+                </TableCell>
+                <TableCell className="text-text-secondary font-mono text-xs">
+                  {invitation.invitedById
+                    ? `${invitation.invitedById.slice(0, 8)}…`
+                    : '—'}
+                </TableCell>
+                <TableCell className="text-right">
+                  {canRevoke ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Acciones para ${invitation.email}`}
+                        >
+                          <MoreHorizontalIcon className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => onRevoke(invitation)}
+                        >
+                          <Trash2Icon className="size-4" />
+                          Revocar
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    <span className="text-text-secondary text-xs">—</span>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
 
       {meta && (
         <DataTablePagination

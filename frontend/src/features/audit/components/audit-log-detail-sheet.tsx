@@ -54,7 +54,11 @@ function isEmptyMetadata(metadata: AuditLogResponse['metadata']): boolean {
   return false;
 }
 
-function MetadataBlock({ metadata }: { metadata: AuditLogResponse['metadata'] }) {
+function MetadataBlock({
+  metadata,
+}: {
+  metadata: AuditLogResponse['metadata'];
+}) {
   if (isEmptyMetadata(metadata)) {
     return <p className="text-text-secondary text-sm">Sin metadatos.</p>;
   }
@@ -105,7 +109,8 @@ export function AuditLogDetailSheet({
 }: AuditLogDetailSheetProps) {
   const detailQuery = useAuditLogDetail(open ? auditLogId : null);
   const item = detailQuery.data;
-  const notFound = isApiError(detailQuery.error) && detailQuery.error.status === 404;
+  const notFound =
+    isApiError(detailQuery.error) && detailQuery.error.status === 404;
 
   const handleFilterActor = () => {
     if (!item?.actorUserId) {
@@ -135,7 +140,10 @@ export function AuditLogDetailSheet({
 
         <div className="mt-2 space-y-5 px-4 pb-6">
           {detailQuery.isLoading && (
-            <div aria-label="Cargando detalle del registro" className="space-y-3">
+            <div
+              aria-label="Cargando detalle del registro"
+              className="space-y-3"
+            >
               <Skeleton className="h-6 w-48" />
               <Skeleton className="h-20 w-full" />
               <Skeleton className="h-32 w-full" />
@@ -185,7 +193,9 @@ export function AuditLogDetailSheet({
                   {formatAuditDateTime(item.createdAt)}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-text-secondary text-xs">ID del registro:</span>
+                  <span className="text-text-secondary text-xs">
+                    ID del registro:
+                  </span>
                   <code className="text-text-primary font-mono text-xs break-all">
                     {item.id}
                   </code>
@@ -201,13 +211,23 @@ export function AuditLogDetailSheet({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {item.actorUserId ? (
-                    <Button type="button" variant="outline" size="sm" onClick={handleFilterActor}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleFilterActor}
+                    >
                       <FilterIcon aria-hidden="true" className="size-4" />
                       Filtrar por este actor
                     </Button>
                   ) : null}
                   {item.entityId ? (
-                    <Button type="button" variant="outline" size="sm" onClick={handleFilterEntity}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleFilterEntity}
+                    >
                       <FilterIcon aria-hidden="true" className="size-4" />
                       Filtrar por esta entidad
                     </Button>
@@ -218,44 +238,86 @@ export function AuditLogDetailSheet({
               <Separator />
 
               <div className="space-y-3">
-                <h3 className="text-text-primary text-sm font-semibold">Actor</h3>
+                <h3 className="text-text-primary text-sm font-semibold">
+                  Actor
+                </h3>
                 {item.actor ? (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <DetailRow label="Nombre" value={
-                      <span className="flex items-center gap-2">
-                        <span>{item.actor.fullName}</span>
-                        {item.actor.isDeleted ? <Badge variant="warning">Dado de baja</Badge> : null}
-                      </span>
-                    } />
+                    <DetailRow
+                      label="Nombre"
+                      value={
+                        <span className="flex items-center gap-2">
+                          <span>{item.actor.fullName}</span>
+                          {item.actor.isDeleted ? (
+                            <Badge variant="warning">Dado de baja</Badge>
+                          ) : null}
+                        </span>
+                      }
+                    />
                     <DetailRow
                       label="ID de usuario"
-                      value={<span className="font-mono text-xs break-all">{item.actorUserId ?? '-'}</span>}
+                      value={
+                        <span className="font-mono text-xs break-all">
+                          {item.actorUserId ?? '-'}
+                        </span>
+                      }
                     />
-                     (no email shown; metadata is sanitized by backend)
+                    (no email shown; metadata is sanitized by backend)
                   </div>
                 ) : (
-                  <p className="text-text-secondary text-sm">Sistema / Sin actor.</p>
+                  <p className="text-text-secondary text-sm">
+                    Sistema / Sin actor.
+                  </p>
                 )}
               </div>
 
               <Separator />
 
               <div className="space-y-3">
-                <h3 className="text-text-primary text-sm font-semibold">Organización</h3>
+                <h3 className="text-text-primary text-sm font-semibold">
+                  Organización
+                </h3>
                 {item.organization ? (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <DetailRow label="Nombre" value={
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span>{item.organization.name}</span>
-                        {item.organization.isDeleted ? <Badge variant="warning">Eliminada</Badge> : null}
-                      </span>
-                    } />
+                    <DetailRow
+                      label="Nombre"
+                      value={
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span>{item.organization.name}</span>
+                          {item.organization.isDeleted ? (
+                            <Badge variant="warning">Eliminada</Badge>
+                          ) : null}
+                        </span>
+                      }
+                    />
                     <DetailRow label="Slug" value={item.organization.slug} />
-                    <DetailRow label="Tipo" value={item.organization.type === 'MSP' ? 'MSP' : item.organization.type === 'CLIENT' ? 'Cliente' : '-'} />
-                    <DetailRow label="Estado" value={item.organization.status === 'ACTIVE' ? 'Activa' : item.organization.status === 'SUSPENDED' ? 'Suspendida' : '-'} />
+                    <DetailRow
+                      label="Tipo"
+                      value={
+                        item.organization.type === 'MSP'
+                          ? 'MSP'
+                          : item.organization.type === 'CLIENT'
+                            ? 'Cliente'
+                            : '-'
+                      }
+                    />
+                    <DetailRow
+                      label="Estado"
+                      value={
+                        item.organization.status === 'ACTIVE'
+                          ? 'Activa'
+                          : item.organization.status === 'SUSPENDED'
+                            ? 'Suspendida'
+                            : '-'
+                      }
+                    />
                     <DetailRow
                       label="ID de organización"
-                      value={<span className="font-mono text-xs break-all">{item.organization.id}</span>}
+                      value={
+                        <span className="font-mono text-xs break-all">
+                          {item.organization.id}
+                        </span>
+                      }
                     />
                   </div>
                 ) : (
@@ -266,14 +328,21 @@ export function AuditLogDetailSheet({
               <Separator />
 
               <div className="space-y-3">
-                <h3 className="text-text-primary text-sm font-semibold">Entidad afectada</h3>
+                <h3 className="text-text-primary text-sm font-semibold">
+                  Entidad afectada
+                </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <DetailRow label="Tipo" value={formatAuditEntityType(item.entityType)} />
+                  <DetailRow
+                    label="Tipo"
+                    value={formatAuditEntityType(item.entityType)}
+                  />
                   <DetailRow
                     label="ID de entidad"
                     value={
                       item.entityId ? (
-                        <span className="font-mono text-xs break-all">{item.entityId}</span>
+                        <span className="font-mono text-xs break-all">
+                          {item.entityId}
+                        </span>
                       ) : (
                         '-'
                       )
@@ -286,15 +355,25 @@ export function AuditLogDetailSheet({
                 <>
                   <Separator />
                   <div className="space-y-3">
-                    <h3 className="text-text-primary text-sm font-semibold">Datos de red</h3>
+                    <h3 className="text-text-primary text-sm font-semibold">
+                      Datos de red
+                    </h3>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <DetailRow
                         label="Dirección IP"
-                        value={<span className="font-mono text-xs break-all">{item.ipAddress ?? '-'}</span>}
+                        value={
+                          <span className="font-mono text-xs break-all">
+                            {item.ipAddress ?? '-'}
+                          </span>
+                        }
                       />
                       <DetailRow
                         label="User-Agent"
-                        value={<span className="text-xs break-words">{item.userAgent ?? '-'}</span>}
+                        value={
+                          <span className="text-xs break-words">
+                            {item.userAgent ?? '-'}
+                          </span>
+                        }
                       />
                     </div>
                   </div>
@@ -304,7 +383,9 @@ export function AuditLogDetailSheet({
               <Separator />
 
               <div className="space-y-3">
-                <h3 className="text-text-primary text-sm font-semibold">Metadatos del evento</h3>
+                <h3 className="text-text-primary text-sm font-semibold">
+                  Metadatos del evento
+                </h3>
                 <MetadataBlock metadata={item.metadata} />
               </div>
             </>

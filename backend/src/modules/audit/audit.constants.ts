@@ -33,7 +33,8 @@ export const REDACTED_VALUE = '[REDACTED]';
 
 export const ACCESS_DENIED_MESSAGE = 'Acceso denegado';
 export const ORGANIZATION_NOT_FOUND_MESSAGE = 'Organización no encontrada';
-export const AUDIT_LOG_NOT_FOUND_MESSAGE = 'Registro de auditoría no encontrado';
+export const AUDIT_LOG_NOT_FOUND_MESSAGE =
+  'Registro de auditoría no encontrado';
 export const FROM_AFTER_TO_MESSAGE =
   "La fecha inicial 'from' no puede ser posterior a 'to'";
 export const DATE_RANGE_EXCEEDED_MESSAGE =

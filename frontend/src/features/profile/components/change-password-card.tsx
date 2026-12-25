@@ -56,7 +56,8 @@ function formatPasswordError(error: unknown): PasswordErrorPresentation {
     }
 
     return {
-      message: error.messages[0] || 'La nueva contraseña no cumple los requisitos.',
+      message:
+        error.messages[0] || 'La nueva contraseña no cumple los requisitos.',
       details: [],
     };
   }

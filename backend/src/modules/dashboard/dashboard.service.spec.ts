@@ -1,4 +1,7 @@
-import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import {
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../common/types/auth-context.js';
@@ -165,10 +168,28 @@ describe('DashboardService (transactional & sequential guarantees)', () => {
           return [{ total: '4', unassigned: '1', status_active: '4' }];
         }
         if (sql.includes('FROM tickets t')) {
-          return [{ total: '3', open: '2', unassigned: '1', status_open: '2', status_closed: '1', priority_high: '2' }];
+          return [
+            {
+              total: '3',
+              open: '2',
+              unassigned: '1',
+              status_open: '2',
+              status_closed: '1',
+              priority_high: '2',
+            },
+          ];
         }
         if (sql.includes('FROM maintenance_tasks m')) {
-          return [{ total: '1', overdue: '0', upcoming_7d: '1', unassigned: '1', status_scheduled: '1', priority_medium: '1' }];
+          return [
+            {
+              total: '1',
+              overdue: '0',
+              upcoming_7d: '1',
+              unassigned: '1',
+              status_scheduled: '1',
+              priority_medium: '1',
+            },
+          ];
         }
         return [{}];
       },

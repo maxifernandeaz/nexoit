@@ -289,12 +289,8 @@ describe('TokenService - Firma y verificación de Access Token', () => {
 
     it('valida tipo y rango de ver de forma coherente con la entidad User', () => {
       // Debe aceptar enteros >= 0
-      expect(
-        service.validatePayload({ ...basePayload, ver: 0 }).ver,
-      ).toBe(0);
-      expect(
-        service.validatePayload({ ...basePayload, ver: 5 }).ver,
-      ).toBe(5);
+      expect(service.validatePayload({ ...basePayload, ver: 0 }).ver).toBe(0);
+      expect(service.validatePayload({ ...basePayload, ver: 5 }).ver).toBe(5);
 
       // Debe rechazar strings
       expect(() =>

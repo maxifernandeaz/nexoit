@@ -87,7 +87,9 @@ describe('InvitationsService (unit)', () => {
 
   it('hashToken produce un SHA-256 hex determinístico de 64 caracteres', () => {
     const service = createService();
-    const hash = service.hashToken('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE');
+    const hash = service.hashToken(
+      'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE',
+    );
     expect(hash).toMatch(/^[a-f0-9]{64}$/);
     expect(
       service.hashToken('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE'),
