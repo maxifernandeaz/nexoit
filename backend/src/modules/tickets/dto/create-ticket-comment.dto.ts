@@ -43,6 +43,8 @@ export class CreateTicketCommentDto {
   })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Transform(({ value }: { value: unknown }) => parseStrictBoolean(value))
-  @IsBoolean({ message: 'isInternal debe ser un valor booleano (true o false)' })
+  @IsBoolean({
+    message: 'isInternal debe ser un valor booleano (true o false)',
+  })
   isInternal?: boolean;
 }

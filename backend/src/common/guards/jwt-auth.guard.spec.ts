@@ -44,10 +44,7 @@ describe('JwtAuthGuard', () => {
     // En AuthGuard('jwt'), si no es public invoca passport authenticate
     // mockeamos el super.canActivate para verificar delegación
     const superCanActivateSpy = vi
-      .spyOn(
-        Object.getPrototypeOf(Object.getPrototypeOf(guard)),
-        'canActivate',
-      )
+      .spyOn(Object.getPrototypeOf(Object.getPrototypeOf(guard)), 'canActivate')
       .mockReturnValue(true);
 
     const result = guard.canActivate(context);
@@ -74,9 +71,9 @@ describe('JwtAuthGuard', () => {
     });
 
     it('debe lanzar UnauthorizedException si hay un error', () => {
-      expect(() =>
-        guard.handleRequest(new Error('JWT expired'), null),
-      ).toThrow(UnauthorizedException);
+      expect(() => guard.handleRequest(new Error('JWT expired'), null)).toThrow(
+        UnauthorizedException,
+      );
     });
 
     it('debe propagar UnauthorizedException si ya es de ese tipo', () => {

@@ -217,11 +217,9 @@ describe('Users Endpoints (e2e)', () => {
         total: 3,
         totalPages: 1,
       });
-      expect(res.body.items.map((i: { fullName: string }) => i.fullName)).toEqual([
-        'Ana Técnica',
-        'Bruno Inactivo',
-        'Carlos Admin',
-      ]);
+      expect(
+        res.body.items.map((i: { fullName: string }) => i.fullName),
+      ).toEqual(['Ana Técnica', 'Bruno Inactivo', 'Carlos Admin']);
 
       const first = res.body.items[0];
       expect(first).toMatchObject({
@@ -1602,10 +1600,12 @@ describe('Users Endpoints (e2e)', () => {
         .getRepository(Membership)
         .find({ where: { userId: targetUser.id } });
       expect(refreshedMemberships).toHaveLength(2);
-      expect(refreshedMemberships.every((m) => m.isActive === false)).toBe(true);
-      expect(
-        refreshedMemberships.map((m) => m.id).sort(),
-      ).toEqual([mspMembership.id, clientMembership.id].sort());
+      expect(refreshedMemberships.every((m) => m.isActive === false)).toBe(
+        true,
+      );
+      expect(refreshedMemberships.map((m) => m.id).sort()).toEqual(
+        [mspMembership.id, clientMembership.id].sort(),
+      );
 
       const reloadedPending = await invitationRepo.findOneByOrFail({
         id: pendingInvitation.id,
@@ -1903,9 +1903,7 @@ describe('Users Endpoints (e2e)', () => {
       });
 
       await request(app.getHttpServer())
-        .delete(
-          `/api/users/${otherClientAdmin.id}?organizationId=${client.id}`,
-        )
+        .delete(`/api/users/${otherClientAdmin.id}?organizationId=${client.id}`)
         .set('Authorization', `Bearer ${mspToken}`)
         .expect(409);
     });

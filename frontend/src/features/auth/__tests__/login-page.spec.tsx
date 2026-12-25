@@ -109,10 +109,14 @@ describe('LoginPage', () => {
       'type',
       'password',
     );
-    expect(screen.getByRole('button', { name: 'Ingresar' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Ingresar' }),
+    ).toBeInTheDocument();
 
     expect(screen.queryByText(/olvidaste/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/registrate|crear cuenta/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/registrate|crear cuenta/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/recordarme/i)).not.toBeInTheDocument();
 
     const toggleButton = screen.getByRole('button', {

@@ -85,7 +85,9 @@ export class ListTicketsQueryDto {
   })
   @ValidateIf((_, value: unknown) => value !== undefined)
   @Transform(({ value }: { value: unknown }) => parseStrictBoolean(value))
-  @IsBoolean({ message: 'unassigned debe ser un valor booleano (true o false)' })
+  @IsBoolean({
+    message: 'unassigned debe ser un valor booleano (true o false)',
+  })
   unassigned?: boolean;
 
   @ApiPropertyOptional({

@@ -47,20 +47,23 @@ vi.mock('../api/users-api', async (importOriginal) => {
   };
 });
 
-vi.mock('@/features/organizations/api/organizations-api', async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import('@/features/organizations/api/organizations-api')
-    >();
-  return {
-    ...actual,
-    organizationsApi: {
-      ...actual.organizationsApi,
-      listOrganizations: vi.fn(),
-      getOrganization: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  '@/features/organizations/api/organizations-api',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/features/organizations/api/organizations-api')
+      >();
+    return {
+      ...actual,
+      organizationsApi: {
+        ...actual.organizationsApi,
+        listOrganizations: vi.fn(),
+        getOrganization: vi.fn(),
+      },
+    };
+  },
+);
 
 const mockedUsersApi = vi.mocked(usersApi);
 const mockedOrganizationsApi = vi.mocked(organizationsApi);
@@ -318,9 +321,7 @@ describe('UsersPage (integración)', () => {
     mockedOrganizationsApi.getOrganization.mockImplementation((id) => {
       const organization = orgById[id];
       if (!organization) {
-        return Promise.reject(
-          makeApiError(404, 'Organización no encontrada'),
-        );
+        return Promise.reject(makeApiError(404, 'Organización no encontrada'));
       }
       return Promise.resolve(organization);
     });
@@ -444,9 +445,7 @@ describe('UsersPage (integración)', () => {
     });
 
     // Abrir el selector de organización objetivo
-    await user.click(
-      screen.getByRole('button', { name: /NexoIT MSP/ }),
-    );
+    await user.click(screen.getByRole('button', { name: /NexoIT MSP/ }));
 
     const picker = screen.getByRole('dialog');
     expect(
@@ -544,9 +543,7 @@ describe('UsersPage (integración)', () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Rol')).not.toBeInTheDocument();
     expect(mockedOrganizationsApi.listOrganizations).not.toHaveBeenCalled();
-    expect(
-      mockedOrganizationsApi.getOrganization,
-    ).not.toHaveBeenCalled();
+    expect(mockedOrganizationsApi.getOrganization).not.toHaveBeenCalled();
 
     // Editar membresía (única opción CLIENT_USER): alternar estado activo
     await openRowActions(user, 'Carla Cliente');

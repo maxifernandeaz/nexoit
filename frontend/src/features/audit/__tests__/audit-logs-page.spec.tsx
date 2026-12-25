@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,17 +41,23 @@ vi.mock('../api/audit-api', async (importOriginal) => {
   };
 });
 
-vi.mock('@/features/organizations/api/organizations-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/organizations/api/organizations-api')>();
-  return {
-    ...actual,
-    organizationsApi: {
-      ...actual.organizationsApi,
-      listOrganizations: vi.fn(),
-      getOrganization: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  '@/features/organizations/api/organizations-api',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/features/organizations/api/organizations-api')
+      >();
+    return {
+      ...actual,
+      organizationsApi: {
+        ...actual.organizationsApi,
+        listOrganizations: vi.fn(),
+        getOrganization: vi.fn(),
+      },
+    };
+  },
+);
 
 const MSP_ID = '11111111-1111-4111-8111-111111111111';
 const CLIENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -53,17 +65,48 @@ const USER_MSP_ID = '44444444-4444-4444-8444-444444444444';
 const USER_CLIENT_ID = '55555555-5555-4555-8555-555555555555';
 const LOG_1_ID = '66666666-6666-4666-8666-666666666666';
 
-const mspUser: UserSummary = { id: USER_MSP_ID, email: 'admin@msp.test', fullName: 'Ana MSP', platformRole: null };
-const clientUser: UserSummary = { id: USER_CLIENT_ID, email: 'admin@acme.test', fullName: 'Carlos Cliente', platformRole: null };
+const mspUser: UserSummary = {
+  id: USER_MSP_ID,
+  email: 'admin@msp.test',
+  fullName: 'Ana MSP',
+  platformRole: null,
+};
+const clientUser: UserSummary = {
+  id: USER_CLIENT_ID,
+  email: 'admin@acme.test',
+  fullName: 'Carlos Cliente',
+  platformRole: null,
+};
 
-const mspAdminOrg: OrganizationOption = { id: MSP_ID, name: 'Nexo MSP', slug: 'nexo-msp', type: 'MSP', mspId: MSP_ID, role: 'MSP_ADMIN' };
-const clientAdminOrg: OrganizationOption = { id: CLIENT_ID, name: 'Acme Corp', slug: 'acme-corp', type: 'CLIENT', mspId: MSP_ID, role: 'CLIENT_ADMIN' };
+const mspAdminOrg: OrganizationOption = {
+  id: MSP_ID,
+  name: 'Nexo MSP',
+  slug: 'nexo-msp',
+  type: 'MSP',
+  mspId: MSP_ID,
+  role: 'MSP_ADMIN',
+};
+const clientAdminOrg: OrganizationOption = {
+  id: CLIENT_ID,
+  name: 'Acme Corp',
+  slug: 'acme-corp',
+  type: 'CLIENT',
+  mspId: MSP_ID,
+  role: 'CLIENT_ADMIN',
+};
 
 function makeLog(overrides: Partial<AuditLogResponse> = {}): AuditLogResponse {
   return {
     id: LOG_1_ID,
     organizationId: CLIENT_ID,
-    organization: { id: CLIENT_ID, name: 'Acme Corp', slug: 'acme-corp', type: 'CLIENT', status: 'ACTIVE', isDeleted: false },
+    organization: {
+      id: CLIENT_ID,
+      name: 'Acme Corp',
+      slug: 'acme-corp',
+      type: 'CLIENT',
+      status: 'ACTIVE',
+      isDeleted: false,
+    },
     actorUserId: USER_MSP_ID,
     actor: { id: USER_MSP_ID, fullName: 'Ana MSP', isDeleted: false },
     action: 'ticket.created',
@@ -77,8 +120,21 @@ function makeLog(overrides: Partial<AuditLogResponse> = {}): AuditLogResponse {
   };
 }
 
-function makeList(items: AuditLogResponse[], page = 1, limit = 20, total = items.length): AuditLogListResponse {
-  return { items, meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+function makeList(
+  items: AuditLogResponse[],
+  page = 1,
+  limit = 20,
+  total = items.length,
+): AuditLogListResponse {
+  return {
+    items,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
 }
 
 function LocationSearchProbe() {
@@ -87,12 +143,22 @@ function LocationSearchProbe() {
 }
 
 function renderAuditPage(initialEntry = '/audit-logs') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
-          <Route path="/audit-logs" element={<><AuditLogsPage /><LocationSearchProbe /></>} />
+          <Route
+            path="/audit-logs"
+            element={
+              <>
+                <AuditLogsPage />
+                <LocationSearchProbe />
+              </>
+            }
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -101,30 +167,57 @@ function renderAuditPage(initialEntry = '/audit-logs') {
 
 function mockMspAdminSession() {
   useAuthStore.setState({
-    status: 'authenticated', sessionEpoch: 0, accessToken: 'token', expiresIn: 900,
-    user: mspUser, activeOrganization: mspAdminOrg, organizations: [mspAdminOrg], isTransitioningContext: false,
+    status: 'authenticated',
+    sessionEpoch: 0,
+    accessToken: 'token',
+    expiresIn: 900,
+    user: mspUser,
+    activeOrganization: mspAdminOrg,
+    organizations: [mspAdminOrg],
+    isTransitioningContext: false,
   });
 }
 
 function mockClientAdminSession() {
   useAuthStore.setState({
-    status: 'authenticated', sessionEpoch: 0, accessToken: 'token', expiresIn: 900,
-    user: clientUser, activeOrganization: clientAdminOrg, organizations: [clientAdminOrg], isTransitioningContext: false,
+    status: 'authenticated',
+    sessionEpoch: 0,
+    accessToken: 'token',
+    expiresIn: 900,
+    user: clientUser,
+    activeOrganization: clientAdminOrg,
+    organizations: [clientAdminOrg],
+    isTransitioningContext: false,
   });
 }
 
 const clientOrgDetail: OrganizationResponse = {
-  id: CLIENT_ID, name: 'Acme Corp', slug: 'acme-corp', type: 'CLIENT', status: 'ACTIVE', mspId: MSP_ID,
-  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+  id: CLIENT_ID,
+  name: 'Acme Corp',
+  slug: 'acme-corp',
+  type: 'CLIENT',
+  status: 'ACTIVE',
+  mspId: MSP_ID,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
 };
-const orgList: OrganizationListResponse = { items: [clientOrgDetail], meta: { page: 1, limit: 20, total: 1, totalPages: 1 } };
+const orgList: OrganizationListResponse = {
+  items: [clientOrgDetail],
+  meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+};
 
 describe('AuditLogsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAuthStore.setState({
-      status: 'unauthenticated', sessionEpoch: 0, accessToken: null, expiresIn: null,
-      user: null, activeOrganization: null, organizations: [], isTransitioningContext: false,
+      status: 'unauthenticated',
+      sessionEpoch: 0,
+      accessToken: null,
+      expiresIn: null,
+      user: null,
+      activeOrganization: null,
+      organizations: [],
+      isTransitioningContext: false,
     });
   });
 
@@ -132,11 +225,15 @@ describe('AuditLogsPage', () => {
     mockMspAdminSession();
     vi.mocked(auditApi.listAuditLogs).mockResolvedValue(makeList([makeLog()]));
     vi.mocked(organizationsApi.listOrganizations).mockResolvedValue(orgList);
-    vi.mocked(organizationsApi.getOrganization).mockResolvedValue(clientOrgDetail);
+    vi.mocked(organizationsApi.getOrganization).mockResolvedValue(
+      clientOrgDetail,
+    );
 
     renderAuditPage('/audit-logs');
 
-    expect(screen.getByRole('heading', { name: 'Auditoría' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Auditoría' }),
+    ).toBeInTheDocument();
     const organizationSelector = screen.getByRole('button', {
       name: /todas las organizaciones/i,
     });
@@ -164,13 +261,22 @@ describe('AuditLogsPage', () => {
 
     await user.selectOptions(screen.getByLabelText('Acción'), 'ticket.created');
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).toContain('action=ticket.created');
-      expect(screen.getByTestId('location-search').textContent).not.toContain('page=');
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'action=ticket.created',
+      );
+      expect(screen.getByTestId('location-search').textContent).not.toContain(
+        'page=',
+      );
     });
 
-    await user.selectOptions(screen.getByLabelText('Tipo de entidad'), 'Ticket');
+    await user.selectOptions(
+      screen.getByLabelText('Tipo de entidad'),
+      'Ticket',
+    );
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).toContain('entityType=Ticket');
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'entityType=Ticket',
+      );
     });
 
     const entityInput = screen.getByLabelText('ID de entidad');
@@ -178,7 +284,9 @@ describe('AuditLogsPage', () => {
     await user.type(entityInput, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
     await user.tab();
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).toContain('entityId=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'entityId=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      );
     });
   });
 
@@ -195,7 +303,9 @@ describe('AuditLogsPage', () => {
     const firstCall = vi.mocked(auditApi.listAuditLogs).mock.calls[0]?.[0];
     expect(firstCall?.organizationId).toBeUndefined();
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).not.toContain('organizationId=');
+      expect(screen.getByTestId('location-search').textContent).not.toContain(
+        'organizationId=',
+      );
     });
   });
 
@@ -213,10 +323,17 @@ describe('AuditLogsPage', () => {
         within(screen.getByRole('table')).getByText('Ticket creado'),
       ).toBeInTheDocument(),
     );
-    expect(screen.queryByRole('columnheader', { name: 'IP' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('columnheader', { name: 'IP' }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /ver detalle/i }));
-    await waitFor(() => expect(auditApi.getAuditLog).toHaveBeenCalledWith(LOG_1_ID, expect.anything()));
+    await waitFor(() =>
+      expect(auditApi.getAuditLog).toHaveBeenCalledWith(
+        LOG_1_ID,
+        expect.anything(),
+      ),
+    );
     expect(screen.getByText('Metadatos del evento')).toBeInTheDocument();
     expect(screen.queryByText('Dirección IP')).not.toBeInTheDocument();
     expect(screen.queryByText('User-Agent')).not.toBeInTheDocument();
@@ -237,16 +354,24 @@ describe('AuditLogsPage', () => {
         within(screen.getByRole('table')).getByText('Ticket creado'),
       ).toBeInTheDocument(),
     );
-    expect(screen.getByRole('columnheader', { name: 'IP' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('columnheader', { name: 'IP' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /ver detalle/i }));
-    await waitFor(() => expect(screen.getByText('Dirección IP')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText('Dirección IP')).toBeInTheDocument(),
+    );
     expect(screen.getByText('Mozilla/5.0')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Filtrar por este actor' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Filtrar por este actor' }),
+    );
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).toContain(`actorUserId=${USER_MSP_ID}`);
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        `actorUserId=${USER_MSP_ID}`,
+      );
     });
   });
 
@@ -258,7 +383,9 @@ describe('AuditLogsPage', () => {
     renderAuditPage('/audit-logs?organizationId=no-es-uuid');
 
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).not.toContain('organizationId=');
+      expect(screen.getByTestId('location-search').textContent).not.toContain(
+        'organizationId=',
+      );
     });
     expect(toastSpies.info).toHaveBeenCalled();
   });
@@ -269,7 +396,9 @@ describe('AuditLogsPage', () => {
 
     renderAuditPage('/audit-logs');
     await waitFor(() => {
-      expect(screen.getByText('Todavía no hay registros de auditoría')).toBeInTheDocument();
+      expect(
+        screen.getByText('Todavía no hay registros de auditoría'),
+      ).toBeInTheDocument();
     });
   });
 
@@ -289,8 +418,12 @@ describe('AuditLogsPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).toContain('from=');
-      expect(screen.getByTestId('location-search').textContent).toContain('to=');
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'from=',
+      );
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'to=',
+      );
     });
 
     const search = screen.getByTestId('location-search').textContent ?? '';
@@ -328,8 +461,12 @@ describe('AuditLogsPage', () => {
     expect(
       screen.getByText(/La fecha "Desde" no puede ser posterior a "Hasta"\./),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('location-search').textContent).not.toContain('from=');
-    expect(screen.getByTestId('location-search').textContent).not.toContain('to=');
+    expect(screen.getByTestId('location-search').textContent).not.toContain(
+      'from=',
+    );
+    expect(screen.getByTestId('location-search').textContent).not.toContain(
+      'to=',
+    );
     expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
   });
 
@@ -352,8 +489,12 @@ describe('AuditLogsPage', () => {
     expect(
       screen.getByText(/El rango de fechas no puede superar los 90 días\./),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('location-search').textContent).not.toContain('from=');
-    expect(screen.getByTestId('location-search').textContent).not.toContain('to=');
+    expect(screen.getByTestId('location-search').textContent).not.toContain(
+      'from=',
+    );
+    expect(screen.getByTestId('location-search').textContent).not.toContain(
+      'to=',
+    );
     expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
   });
 
@@ -371,10 +512,16 @@ describe('AuditLogsPage', () => {
     });
 
     expect(
-      screen.getByText(/Seleccioná ambas fechas \(Desde y Hasta\) para filtrar por rango\./),
+      screen.getByText(
+        /Seleccioná ambas fechas \(Desde y Hasta\) para filtrar por rango\./,
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('location-search').textContent).not.toContain('from=');
-    expect(screen.getByTestId('location-search').textContent).not.toContain('to=');
+    expect(screen.getByTestId('location-search').textContent).not.toContain(
+      'from=',
+    );
+    expect(screen.getByTestId('location-search').textContent).not.toContain(
+      'to=',
+    );
     expect(auditApi.listAuditLogs).not.toHaveBeenCalled();
   });
 
@@ -394,11 +541,16 @@ describe('AuditLogsPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('location-search').textContent).toContain('from=');
-      expect(screen.getByTestId('location-search').textContent).toContain('to=');
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'from=',
+      );
+      expect(screen.getByTestId('location-search').textContent).toContain(
+        'to=',
+      );
     });
 
-    const appliedSearch = screen.getByTestId('location-search').textContent ?? '';
+    const appliedSearch =
+      screen.getByTestId('location-search').textContent ?? '';
     const appliedParams = new URLSearchParams(appliedSearch);
     const appliedFrom = appliedParams.get('from');
     const appliedTo = appliedParams.get('to');
@@ -443,9 +595,15 @@ describe('AuditLogsPage', () => {
       page: 1,
       limit: 20,
     });
-    expect(screen.queryByText(/Las fechas ingresadas no son válidas/)).not.toBeInTheDocument();
-    expect((screen.getByLabelText('Desde') as HTMLInputElement).value).not.toBe('');
-    expect((screen.getByLabelText('Hasta') as HTMLInputElement).value).not.toBe('');
+    expect(
+      screen.queryByText(/Las fechas ingresadas no son válidas/),
+    ).not.toBeInTheDocument();
+    expect((screen.getByLabelText('Desde') as HTMLInputElement).value).not.toBe(
+      '',
+    );
+    expect((screen.getByLabelText('Hasta') as HTMLInputElement).value).not.toBe(
+      '',
+    );
   });
 
   it('limpia de la URL un rango de fechas inválido o incompleto sin enviarlo', async () => {

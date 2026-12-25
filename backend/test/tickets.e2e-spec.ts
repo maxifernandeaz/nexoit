@@ -67,7 +67,8 @@ describe('Tickets Endpoints (e2e)', () => {
     const server = app.getHttpServer();
     return {
       get: (urlPath: string) => request(server).get(urlPath),
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
@@ -193,8 +194,7 @@ describe('Tickets Endpoints (e2e)', () => {
         organizationId: params.organizationId,
         ticketNumber: params.ticketNumber,
         code:
-          params.code ??
-          `TKT-${String(params.ticketNumber).padStart(4, '0')}`,
+          params.code ?? `TKT-${String(params.ticketNumber).padStart(4, '0')}`,
         title: params.title ?? `Ticket ${params.ticketNumber}`,
         description: params.description ?? 'Descripción de prueba',
         status: params.status ?? TicketStatus.OPEN,
@@ -675,8 +675,15 @@ describe('Tickets Endpoints (e2e)', () => {
 
   describe('Reglas de requesterId, assignedToId, Asset y relaciones históricas', () => {
     it('valida requesterId y assignedToId por rol en POST, inmutabilidad en PATCH y rechazo de null en campos obligatorios', async () => {
-      const { msp, clientA, clientB, mspAdmin, mspTech, clientAdmin, clientUser } =
-        await setupTenantFixture();
+      const {
+        msp,
+        clientA,
+        clientB,
+        mspAdmin,
+        mspTech,
+        clientAdmin,
+        clientUser,
+      } = await setupTenantFixture();
 
       const inactiveClientUser = await createDbUser({
         fullName: 'Inactive Client User',
@@ -1547,9 +1554,7 @@ describe('Tickets Endpoints (e2e)', () => {
         .delete(`/api/organizations/${clientWithTicket.id}`)
         .set('Authorization', `Bearer ${mspAdminToken}`)
         .expect(409);
-      expect(
-        (conflictClientRes.body as { message: string }).message,
-      ).toBe(
+      expect((conflictClientRes.body as { message: string }).message).toBe(
         'No se puede eliminar la organización porque tiene tickets asociados no eliminados',
       );
 

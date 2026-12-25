@@ -52,7 +52,9 @@ export class CreateAssets1795866200000 implements MigrationInterface {
     await queryRunner.query(
       `DROP INDEX "public"."idx_assets_organization_id_status"`,
     );
-    await queryRunner.query(`DROP INDEX "public"."idx_assets_assigned_user_id"`);
+    await queryRunner.query(
+      `DROP INDEX "public"."idx_assets_assigned_user_id"`,
+    );
     await queryRunner.query(`DROP INDEX "public"."idx_assets_organization_id"`);
     await queryRunner.query(
       `DROP INDEX "public"."uq_assets_organization_id_asset_tag"`,

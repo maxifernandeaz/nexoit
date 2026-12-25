@@ -105,9 +105,12 @@ export const auditApi = {
     id: string,
     signal?: AbortSignal,
   ): Promise<AuditLogResponse> {
-    const response = await apiClient.get<AuditLogResponse>(`/audit-logs/${id}`, {
-      signal,
-    });
+    const response = await apiClient.get<AuditLogResponse>(
+      `/audit-logs/${id}`,
+      {
+        signal,
+      },
+    );
     return response.data;
   },
 };

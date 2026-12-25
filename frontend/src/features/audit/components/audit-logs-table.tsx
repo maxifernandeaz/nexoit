@@ -219,7 +219,10 @@ export function AuditLogsTable({
                           className="size-7"
                           aria-label={`Copiar ID de entidad ${item.entityId}`}
                           onClick={() =>
-                            void copyToClipboard(item.entityId ?? '', 'ID de entidad')
+                            void copyToClipboard(
+                              item.entityId ?? '',
+                              'ID de entidad',
+                            )
                           }
                         >
                           <CopyIcon aria-hidden="true" className="size-3.5" />
@@ -231,7 +234,9 @@ export function AuditLogsTable({
                           className="size-7"
                           aria-label={`Filtrar por entidad ${item.entityId}`}
                           title="Filtrar por esta entidad"
-                          onClick={() => onFilterByEntityId(item.entityId ?? '')}
+                          onClick={() =>
+                            onFilterByEntityId(item.entityId ?? '')
+                          }
                         >
                           <FilterIcon aria-hidden="true" className="size-3.5" />
                         </Button>
@@ -255,7 +260,9 @@ export function AuditLogsTable({
                       </div>
                       <button
                         type="button"
-                        onClick={() => onFilterByActorUserId(item.actorUserId ?? '')}
+                        onClick={() =>
+                          onFilterByActorUserId(item.actorUserId ?? '')
+                        }
                         className="text-primary w-fit text-xs hover:underline"
                         title="Filtrar por este actor"
                       >

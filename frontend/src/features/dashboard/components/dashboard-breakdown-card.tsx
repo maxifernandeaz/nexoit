@@ -51,9 +51,7 @@ export function DashboardBreakdownCard({
               <p className="text-xs text-muted-foreground">{description}</p>
             ) : null}
           </div>
-          {headerAction ? (
-            <div className="shrink-0">{headerAction}</div>
-          ) : null}
+          {headerAction ? <div className="shrink-0">{headerAction}</div> : null}
         </div>
 
         {badges ? <div className="flex flex-wrap gap-2">{badges}</div> : null}
@@ -65,7 +63,10 @@ export function DashboardBreakdownCard({
             {items.map((item) => {
               const percentage =
                 total > 0
-                  ? Math.min(100, Math.max(0, Math.round((item.count / total) * 100)))
+                  ? Math.min(
+                      100,
+                      Math.max(0, Math.round((item.count / total) * 100)),
+                    )
                   : 0;
 
               return (

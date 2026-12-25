@@ -79,7 +79,10 @@ export function configureApp(app: NestExpressApplication): void {
   app.set('trust proxy', trustProxy);
 
   // 5. CORS con allowlist exacta
-  const allowedOrigins = parseCorsOrigins(process.env.CORS_ORIGIN, isProduction);
+  const allowedOrigins = parseCorsOrigins(
+    process.env.CORS_ORIGIN,
+    isProduction,
+  );
   const allowedOriginsSet = new Set(allowedOrigins);
 
   app.enableCors({

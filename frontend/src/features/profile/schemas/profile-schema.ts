@@ -31,15 +31,18 @@ export const updateProfileSchema = z.object({
     .trim()
     .min(FULL_NAME_MIN, 'El nombre completo debe tener al menos 2 caracteres.')
     .max(FULL_NAME_MAX, 'El nombre completo no puede superar 120 caracteres.')
-    .regex(CONTROL_CHARS_RE, 'El nombre completo contiene caracteres inválidos.'),
+    .regex(
+      CONTROL_CHARS_RE,
+      'El nombre completo contiene caracteres inválidos.',
+    ),
 });
 
-export function createChangePasswordSchema(context: ChangePasswordSchemaContext) {
+export function createChangePasswordSchema(
+  context: ChangePasswordSchemaContext,
+) {
   return z
     .object({
-      currentPassword: z
-        .string()
-        .min(1, 'Ingresá tu contraseña actual.'),
+      currentPassword: z.string().min(1, 'Ingresá tu contraseña actual.'),
       newPassword: z.string(),
       confirmNewPassword: z.string().min(1, 'Confirmá la nueva contraseña.'),
     })
@@ -75,7 +78,8 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
-          message: 'La nueva contraseña debe ser distinta a la contraseña actual.',
+          message:
+            'La nueva contraseña debe ser distinta a la contraseña actual.',
         });
       }
 
@@ -83,7 +87,8 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['newPassword'],
-          message: 'La nueva contraseña no debe contener tu correo electrónico.',
+          message:
+            'La nueva contraseña no debe contener tu correo electrónico.',
         });
       }
 
@@ -106,4 +111,6 @@ export function createChangePasswordSchema(context: ChangePasswordSchemaContext)
 }
 
 export type UpdateProfileSchema = typeof updateProfileSchema;
-export type ChangePasswordSchema = ReturnType<typeof createChangePasswordSchema>;
+export type ChangePasswordSchema = ReturnType<
+  typeof createChangePasswordSchema
+>;

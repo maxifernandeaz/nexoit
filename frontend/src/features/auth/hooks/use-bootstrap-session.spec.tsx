@@ -146,7 +146,11 @@ describe('useBootstrapSession', () => {
     authClient.defaults.adapter = async (config) => {
       attempt += 1;
       if (attempt === 1) {
-        throw makeAxiosHttpError(503, 'Servicio temporalmente no disponible', config);
+        throw makeAxiosHttpError(
+          503,
+          'Servicio temporalmente no disponible',
+          config,
+        );
       }
       return {
         data: authenticatedSession,

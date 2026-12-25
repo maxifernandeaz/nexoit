@@ -62,8 +62,5 @@ export const TICKET_INVALID_STATE_CONSTRAINT_MESSAGE =
  * Primero escapa '\', luego '%' y '_'.
  */
 export function escapeLikePattern(input: string): string {
-  return input
-    .replace(/\\/g, '\\\\')
-    .replace(/%/g, '\\%')
-    .replace(/_/g, '\\_');
+  return input.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
 }

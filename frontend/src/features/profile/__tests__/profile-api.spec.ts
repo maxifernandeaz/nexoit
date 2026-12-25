@@ -77,7 +77,9 @@ describe('profileApi', () => {
     expect(result.fullName).toBe('Nuevo Nombre');
     expect(seenConfig?.method).toBe('patch');
     expect(seenConfig?.url).toBe('/users/me');
-    expect(JSON.parse(String(seenConfig?.data))).toEqual({ fullName: 'Nuevo Nombre' });
+    expect(JSON.parse(String(seenConfig?.data))).toEqual({
+      fullName: 'Nuevo Nombre',
+    });
   });
 
   it('changePassword hace PATCH /users/me/password con payload', async () => {

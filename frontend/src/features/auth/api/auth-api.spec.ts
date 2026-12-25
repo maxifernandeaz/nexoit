@@ -2,14 +2,8 @@ import type { InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authClient } from '@/api/auth-client';
 import { isApiError } from '@/api/error-normalizer';
-import type {
-  OrganizationsResponse,
-  SessionResponse,
-} from '@/api/generated';
-import {
-  SESSION_LOCK_NAME,
-  SessionLockError,
-} from '@/api/session-coordinator';
+import type { OrganizationsResponse, SessionResponse } from '@/api/generated';
+import { SESSION_LOCK_NAME, SessionLockError } from '@/api/session-coordinator';
 import { authApi } from './auth-api';
 
 const sampleSession: SessionResponse = {

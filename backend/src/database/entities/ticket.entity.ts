@@ -18,16 +18,25 @@ import { TicketComment } from './ticket-comment.entity.js';
 import { User } from './user.entity.js';
 
 @Entity({ name: 'tickets' })
-@Index('uq_tickets_msp_id_ticket_number', ['mspId', 'ticketNumber'], { unique: true })
+@Index('uq_tickets_msp_id_ticket_number', ['mspId', 'ticketNumber'], {
+  unique: true,
+})
 @Index('uq_tickets_msp_id_code', ['mspId', 'code'], { unique: true })
 @Index('idx_tickets_msp_id_status', ['mspId', 'status'])
 @Index('idx_tickets_organization_id_status', ['organizationId', 'status'])
-@Index('idx_tickets_organization_id_created_at', ['organizationId', 'createdAt'])
+@Index('idx_tickets_organization_id_created_at', [
+  'organizationId',
+  'createdAt',
+])
 @Index('idx_tickets_assigned_to_id', ['assignedToId'])
 @Index('idx_tickets_requester_id', ['requesterId'])
 @Index('idx_tickets_asset_id', ['assetId'])
 export class Ticket {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'msp_id', type: 'uuid' })
@@ -86,13 +95,28 @@ export class Ticket {
   @Column({ name: 'asset_id', type: 'uuid', nullable: true })
   assetId: string | null;
 
-  @Column({ name: 'resolved_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'resolved_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   resolvedAt: Date | null;
 
-  @Column({ name: 'closed_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'closed_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   closedAt: Date | null;
 
-  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', precision: 3, nullable: true })
+  @DeleteDateColumn({
+    name: 'deleted_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   deletedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })

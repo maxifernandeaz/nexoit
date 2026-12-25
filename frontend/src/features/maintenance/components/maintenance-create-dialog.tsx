@@ -109,8 +109,7 @@ function MaintenanceCreateDialogContent({
     ? (selectedClientOrg?.id ?? null)
     : (activeOrganization?.id ?? null);
 
-  const isSelectedClientSuspended =
-    selectedClientOrg?.status === 'SUSPENDED';
+  const isSelectedClientSuspended = selectedClientOrg?.status === 'SUSPENDED';
 
   const mspOrgId =
     activeOrganization?.type === 'MSP'

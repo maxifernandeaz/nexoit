@@ -105,7 +105,9 @@ describe('UserSessionRevocationService', () => {
     expect(builders[1]?.where).toHaveBeenCalledWith('userId = :userId', {
       userId,
     });
-    expect(builders[1]?.andWhere).toHaveBeenCalledWith('organizationId IS NULL');
+    expect(builders[1]?.andWhere).toHaveBeenCalledWith(
+      'organizationId IS NULL',
+    );
     expect(builders[1]?.andWhere).toHaveBeenCalledWith('revokedAt IS NULL');
   });
 

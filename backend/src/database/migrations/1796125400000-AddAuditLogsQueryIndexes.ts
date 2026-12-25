@@ -43,9 +43,7 @@ export class AddAuditLogsQueryIndexes1796125400000 implements MigrationInterface
     await queryRunner.query(
       `DROP INDEX "public"."idx_audit_logs_action_created_id"`,
     );
-    await queryRunner.query(
-      `DROP INDEX "public"."idx_audit_logs_created_id"`,
-    );
+    await queryRunner.query(`DROP INDEX "public"."idx_audit_logs_created_id"`);
     await queryRunner.query(
       `DROP INDEX "public"."idx_audit_logs_org_created_id"`,
     );

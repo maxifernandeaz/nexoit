@@ -11,7 +11,8 @@ export class ChangePasswordDto {
   currentPassword!: string;
 
   @ApiProperty({
-    description: 'Nueva contraseña del usuario (sin trim, mínimo 12 caracteres)',
+    description:
+      'Nueva contraseña del usuario (sin trim, mínimo 12 caracteres)',
     example: 'NuevaClaveSegura!2026',
   })
   @IsString({ message: 'La nueva contraseña debe ser una cadena de texto' })

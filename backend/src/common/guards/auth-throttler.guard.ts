@@ -70,9 +70,8 @@ export class AuthThrottlerGuard extends ThrottlerGuard {
         ? req.ip.trim()
         : typeof (req.socket as { remoteAddress?: unknown })?.remoteAddress ===
               'string' &&
-            (
-              req.socket as { remoteAddress: string }
-            ).remoteAddress.trim().length > 0
+            (req.socket as { remoteAddress: string }).remoteAddress.trim()
+              .length > 0
           ? (req.socket as { remoteAddress: string }).remoteAddress.trim()
           : '127.0.0.1';
 
@@ -105,9 +104,7 @@ export class AuthThrottlerGuard extends ThrottlerGuard {
       'email' in req.body &&
       typeof (req.body as Record<string, unknown>).email === 'string'
     ) {
-      const emailRaw = (
-        (req.body as Record<string, unknown>).email as string
-      )
+      const emailRaw = ((req.body as Record<string, unknown>).email as string)
         .trim()
         .toLowerCase();
 

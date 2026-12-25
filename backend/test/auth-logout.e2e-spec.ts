@@ -181,7 +181,9 @@ describe('POST /api/auth/logout (e2e)', () => {
       expect(auditLogs[0].entityId).toBe(refreshToken.id);
       expect(auditLogs[0].actorUserId).toBe(admin.id);
       expect(auditLogs[0].organizationId).toBeNull();
-      expect(auditLogs[0].metadata).toEqual({ familyId: refreshToken.familyId });
+      expect(auditLogs[0].metadata).toEqual({
+        familyId: refreshToken.familyId,
+      });
 
       await http()
         .post('/api/auth/refresh')
@@ -279,7 +281,9 @@ describe('POST /api/auth/logout (e2e)', () => {
       expect(auditLogs).toHaveLength(1);
       expect(auditLogs[0].entityId).toBe(refreshToken.id);
       expect(auditLogs[0].organizationId).toBe(mspOrg.id);
-      expect(auditLogs[0].metadata).toEqual({ familyId: refreshToken.familyId });
+      expect(auditLogs[0].metadata).toEqual({
+        familyId: refreshToken.familyId,
+      });
 
       await http()
         .post('/api/auth/refresh')
@@ -326,9 +330,7 @@ describe('POST /api/auth/logout (e2e)', () => {
 
   describe('Cookie ausente, inexistente o expirada', () => {
     it('sin cookie nexo_rt responde 204, limpia la cookie y no audita', async () => {
-      const res = await http()
-        .post('/api/auth/logout')
-        .expect(204);
+      const res = await http().post('/api/auth/logout').expect(204);
 
       expectClearedCookie(res);
 

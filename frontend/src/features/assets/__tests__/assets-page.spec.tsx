@@ -1,10 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -475,9 +470,7 @@ describe('AssetsPage (integración)', () => {
       await user.click(selectorButton);
 
       const dialog = await screen.findByRole('dialog');
-      expect(
-        within(dialog).queryByText('NexoIT MSP'),
-      ).not.toBeInTheDocument();
+      expect(within(dialog).queryByText('NexoIT MSP')).not.toBeInTheDocument();
 
       await user.click(
         within(dialog).getByRole('button', { name: /Clínica San Martín/i }),
@@ -736,9 +729,7 @@ describe('AssetsPage (integración)', () => {
 
     it('muestra estado de página fuera de rango y permite volver a la página 1', async () => {
       authenticateAsClientAdmin();
-      mockedAssetsApi.listAssets.mockResolvedValue(
-        makeAssetList([], 4, 2, 25),
-      );
+      mockedAssetsApi.listAssets.mockResolvedValue(makeAssetList([], 4, 2, 25));
       const user = userEvent.setup();
 
       renderAssetsPage('/assets?page=4');
@@ -785,7 +776,9 @@ describe('AssetsPage (integración)', () => {
       );
 
       // Seleccionar responsable
-      await user.click(within(dialog).getByRole('button', { name: 'Seleccionar' }));
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Seleccionar' }),
+      );
       await user.click(
         await within(dialog).findByRole('button', { name: /Laura Gómez/i }),
       );
@@ -889,7 +882,9 @@ describe('AssetsPage (integración)', () => {
       const dialog = await screen.findByRole('dialog', {
         name: 'Editar activo',
       });
-      const saveButton = within(dialog).getByRole('button', { name: 'Guardar' });
+      const saveButton = within(dialog).getByRole('button', {
+        name: 'Guardar',
+      });
       expect(saveButton).toBeDisabled();
 
       const locationInput = within(dialog).getByLabelText('Ubicación');
@@ -1072,9 +1067,7 @@ describe('AssetsPage (integración)', () => {
         within(dialog).getByRole('button', { name: 'Crear activo' }),
       );
 
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-        /30/,
-      );
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/30/);
     });
   });
 });

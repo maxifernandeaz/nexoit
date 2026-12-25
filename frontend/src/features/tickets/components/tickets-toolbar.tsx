@@ -112,11 +112,7 @@ export function TicketsToolbar({
       onResetFilters={onResetFilters}
       actions={
         canCreate ? (
-          <Button
-            type="button"
-            onClick={onCreateClick}
-            className="shrink-0"
-          >
+          <Button type="button" onClick={onCreateClick} className="shrink-0">
             <PlusIcon aria-hidden="true" className="size-4" />
             Nuevo ticket
           </Button>
@@ -162,9 +158,7 @@ export function TicketsToolbar({
             value={selectedOrganizationId ?? 'ALL'}
             onChange={(event) => {
               const value = event.target.value;
-              onTechnicianOrganizationChange(
-                value === 'ALL' ? null : value,
-              );
+              onTechnicianOrganizationChange(value === 'ALL' ? null : value);
             }}
           >
             <option value="ALL">Todos los clientes</option>
@@ -283,10 +277,7 @@ export function TicketsToolbar({
 
       {isMspSession && (
         <div className="w-full sm:w-40">
-          <Label
-            htmlFor="tickets-assignment-filter"
-            className="mb-1.5 block"
-          >
+          <Label htmlFor="tickets-assignment-filter" className="mb-1.5 block">
             Asignación
           </Label>
           <Select

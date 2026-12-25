@@ -33,7 +33,8 @@ describe('Organizations Endpoints (e2e) - Concurrencia', () => {
     const server = app.getHttpServer();
     return {
       get: (urlPath: string) => request(server).get(urlPath).set(CSRF_HEADERS),
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
         request(server).delete(urlPath).set(CSRF_HEADERS),
     };
@@ -352,7 +353,9 @@ describe('Organizations Endpoints (e2e) - Concurrencia', () => {
     });
 
     const [refreshRes, suspendRes] = await Promise.all([
-      http().post('/api/auth/refresh').set('Cookie', [`nexo_rt=${rawToken}`]),
+      http()
+        .post('/api/auth/refresh')
+        .set('Cookie', [`nexo_rt=${rawToken}`]),
       http()
         .post(`/api/organizations/${msp.id}/suspend`)
         .set('Authorization', `Bearer ${platformToken}`),

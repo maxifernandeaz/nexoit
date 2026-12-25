@@ -12,9 +12,7 @@ describe('OrganizationAccessGuard', () => {
     guard = new OrganizationAccessGuard();
   });
 
-  function createMockContext(
-    authContext?: AuthContext,
-  ): ExecutionContext {
+  function createMockContext(authContext?: AuthContext): ExecutionContext {
     return {
       switchToHttp: () => ({
         getRequest: () => ({ authContext }),

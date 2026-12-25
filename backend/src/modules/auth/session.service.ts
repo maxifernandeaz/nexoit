@@ -224,10 +224,7 @@ export class SessionService {
       const parentMspMembership = mspMembershipsByMspId.get(org.mspId);
       if (!parentMspMembership) {
         // Si no existe una membresía MSP válida para la MSP propietaria, aceptar únicamente Role.CLIENT_ADMIN o Role.CLIENT_USER como rol directo
-        if (
-          m.role !== Role.CLIENT_ADMIN &&
-          m.role !== Role.CLIENT_USER
-        ) {
+        if (m.role !== Role.CLIENT_ADMIN && m.role !== Role.CLIENT_USER) {
           continue;
         }
       }

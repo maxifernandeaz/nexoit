@@ -66,14 +66,17 @@ El backend queda disponible en `http://localhost:3000`, la comprobación de salu
 
 ---
 
-## Crear el primer administrador de plataforma (bootstrap)
+## Crear el primer administrador de plataforma (bootstrap) — SPEC 22
 
-En una instalación nueva, antes de usar la aplicación, hay que crear el primer usuario con rol `PLATFORM_ADMIN`. El comando es interactivo (pide correo, nombre completo, contraseña y confirmación; la contraseña no se muestra al escribirla) y se ejecuta contra la base configurada en `backend/.env`.
+En una instalación nueva no existe ningún usuario con rol `PLATFORM_ADMIN`, por lo que no se pueden dar de alta las organizaciones `MSP` desde la aplicación. El comando `npm run admin:create` (`backend/`) permite crear ese primer administrador de forma interactiva en el servidor, sin exponer ninguna URL ni credenciales en variables de entorno.
+
+Pide correo electrónico, nombre completo, contraseña y confirmación. La contraseña y su confirmación se escriben ocultas, no se reciben por argumentos ni variables de entorno y no aparecen en la salida ni en los logs. Ante un dato inválido muestra el motivo y vuelve a preguntar; la contraseña se valida con `PasswordPolicyService` y se guarda con bcrypt de costo 12.
 
 Requisitos previos:
 - PostgreSQL levantado y migraciones aplicadas (`npm run migration:run`).
-- `backend/.env` con `DATABASE_URL` apuntando a la base correcta y `JWT_ACCESS_SECRET` válido (32 bytes o más). No se necesita `CORS_ORIGIN` para este comando.
-- Ejecutarlo en una terminal interactiva (no por pipe). Se corre después de compilar el backend.
+- `backend/.env` con `DATABASE_URL` apuntando a la base correcta y `JWT_ACCESS_SECRET` válido (32 bytes o más, exigido por `AuthModule` aunque el comando no emita tokens). No se necesita `CORS_ORIGIN`.
+- Terminal interactiva (TTY): no funciona redirigido por pipe.
+- Ejecutar después de compilar el backend, ya que corre `dist/cli/create-platform-admin.js` y no levanta el servidor HTTP.
 
 Pasos:
 
@@ -83,10 +86,26 @@ npm run build
 npm run admin:create
 ```
 
+| Situación | Mensaje | Resultado |
+| --- | --- | --- |
+| Creación correcta | `Administrador de plataforma creado.` | Código `0` |
+| Sin terminal interactiva | `Este comando requiere una terminal interactiva.` | Código `1` |
+| Ya hay un administrador activo | `Ya existe un administrador de plataforma activo. No se creó ninguno.` | Código `1`, antes de pedir datos |
+| Correo ya registrado | `El correo electrónico ya se encuentra registrado` | Código `1`, sin modificar ese usuario |
+| Correo mal formado | `El correo electrónico debe ser válido` | Vuelve a preguntar |
+| Nombre inválido | `El nombre completo debe tener entre 2 y 120 caracteres, sin caracteres de control.` | Vuelve a preguntar |
+| Contraseña fuera de la política | Todos los motivos de `PasswordPolicyService`, uno por línea | Vuelve a preguntar |
+| Confirmación distinta | `Las contraseñas no coinciden.` | Vuelve a preguntar la contraseña |
+| `Ctrl+C` | Sin mensaje de éxito | No crea nada y restaura la terminal |
+
 Notas:
-- Si ya existe un administrador de plataforma activo, el comando aborta sin pedir datos.
-- Si el correo ya está registrado, el comando aborta sin modificar ese usuario.
-- Para verificar a qué base apunta, revisá `DATABASE_URL` en `backend/.env` antes de ejecutar.
+- El correo se normaliza con `trim()` y minúsculas; el nombre completo se normaliza con `trim()`.
+- El usuario se crea con `platformRole = PLATFORM_ADMIN`, `isActive = true`, `sessionVersion = 0` y sin `Membership`.
+- Cada creación registra `platform_admin.created` en `AuditLog` (`entityType: 'User'`, `actorUserId: null`, `organizationId: null`, `metadata: { source: 'cli' }`), sin contraseña ni hash.
+- Aborta solo si ya existe un `PLATFORM_ADMIN` activo: si el único administrador fue desactivado o dado de baja, permite crear otro siempre que se use un correo aún no registrado (nunca promueve una cuenta existente).
+- La creación corre en una transacción con advisory locks (`platform-admin-bootstrap` y `email:<email>`), por lo que dos ejecuciones simultáneas producen un solo administrador. Tras crear o abortar, el proceso libera la conexión a la base y termina solo.
+- Antes de ejecutar, revisá `DATABASE_URL` en `backend/.env` para verificar a qué base apunta.
+- No se agregan dependencias ni migraciones; la gestión de más administradores, la recuperación de contraseña, el seed de desarrollo y la ejecución no interactiva quedan fuera de esta spec.
 
 ---
 ## Variables de entorno
@@ -595,6 +614,7 @@ Todos los comandos se ejecutan desde el directorio `backend/` (o mediante `npm -
 | `npm run migration:show` | Muestra el estado de aplicación de cada migración (aplicada `[X]` o pendiente `[ ]`). |
 | `npm run migration:generate` | Genera una nueva migración de TypeORM comparando entidades y esquema. |
 | `npm run migration:revert` | Revierte la última migración aplicada en la base de datos. |
+| `npm run admin:create` | Crea el primer `PLATFORM_ADMIN` de forma interactiva sobre la base configurada en `DATABASE_URL` (requiere `npm run build` y terminal interactiva; ver sección de bootstrap). |
 
 ---
 
@@ -672,6 +692,12 @@ El frontend es un proyecto Node independiente ubicado en `frontend/` (sin npm wo
    ```
 
 El frontend queda disponible en `http://localhost:5173`. Vite redirige automáticamente las peticiones `/api` hacia `http://localhost:3000` (`changeOrigin: false`).
+
+### Variables de entorno del frontend
+
+Configuradas en `frontend/.env` (valores base en `frontend/.env.example`):
+
+| Variable | Valor por defecto (`frontend/.env.example`) | Propósito |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `/api` | Prefijo base usado por `authClient` y `apiClient` para comunicarse con el backend a través del proxy `/api`. |
 | `VITE_OPENAPI_URL` | `http://localhost:3000/api/docs-json` | URL del documento OpenAPI de Swagger consumida por `npm run api:types` para regenerar `src/api/generated/openapi.ts`. |

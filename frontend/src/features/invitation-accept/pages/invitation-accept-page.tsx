@@ -191,7 +191,9 @@ export function InvitationAcceptPage() {
                     acceptError.kind === 'conflict' ? (
                       <div className="pt-1 flex flex-wrap gap-2">
                         <Button asChild size="sm" variant="outline">
-                          <Link to={ROUTE_PATHS.LOGIN}>Ir a iniciar sesión</Link>
+                          <Link to={ROUTE_PATHS.LOGIN}>
+                            Ir a iniciar sesión
+                          </Link>
                         </Button>
                         {acceptError.kind === 'not_found' ? (
                           <Button
@@ -236,7 +238,9 @@ export function InvitationAcceptPage() {
           ) : null}
 
           {step === 'accepted' && preview ? (
-            <InvitationAcceptedCard organizationName={preview.organizationName} />
+            <InvitationAcceptedCard
+              organizationName={preview.organizationName}
+            />
           ) : null}
         </main>
 

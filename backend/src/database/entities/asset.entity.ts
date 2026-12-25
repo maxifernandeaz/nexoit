@@ -27,7 +27,11 @@ export type AssetSpecifications = Record<string, AssetSpecificationValue>;
 @Index('idx_assets_organization_id_category', ['organizationId', 'category'])
 @Index('idx_assets_organization_id_created_at', ['organizationId', 'createdAt'])
 export class Asset {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'organization_id', type: 'uuid' })
@@ -77,7 +81,12 @@ export class Asset {
   @Column({ name: 'specifications', type: 'jsonb', nullable: true })
   specifications: AssetSpecifications | null;
 
-  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', precision: 3, nullable: true })
+  @DeleteDateColumn({
+    name: 'deleted_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   deletedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })

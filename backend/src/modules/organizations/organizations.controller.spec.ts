@@ -147,7 +147,9 @@ describe('OrganizationsController', () => {
     (service.resolveTarget as ReturnType<typeof vi.fn>).mockResolvedValue(
       mockTarget,
     );
-    (service.toResponseDto as ReturnType<typeof vi.fn>).mockReturnValue(mockDto);
+    (service.toResponseDto as ReturnType<typeof vi.fn>).mockReturnValue(
+      mockDto,
+    );
 
     const req = {
       ip: '127.0.0.1',

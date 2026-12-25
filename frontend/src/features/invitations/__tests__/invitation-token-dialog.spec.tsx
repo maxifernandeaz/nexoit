@@ -12,9 +12,7 @@ describe('InvitationTokenDialog', () => {
       .spyOn(navigator.clipboard, 'writeText')
       .mockResolvedValue(undefined);
 
-    render(
-      <InvitationTokenDialog open onOpenChange={vi.fn()} token={token} />,
-    );
+    render(<InvitationTokenDialog open onOpenChange={vi.fn()} token={token} />);
 
     await user.click(screen.getByRole('button', { name: 'Copiar token' }));
     await waitFor(() => {

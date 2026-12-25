@@ -1,10 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -304,10 +299,14 @@ describe('TicketsPage', () => {
       expect.any(AbortSignal),
     );
 
-    await user.click(screen.getByRole('button', { name: 'No enciende notebook' }));
+    await user.click(
+      screen.getByRole('button', { name: 'No enciende notebook' }),
+    );
 
     await waitFor(() =>
-      expect(screen.getByText('Falla al presionar encendido')).toBeInTheDocument(),
+      expect(
+        screen.getByText('Falla al presionar encendido'),
+      ).toBeInTheDocument(),
     );
 
     await user.type(
@@ -384,7 +383,9 @@ describe('TicketsPage', () => {
     expect(organizationsApi.getOrganization).not.toHaveBeenCalled();
     expect(usersApi.listUsers).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Consulta histórica' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Consulta histórica' }),
+    );
 
     await waitFor(() =>
       expect(
@@ -436,9 +437,7 @@ describe('TicketsPage', () => {
       expect(screen.getByText('TKT-0001')).toBeInTheDocument(),
     );
 
-    expect(
-      screen.queryByLabelText('Empresa cliente'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Empresa cliente')).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', { name: 'No enciende notebook' }),
@@ -488,14 +487,18 @@ describe('TicketsPage', () => {
     await user.selectOptions(screen.getByLabelText('Prioridad'), 'URGENT');
 
     await waitFor(() => {
-      const searchText = screen.getByTestId('location-search').textContent ?? '';
+      const searchText =
+        screen.getByTestId('location-search').textContent ?? '';
       expect(searchText).toContain('status=OPEN');
       expect(searchText).toContain('priority=URGENT');
     });
   });
 
   it('mspAdmin puede abrir el modal de creación y crear un ticket', async () => {
-    const createdTicket = makeTicket({ code: 'TKT-0099', title: 'Nuevo incidente' });
+    const createdTicket = makeTicket({
+      code: 'TKT-0099',
+      title: 'Nuevo incidente',
+    });
     vi.mocked(ticketsApi.listTickets).mockResolvedValue({
       items: [],
       meta: { page: 1, limit: 20, total: 0, totalPages: 0 },

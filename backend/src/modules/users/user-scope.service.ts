@@ -151,8 +151,7 @@ export class UserScopeService {
     orgType: OrganizationType,
     role: Role,
   ): void {
-    const isMspRole =
-      role === Role.MSP_ADMIN || role === Role.MSP_TECHNICIAN;
+    const isMspRole = role === Role.MSP_ADMIN || role === Role.MSP_TECHNICIAN;
     const isClientRole =
       role === Role.CLIENT_ADMIN || role === Role.CLIENT_USER;
 

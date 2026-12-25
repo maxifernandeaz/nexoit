@@ -59,9 +59,9 @@ function readRetryAfterHeader(headers: unknown): string | null {
 
   const headerAccessor = headers as { get?: unknown };
   if (typeof headerAccessor.get === 'function') {
-    const value = (
-      headerAccessor as { get: (name: string) => unknown }
-    ).get('retry-after');
+    const value = (headerAccessor as { get: (name: string) => unknown }).get(
+      'retry-after',
+    );
     if (typeof value === 'string') {
       return value;
     }

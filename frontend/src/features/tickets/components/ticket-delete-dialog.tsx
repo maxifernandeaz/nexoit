@@ -98,7 +98,8 @@ function TicketDeleteDialogContent({
           <DialogTitle>Eliminar ticket {ticket.code}</DialogTitle>
           <DialogDescription>
             Esta acción realiza una baja lógica del ticket «{ticket.title}»,
-            preservando sus comentarios históricos y sin reutilizar la numeración.
+            preservando sus comentarios históricos y sin reutilizar la
+            numeración.
           </DialogDescription>
         </DialogHeader>
 
@@ -112,7 +113,10 @@ function TicketDeleteDialogContent({
 
           <div className="space-y-2">
             <Label htmlFor="ticket-delete-confirmation">
-              Escribí <span className="font-mono font-semibold">{expectedConfirmation}</span>{' '}
+              Escribí{' '}
+              <span className="font-mono font-semibold">
+                {expectedConfirmation}
+              </span>{' '}
               para confirmar
             </Label>
             <Input

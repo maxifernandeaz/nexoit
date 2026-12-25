@@ -24,7 +24,11 @@ import { OrganizationStatus, OrganizationType } from './enums.js';
 @Index('idx_organizations_msp_id', ['mspId'])
 @Index('idx_organizations_type_status', ['type', 'status'])
 export class Organization {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'name', type: 'text' })
@@ -53,7 +57,12 @@ export class Organization {
   @Column({ name: 'msp_id', type: 'uuid', nullable: true })
   mspId: string | null;
 
-  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', precision: 3, nullable: true })
+  @DeleteDateColumn({
+    name: 'deleted_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   deletedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
@@ -90,6 +99,9 @@ export class Organization {
   @OneToMany(() => Ticket, (ticket) => ticket.organization)
   tickets: Relation<Ticket[]>;
 
-  @OneToMany(() => MaintenanceTask, (maintenanceTask) => maintenanceTask.organization)
+  @OneToMany(
+    () => MaintenanceTask,
+    (maintenanceTask) => maintenanceTask.organization,
+  )
   maintenanceTasks: Relation<MaintenanceTask[]>;
 }

@@ -69,7 +69,9 @@ const USER_TENANT = {
 
 function RouteView({ label }: { label: string }) {
   const location = useLocation();
-  return <div data-testid="current-route">{`${label}:${location.pathname}`}</div>;
+  return (
+    <div data-testid="current-route">{`${label}:${location.pathname}`}</div>
+  );
 }
 
 function renderWithShell(initialRoute: string) {

@@ -14,10 +14,16 @@ import { User } from './user.entity.js';
 import { Role } from './enums.js';
 
 @Entity({ name: 'memberships' })
-@Index('uq_memberships_user_id_organization_id', ['userId', 'organizationId'], { unique: true })
+@Index('uq_memberships_user_id_organization_id', ['userId', 'organizationId'], {
+  unique: true,
+})
 @Index('idx_memberships_organization_id_role', ['organizationId', 'role'])
 export class Membership {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'user_id', type: 'uuid' })

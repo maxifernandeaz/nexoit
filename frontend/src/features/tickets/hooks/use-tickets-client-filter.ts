@@ -52,11 +52,10 @@ export function useTicketsClientFilter(
   const activeOrganization = useAuthStore((state) => state.activeOrganization);
   const organizations = useAuthStore((state) => state.organizations);
 
-  const isAuthenticated = status === 'authenticated' && activeOrganization !== null;
-  const isMspSession =
-    isAuthenticated && activeOrganization.type === 'MSP';
-  const isMspAdmin =
-    isMspSession && activeOrganization.role === 'MSP_ADMIN';
+  const isAuthenticated =
+    status === 'authenticated' && activeOrganization !== null;
+  const isMspSession = isAuthenticated && activeOrganization.type === 'MSP';
+  const isMspAdmin = isMspSession && activeOrganization.role === 'MSP_ADMIN';
   const isMspTechnician =
     isMspSession && activeOrganization.role === 'MSP_TECHNICIAN';
 

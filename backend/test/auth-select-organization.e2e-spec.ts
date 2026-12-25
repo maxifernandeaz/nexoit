@@ -180,9 +180,7 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
   }
 
   function select(orgId: string, rawToken?: string) {
-    const req = http().post(
-      '/api/auth/organizations/select',
-    );
+    const req = http().post('/api/auth/organizations/select');
     if (rawToken !== undefined) {
       req.set('Cookie', [`nexo_rt=${rawToken}`]);
     }
@@ -264,9 +262,7 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
         .findOneBy({ id: initialToken.id });
       expect(oldTokenInDb?.revokedAt).not.toBeNull();
 
-      const newHash = createHash('sha256')
-        .update(newRawToken!)
-        .digest('hex');
+      const newHash = createHash('sha256').update(newRawToken!).digest('hex');
       const newTokenInDb = await dataSource
         .getRepository(RefreshToken)
         .findOneBy({ tokenHash: newHash });
@@ -380,9 +376,7 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
         .findOneBy({ id: initialToken.id });
       expect(oldTokenInDb?.revokedAt).not.toBeNull();
 
-      const newHash = createHash('sha256')
-        .update(newRawToken!)
-        .digest('hex');
+      const newHash = createHash('sha256').update(newRawToken!).digest('hex');
       const newTokenInDb = await dataSource
         .getRepository(RefreshToken)
         .findOneBy({ tokenHash: newHash });
@@ -438,7 +432,12 @@ describe('POST /api/auth/organizations/select (e2e)', () => {
         });
 
       const nonexistentId = randomUUID();
-      const attempts = [nonexistentId, foreignMsp.id, suspendedMsp.id, deletedMsp.id];
+      const attempts = [
+        nonexistentId,
+        foreignMsp.id,
+        suspendedMsp.id,
+        deletedMsp.id,
+      ];
 
       for (const targetId of attempts) {
         const res = await select(targetId, rawToken).expect(404);

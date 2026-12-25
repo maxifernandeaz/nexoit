@@ -54,7 +54,8 @@ describe('Maintenance Endpoints (e2e) - Concurrencia', () => {
   function http() {
     const server = app.getHttpServer();
     return {
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>

@@ -86,9 +86,7 @@ export function TargetOrganizationSelector({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <span className="text-text-secondary text-xs font-medium">
-          {label}
-        </span>
+        <span className="text-text-secondary text-xs font-medium">{label}</span>
       ) : null}
 
       {isStatic ? (

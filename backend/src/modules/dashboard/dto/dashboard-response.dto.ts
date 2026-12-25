@@ -145,8 +145,7 @@ export class DashboardTicketsSummaryDto {
   byStatus!: DashboardTicketsByStatusDto;
 
   @ApiProperty({
-    description:
-      'Distribución por prioridad sobre tickets operativos abiertos',
+    description: 'Distribución por prioridad sobre tickets operativos abiertos',
     type: () => DashboardTicketsByPriorityDto,
   })
   byPriority!: DashboardTicketsByPriorityDto;

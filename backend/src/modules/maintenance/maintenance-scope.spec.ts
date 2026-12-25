@@ -217,7 +217,12 @@ describe('MaintenanceScopeService', () => {
       );
 
       await expect(
-        service.resolveForList(mspAdminAuth, otherClientId, {}, { method: 'GET' }),
+        service.resolveForList(
+          mspAdminAuth,
+          otherClientId,
+          {},
+          { method: 'GET' },
+        ),
       ).rejects.toThrow(NotFoundException);
 
       expect(auditRecordMock).toHaveBeenCalledWith(
@@ -331,7 +336,9 @@ describe('MaintenanceScopeService', () => {
         }),
       ).rejects.toThrow(NotFoundException);
 
-      taskFindOneMock.mockResolvedValueOnce(makeTask({ deletedAt: new Date() }));
+      taskFindOneMock.mockResolvedValueOnce(
+        makeTask({ deletedAt: new Date() }),
+      );
       await expect(
         service.resolveTaskAccess(mspAdminAuth, taskId, {
           requireActiveOrg: false,

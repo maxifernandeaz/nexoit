@@ -92,8 +92,7 @@ function assertDashboardInvariants(body: DashboardResponseDto): void {
       body.maintenance.byStatus.CANCELLED,
   );
   expect(
-    body.maintenance.byStatus.SCHEDULED +
-      body.maintenance.byStatus.IN_PROGRESS,
+    body.maintenance.byStatus.SCHEDULED + body.maintenance.byStatus.IN_PROGRESS,
   ).toBe(
     body.maintenance.byPriority.LOW +
       body.maintenance.byPriority.MEDIUM +
@@ -359,9 +358,7 @@ describe('Dashboard Endpoints (e2e)', () => {
       role: null,
     });
 
-    await getDashboard()
-      .set('Authorization', `Bearer ${token}`)
-      .expect(403);
+    await getDashboard().set('Authorization', `Bearer ${token}`).expect(403);
 
     const audits = await dataSource.getRepository(AuditLog).find({
       where: { action: 'auth.cross_tenant_denied' },
@@ -1089,12 +1086,14 @@ describe('Dashboard Endpoints (e2e)', () => {
       .set('Authorization', `Bearer ${clientUser1Token}`)
       .expect(404);
 
-    const clientCrossTenantLogs = await dataSource.getRepository(AuditLog).find({
-      where: {
-        action: 'auth.cross_tenant_denied',
-        organizationId: clientActive.id,
-      },
-    });
+    const clientCrossTenantLogs = await dataSource
+      .getRepository(AuditLog)
+      .find({
+        where: {
+          action: 'auth.cross_tenant_denied',
+          organizationId: clientActive.id,
+        },
+      });
     expect(clientCrossTenantLogs).toHaveLength(3);
     for (const log of clientCrossTenantLogs) {
       expect(log.entityType).toBe('Organization');

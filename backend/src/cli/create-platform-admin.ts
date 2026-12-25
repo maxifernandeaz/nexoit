@@ -5,7 +5,11 @@ import {
   PlatformBootstrapService,
 } from '../modules/platform/platform-bootstrap.service.js';
 import { PlatformCliModule } from './platform-cli.module.js';
-import { isInteractiveTerminal, promptHidden, promptVisible } from './prompt.js';
+import {
+  isInteractiveTerminal,
+  promptHidden,
+  promptVisible,
+} from './prompt.js';
 
 const NOT_INTERACTIVE_MESSAGE =
   'Este comando requiere una terminal interactiva.';

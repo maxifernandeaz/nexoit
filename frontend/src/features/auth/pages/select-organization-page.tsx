@@ -52,7 +52,8 @@ export function SelectOrganizationPage() {
   const user = useAuthStore((state) => state.user);
   const organizations = useAuthStore((state) => state.organizations);
 
-  const locationState = location.state as SelectOrganizationLocationState | null;
+  const locationState =
+    location.state as SelectOrganizationLocationState | null;
   const [errorMessage, setErrorMessage] = useState<string | null>(
     locationState?.autoSelectError ?? null,
   );
@@ -105,7 +106,8 @@ export function SelectOrganizationPage() {
 
       if (isApiError(error) && error.status === 404) {
         setErrorMessage(
-          error.message || 'La organización seleccionada ya no está disponible.',
+          error.message ||
+            'La organización seleccionada ya no está disponible.',
         );
         try {
           const refreshed = await authApi.getOrganizations();

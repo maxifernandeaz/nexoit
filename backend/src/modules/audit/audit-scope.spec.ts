@@ -203,7 +203,12 @@ describe('AuditScopeService', () => {
         deletedAt: new Date('2026-11-20T00:00:00.000Z'),
       });
 
-      for (const org of [ownMsp, activeClient, suspendedClient, deletedClient]) {
+      for (const org of [
+        ownMsp,
+        activeClient,
+        suspendedClient,
+        deletedClient,
+      ]) {
         orgFindOneMock.mockResolvedValueOnce(org);
 
         await expect(
@@ -448,7 +453,11 @@ describe('AuditScopeService', () => {
       expect(
         service.isAuditLogInScope(clientScope, {
           organizationId: mspId,
-          organization: makeOrg({ id: mspId, type: OrganizationType.MSP, mspId: null }),
+          organization: makeOrg({
+            id: mspId,
+            type: OrganizationType.MSP,
+            mspId: null,
+          }),
         }),
       ).toBe(false);
     });

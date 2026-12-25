@@ -10,19 +10,22 @@ import { organizationsApi } from '@/features/organizations/api/organizations-api
 import { useAuthStore } from '@/stores/auth.store';
 import { useMaintenanceClientFilter } from './use-maintenance-client-filter';
 
-vi.mock('@/features/organizations/api/organizations-api', async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import('@/features/organizations/api/organizations-api')
-    >();
-  return {
-    ...actual,
-    organizationsApi: {
-      ...actual.organizationsApi,
-      getOrganization: vi.fn(),
-    },
-  };
-});
+vi.mock(
+  '@/features/organizations/api/organizations-api',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@/features/organizations/api/organizations-api')
+      >();
+    return {
+      ...actual,
+      organizationsApi: {
+        ...actual.organizationsApi,
+        getOrganization: vi.fn(),
+      },
+    };
+  },
+);
 
 const MSP_ID = '11111111-1111-4111-8111-111111111111';
 const CLIENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -75,10 +78,9 @@ describe('useMaintenanceClientFilter', () => {
       organizations: [mspTech, clientOpt],
     });
 
-    const { result } = renderHook(
-      () => useMaintenanceClientFilter(CLIENT_ID),
-      { wrapper: createWrapper() },
-    );
+    const { result } = renderHook(() => useMaintenanceClientFilter(CLIENT_ID), {
+      wrapper: createWrapper(),
+    });
 
     expect(result.current.isMspTechnician).toBe(true);
     expect(result.current.selectedOrganizationId).toBe(CLIENT_ID);
@@ -120,10 +122,9 @@ describe('useMaintenanceClientFilter', () => {
       organizations: [mspAdmin],
     });
 
-    const { result } = renderHook(
-      () => useMaintenanceClientFilter(CLIENT_ID),
-      { wrapper: createWrapper() },
-    );
+    const { result } = renderHook(() => useMaintenanceClientFilter(CLIENT_ID), {
+      wrapper: createWrapper(),
+    });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.selectedOrganization?.status).toBe('SUSPENDED');

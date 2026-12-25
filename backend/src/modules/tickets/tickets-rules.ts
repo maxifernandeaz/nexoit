@@ -12,11 +12,7 @@ import {
 } from './tickets.constants.js';
 
 export type TicketGeneralField =
-  | 'title'
-  | 'description'
-  | 'priority'
-  | 'category'
-  | 'assetId';
+  'title' | 'description' | 'priority' | 'category' | 'assetId';
 
 export type TicketUpdateSnapshot = {
   title: string;

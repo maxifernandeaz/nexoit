@@ -52,7 +52,8 @@ describe('Assets Endpoints (e2e) - Concurrencia', () => {
   function http() {
     const server = app.getHttpServer();
     return {
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
@@ -179,27 +180,23 @@ describe('Assets Endpoints (e2e) - Concurrencia', () => {
     });
 
     const [resA, resB] = await Promise.all([
-      http()
-        .post('/api/assets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          name: 'Notebook Uno',
-          assetTag: 'nb-race-01',
-          category: AssetCategory.LAPTOP,
-        }),
-      http()
-        .post('/api/assets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          name: 'Notebook Dos',
-          assetTag: ' NB-RACE-01 ',
-          category: AssetCategory.LAPTOP,
-        }),
+      http().post('/api/assets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        name: 'Notebook Uno',
+        assetTag: 'nb-race-01',
+        category: AssetCategory.LAPTOP,
+      }),
+      http().post('/api/assets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        name: 'Notebook Dos',
+        assetTag: ' NB-RACE-01 ',
+        category: AssetCategory.LAPTOP,
+      }),
     ]);
 
-    expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([201, 409]);
+    expect([resA.status, resB.status].sort((a, b) => a - b)).toEqual([
+      201, 409,
+    ]);
 
     const assets = await dataSource.getRepository(Asset).find({
       where: { organizationId: client.id, assetTag: 'NB-RACE-01' },
@@ -249,15 +246,12 @@ describe('Assets Endpoints (e2e) - Concurrencia', () => {
           status: AssetStatus.ACTIVE,
           assignedUserId: clientUser.id,
         }),
-      http()
-        .post('/api/assets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          name: 'Laptop Concurrente',
-          category: AssetCategory.LAPTOP,
-          assignedUserId: clientUser.id,
-        }),
+      http().post('/api/assets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        name: 'Laptop Concurrente',
+        category: AssetCategory.LAPTOP,
+        assignedUserId: clientUser.id,
+      }),
       http()
         .patch(`/api/users/${clientUser.id}/membership`)
         .set('Authorization', `Bearer ${token}`)
@@ -321,15 +315,12 @@ describe('Assets Endpoints (e2e) - Concurrencia', () => {
         .patch(`/api/assets/${assignedAsset.id}`)
         .set('Authorization', `Bearer ${token}`)
         .send({ location: 'Sala Reubicada' }),
-      http()
-        .post('/api/assets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          name: 'Monitor Asignado Race',
-          category: AssetCategory.PERIPHERAL,
-          assignedUserId: clientUser.id,
-        }),
+      http().post('/api/assets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        name: 'Monitor Asignado Race',
+        category: AssetCategory.PERIPHERAL,
+        assignedUserId: clientUser.id,
+      }),
       http()
         .delete(`/api/users/${clientUser.id}?organizationId=${client.id}`)
         .set('Authorization', `Bearer ${token}`),
@@ -379,23 +370,22 @@ describe('Assets Endpoints (e2e) - Concurrencia', () => {
     });
 
     const [createAssetRes, deleteOrgRes] = await Promise.all([
-      http()
-        .post('/api/assets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          name: 'Activo vs Baja Org',
-          category: AssetCategory.SERVER,
-        }),
+      http().post('/api/assets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        name: 'Activo vs Baja Org',
+        category: AssetCategory.SERVER,
+      }),
       http()
         .delete(`/api/organizations/${client.id}`)
         .set('Authorization', `Bearer ${token}`),
     ]);
 
-    const reloadedClient = await dataSource.getRepository(Organization).findOne({
-      where: { id: client.id },
-      withDeleted: true,
-    });
+    const reloadedClient = await dataSource
+      .getRepository(Organization)
+      .findOne({
+        where: { id: client.id },
+        withDeleted: true,
+      });
     const activeAssetsCount = await dataSource.getRepository(Asset).count({
       where: { organizationId: client.id },
       withDeleted: false,

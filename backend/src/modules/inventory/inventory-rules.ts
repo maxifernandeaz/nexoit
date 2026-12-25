@@ -158,10 +158,7 @@ export function validateAndNormalizeSpecifications(
     normalized[trimmedKey] = validateSpecificationValue(trimmedKey, rawValue);
   }
 
-  const serializedBytes = Buffer.byteLength(
-    JSON.stringify(normalized),
-    'utf8',
-  );
+  const serializedBytes = Buffer.byteLength(JSON.stringify(normalized), 'utf8');
   if (serializedBytes > MAX_SPECIFICATIONS_BYTES) {
     throw new BadRequestException(
       `specifications excede el tamaño máximo permitido de ${MAX_SPECIFICATIONS_BYTES} bytes`,

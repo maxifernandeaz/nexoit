@@ -34,14 +34,16 @@ export class UserSummaryDto {
 
 export class SessionResponseDto {
   @ApiProperty({
-    description: 'Access token JWT en formato Bearer (null si requiere selección)',
+    description:
+      'Access token JWT en formato Bearer (null si requiere selección)',
     nullable: true,
     example: null,
   })
   accessToken: string | null;
 
   @ApiProperty({
-    description: 'Tiempo de vida del access token en segundos (null si accessToken es null)',
+    description:
+      'Tiempo de vida del access token en segundos (null si accessToken es null)',
     nullable: true,
     example: null,
   })
@@ -56,7 +58,8 @@ export class SessionResponseDto {
   tokenType: 'Bearer' | null;
 
   @ApiProperty({
-    description: 'Indica si el usuario debe seleccionar una organización activa',
+    description:
+      'Indica si el usuario debe seleccionar una organización activa',
     example: true,
   })
   requiresOrganizationSelection: boolean;
@@ -68,7 +71,8 @@ export class SessionResponseDto {
   user: UserSummaryDto;
 
   @ApiProperty({
-    description: 'Organización actualmente activa (null si está pendiente o es PLATFORM_ADMIN)',
+    description:
+      'Organización actualmente activa (null si está pendiente o es PLATFORM_ADMIN)',
     type: () => OrganizationOptionDto,
     nullable: true,
     example: null,
@@ -76,7 +80,8 @@ export class SessionResponseDto {
   activeOrganization: OrganizationOptionDto | null;
 
   @ApiProperty({
-    description: 'Lista de organizaciones seleccionables ordenadas por nombre e id',
+    description:
+      'Lista de organizaciones seleccionables ordenadas por nombre e id',
     type: () => [OrganizationOptionDto],
   })
   organizations: OrganizationOptionDto[];

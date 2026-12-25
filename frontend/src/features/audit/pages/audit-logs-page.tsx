@@ -84,7 +84,9 @@ export function AuditLogsPage() {
   const to = parseIsoUtcParam(searchParams.get('to'));
 
   const [detailAuditLogId, setDetailAuditLogId] = useState<string | null>(null);
-  const [dateRangeManualError, setDateRangeManualError] = useState<string | null>(null);
+  const [dateRangeManualError, setDateRangeManualError] = useState<
+    string | null
+  >(null);
 
   const orgFilter = useAuditOrganizationFilter(rawOrganizationId);
 
@@ -126,7 +128,9 @@ export function AuditLogsPage() {
         'La organización indicada no está disponible o está fuera de tu alcance. Se quitó el filtro.',
       );
     } else {
-      toast.info('La organización indicada no está disponible. Se quitó el filtro.');
+      toast.info(
+        'La organización indicada no está disponible. Se quitó el filtro.',
+      );
     }
     updateSearchParams((next) => {
       next.delete('organizationId');
@@ -171,7 +175,10 @@ export function AuditLogsPage() {
     }
 
     const rawActorUserId = searchParams.get('actorUserId');
-    if (rawActorUserId !== null && parseActorUserIdParam(rawActorUserId) === '') {
+    if (
+      rawActorUserId !== null &&
+      parseActorUserIdParam(rawActorUserId) === ''
+    ) {
       nextDeletes.add('actorUserId');
     }
 
@@ -322,7 +329,10 @@ export function AuditLogsPage() {
     if (!auditLogsQuery.isError) {
       return;
     }
-    if (!isApiError(auditLogsQuery.error) || auditLogsQuery.error.status !== 404) {
+    if (
+      !isApiError(auditLogsQuery.error) ||
+      auditLogsQuery.error.status !== 404
+    ) {
       return;
     }
     if (orgFilter.shouldClearOrganizationParam) {
@@ -498,12 +508,12 @@ export function AuditLogsPage() {
 
   const hasActiveFilters = Boolean(
     orgFilter.selectedOrganizationIdForQuery ||
-      action ||
-      entityType ||
-      entityId ||
-      actorUserId ||
-      from ||
-      to,
+    action ||
+    entityType ||
+    entityId ||
+    actorUserId ||
+    from ||
+    to,
   );
 
   const subtitle = orgFilter.isMspSession
@@ -517,7 +527,9 @@ export function AuditLogsPage() {
       {orgFilter.isError ? (
         <Alert variant="destructive">
           <AlertCircleIcon className="size-4" />
-          <AlertTitle>No pudimos resolver la organización seleccionada</AlertTitle>
+          <AlertTitle>
+            No pudimos resolver la organización seleccionada
+          </AlertTitle>
           <AlertDescription className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span>{formatApiErrorMessage(orgFilter.error)}</span>
             <Button variant="outline" size="sm" onClick={orgFilter.retry}>
@@ -532,7 +544,8 @@ export function AuditLogsPage() {
           <AlertTriangleIcon className="size-4" />
           <AlertTitle>Resolviendo organización</AlertTitle>
           <AlertDescription>
-            Estamos validando la organización seleccionada antes de cargar la auditoría.
+            Estamos validando la organización seleccionada antes de cargar la
+            auditoría.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -541,7 +554,9 @@ export function AuditLogsPage() {
         isMspSession={orgFilter.isMspSession}
         isMspAdmin={orgFilter.isMspAdmin}
         selectedOrganization={orgFilter.selectedOrganization}
-        selectedOrganizationIdForQuery={orgFilter.selectedOrganizationIdForQuery}
+        selectedOrganizationIdForQuery={
+          orgFilter.selectedOrganizationIdForQuery
+        }
         isResolvingOrganization={orgFilter.isResolving}
         onOrganizationSelect={handleOrganizationSelect}
         onClearOrganization={handleClearOrganization}
@@ -570,7 +585,9 @@ export function AuditLogsPage() {
         isMspSession={orgFilter.isMspSession}
         showIpColumn={isMspAdmin}
         hasActiveFilters={hasActiveFilters}
-        isLoading={auditLogsQuery.isLoading || (orgFilter.isResolving && canQuery)}
+        isLoading={
+          auditLogsQuery.isLoading || (orgFilter.isResolving && canQuery)
+        }
         isError={auditLogsQuery.isError}
         error={auditLogsQuery.error}
         onRetry={() => void auditLogsQuery.refetch()}
@@ -590,7 +607,9 @@ export function AuditLogsPage() {
           }
         }}
         isMspAdmin={isMspAdmin}
-        onFilterByActor={(nextActorUserId) => handleActorUserIdChange(nextActorUserId)}
+        onFilterByActor={(nextActorUserId) =>
+          handleActorUserIdChange(nextActorUserId)
+        }
         onFilterByEntity={(nextEntityId) => handleEntityIdChange(nextEntityId)}
       />
     </section>

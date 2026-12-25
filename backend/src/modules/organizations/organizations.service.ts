@@ -245,7 +245,7 @@ export class OrganizationsService {
     if (query.search) {
       const escaped = escapeLikePattern(query.search);
       qb.andWhere(
-        '(org.name ILIKE :searchPattern ESCAPE \'\\\' OR org.slug ILIKE :searchPattern ESCAPE \'\\\')',
+        "(org.name ILIKE :searchPattern ESCAPE '\\' OR org.slug ILIKE :searchPattern ESCAPE '\\')",
         { searchPattern: `%${escaped}%` },
       );
     }
@@ -345,9 +345,13 @@ export class OrganizationsService {
     validateUpdateOrganizationPayload(dto);
 
     const nextName =
-      dto.name !== undefined ? this.normalizeAndValidateName(dto.name) : undefined;
+      dto.name !== undefined
+        ? this.normalizeAndValidateName(dto.name)
+        : undefined;
     const nextSlug =
-      dto.slug !== undefined ? this.normalizeAndValidateSlug(dto.slug) : undefined;
+      dto.slug !== undefined
+        ? this.normalizeAndValidateSlug(dto.slug)
+        : undefined;
 
     if (actor.mode === 'PLATFORM') {
       await this.revalidatePlatformActor(actor.userId, sessionVersion);
@@ -482,11 +486,10 @@ export class OrganizationsService {
               targetId,
               ...initialClients.map((client) => client.id),
             ];
-            const initialUserIds =
-              await this.getActiveMembershipUserIdsForOrgs(
-                manager,
-                initialOrgIds,
-              );
+            const initialUserIds = await this.getActiveMembershipUserIdsForOrgs(
+              manager,
+              initialOrgIds,
+            );
 
             const lockResources = [
               ...initialOrgIds.map((id) => `org:${id}`),
@@ -535,7 +538,9 @@ export class OrganizationsService {
 
             const previousStatus = target.status;
             target.status = OrganizationStatus.SUSPENDED;
-            const saved = await manager.getRepository(Organization).save(target);
+            const saved = await manager
+              .getRepository(Organization)
+              .save(target);
 
             const { revokedTenantSessions, revokedPendingSessions } =
               await this.sessionRevocationService.revokeForSuspension(
@@ -685,11 +690,7 @@ export class OrganizationsService {
           await acquireAdvisoryLocks(manager, lockResources);
 
           if (actor.mode === 'MSP') {
-            await this.revalidateMspActor(
-              actor.userId,
-              actor.mspId,
-              manager,
-            );
+            await this.revalidateMspActor(actor.userId, actor.mspId, manager);
           }
 
           const target = await this.resolveTarget(
@@ -813,7 +814,9 @@ export class OrganizationsService {
 
             const previousStatus = target.status;
             target.deletedAt = new Date();
-            const saved = await manager.getRepository(Organization).save(target);
+            const saved = await manager
+              .getRepository(Organization)
+              .save(target);
 
             await this.sessionRevocationService.revokeActiveTenantTokens(
               manager,
@@ -1142,8 +1145,7 @@ export class OrganizationsService {
     userId: string,
     sessionVersion: number,
   ): Promise<void> {
-    const user =
-      await this.sessionService.findUserForSessionValidation(userId);
+    const user = await this.sessionService.findUserForSessionValidation(userId);
 
     if (
       !user ||
@@ -1279,7 +1281,9 @@ export class OrganizationsService {
           : undefined;
 
     if (detail && !detail.includes('(slug)')) {
-      this.logger.error('Violación de unicidad 23505 inesperada al guardar organización');
+      this.logger.error(
+        'Violación de unicidad 23505 inesperada al guardar organización',
+      );
       return false;
     }
 

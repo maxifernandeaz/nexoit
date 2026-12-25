@@ -11,7 +11,9 @@ const ORG_ID = '11111111-1111-4111-8111-111111111111';
 describe('dashboard-links', () => {
   it('buildOrganizationsLink construye ruta base y filtro status válido', () => {
     expect(buildOrganizationsLink()).toBe('/organizations');
-    expect(buildOrganizationsLink('ACTIVE')).toBe('/organizations?status=ACTIVE');
+    expect(buildOrganizationsLink('ACTIVE')).toBe(
+      '/organizations?status=ACTIVE',
+    );
     expect(buildOrganizationsLink('SUSPENDED')).toBe(
       '/organizations?status=SUSPENDED',
     );

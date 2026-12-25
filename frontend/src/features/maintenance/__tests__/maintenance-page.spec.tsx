@@ -1,10 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +30,8 @@ vi.mock('sonner', () => ({
 }));
 
 vi.mock('../api/maintenance-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../api/maintenance-api')>();
+  const actual =
+    await importOriginal<typeof import('../api/maintenance-api')>();
   return {
     ...actual,
     maintenanceApi: {
@@ -471,9 +467,7 @@ describe('MaintenancePage', () => {
       items: [task],
       meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
     });
-    vi.mocked(maintenanceApi.createMaintenanceTask).mockResolvedValueOnce(
-      task,
-    );
+    vi.mocked(maintenanceApi.createMaintenanceTask).mockResolvedValueOnce(task);
 
     renderMaintenancePage();
     expect(await screen.findByText('MNT-0001')).toBeInTheDocument();
@@ -627,7 +621,9 @@ describe('MaintenancePage', () => {
       expect(maintenanceApi.listMaintenanceTasks).toHaveBeenCalledTimes(2),
     );
     expect(
-      await screen.findByText('Todavía no hay tareas de mantenimiento registradas'),
+      await screen.findByText(
+        'Todavía no hay tareas de mantenimiento registradas',
+      ),
     ).toBeInTheDocument();
   });
 });

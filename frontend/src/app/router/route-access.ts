@@ -79,7 +79,9 @@ export function sanitizeRedirectPath(
   }
 }
 
-export function getResourceForPath(pathname: string): PermissionResource | null {
+export function getResourceForPath(
+  pathname: string,
+): PermissionResource | null {
   const normalized = pathname.trim();
   if (matchPath(ROUTE_PATHS.INVITATIONS_ACCEPT, normalized) !== null) {
     return null;

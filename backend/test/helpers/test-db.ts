@@ -175,7 +175,8 @@ export async function validateFailFastPhase2(
     'SELECT current_database() AS db',
   )) as Array<{ db?: string }>;
 
-  const currentDb = Array.isArray(rows) && rows[0]?.db ? String(rows[0].db) : null;
+  const currentDb =
+    Array.isArray(rows) && rows[0]?.db ? String(rows[0].db) : null;
 
   if (currentDb !== 'nexoit_test') {
     throw new Error(

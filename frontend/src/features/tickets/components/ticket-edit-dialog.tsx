@@ -146,8 +146,8 @@ function TicketEditDialogContent({
         <DialogHeader>
           <DialogTitle>Editar ticket {ticket.code}</DialogTitle>
           <DialogDescription>
-            Actualizá los datos operativos, el estado o la asignación del
-            ticket en {ticket.organization.name}.
+            Actualizá los datos operativos, el estado o la asignación del ticket
+            en {ticket.organization.name}.
           </DialogDescription>
         </DialogHeader>
 
@@ -289,12 +289,11 @@ function TicketEditDialogContent({
                   className="border-input bg-bg-surface text-text-primary focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border px-3 py-1 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
                 >
                   <option value="">Sin asignar</option>
-                  {ticket.assignedTo &&
-                    ticket.assignedTo.id !== user?.id && (
-                      <option value={ticket.assignedTo.id}>
-                        {ticket.assignedTo.fullName}
-                      </option>
-                    )}
+                  {ticket.assignedTo && ticket.assignedTo.id !== user?.id && (
+                    <option value={ticket.assignedTo.id}>
+                      {ticket.assignedTo.fullName}
+                    </option>
+                  )}
                   {user && <option value={user.id}>Asignarme a mí</option>}
                 </select>
               </div>

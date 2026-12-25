@@ -11,7 +11,11 @@ import type { AuthContext } from '../../common/types/auth-context.js';
 import { acquireAdvisoryLocks } from '../../common/utils/advisory-lock.util.js';
 import { runWithTransactionRetry } from '../../common/utils/transaction-retry.util.js';
 import { Asset } from '../../database/entities/asset.entity.js';
-import { Role, TicketPriority, TicketStatus } from '../../database/entities/enums.js';
+import {
+  Role,
+  TicketPriority,
+  TicketStatus,
+} from '../../database/entities/enums.js';
 import { Membership } from '../../database/entities/membership.entity.js';
 import { TicketComment } from '../../database/entities/ticket-comment.entity.js';
 import { Ticket } from '../../database/entities/ticket.entity.js';
@@ -518,10 +522,7 @@ export class TicketsService {
             );
           }
 
-          if (
-            nextAssetId !== null &&
-            nextAssetId !== reloadedTicket.assetId
-          ) {
+          if (nextAssetId !== null && nextAssetId !== reloadedTicket.assetId) {
             await this.assertValidAsset(
               manager,
               nextAssetId,
@@ -801,7 +802,9 @@ export class TicketsService {
     const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
     return {
-      items: comments.map((comment) => this.toTicketCommentResponseDto(comment)),
+      items: comments.map((comment) =>
+        this.toTicketCommentResponseDto(comment),
+      ),
       meta: { page, limit, total, totalPages },
     };
   }
@@ -829,7 +832,9 @@ export class TicketsService {
     }
 
     if (isInternal && isClientRole(auth.role!)) {
-      throw new ForbiddenException(INTERNAL_COMMENT_FORBIDDEN_FOR_CLIENT_MESSAGE);
+      throw new ForbiddenException(
+        INTERNAL_COMMENT_FORBIDDEN_FOR_CLIENT_MESSAGE,
+      );
     }
 
     const buildLockKeys = (mspId: string, orgId: string): string[] => [

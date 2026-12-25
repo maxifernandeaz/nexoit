@@ -91,7 +91,10 @@ export function DashboardPage() {
     : null;
   const isFilterReady = !clientFilter.isLoading && !clientFilter.isError;
 
-  const dashboardQuery = useDashboardSummary(queryOrganizationId, isFilterReady);
+  const dashboardQuery = useDashboardSummary(
+    queryOrganizationId,
+    isFilterReady,
+  );
 
   const isDashboardNotFoundForFilter =
     dashboardQuery.isError &&
@@ -278,7 +281,10 @@ export function DashboardPage() {
 
       {isLoadingView ? <DashboardSkeleton /> : null}
 
-      {!isLoadingView && !clientFilter.isError && !dashboardQuery.isError && data ? (
+      {!isLoadingView &&
+      !clientFilter.isError &&
+      !dashboardQuery.isError &&
+      data ? (
         <div className="space-y-6">
           <DashboardKpiGrid
             data={data}

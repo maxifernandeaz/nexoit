@@ -163,8 +163,7 @@ function validateRows(rows: EditorRow[]): {
   }
 
   const isValid = !hasRowError && globalError === null;
-  const specifications =
-    rows.length === 0 ? null : isValid ? result : null;
+  const specifications = rows.length === 0 ? null : isValid ? result : null;
 
   return { rowErrors, globalError, specifications, isValid };
 }

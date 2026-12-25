@@ -4,7 +4,15 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import {
@@ -173,9 +181,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
       expect(oldTokenInDb?.revokedAt).not.toBeNull();
 
       // Nuevo token en DB activo en la misma familia
-      const newHash = createHash('sha256')
-        .update(newRawToken!)
-        .digest('hex');
+      const newHash = createHash('sha256').update(newRawToken!).digest('hex');
       const newTokenInDb = await dataSource
         .getRepository(RefreshToken)
         .findOneBy({ tokenHash: newHash });
@@ -468,9 +474,7 @@ describe('POST /api/auth/refresh (e2e)', () => {
 
   describe('Cookie ausente o token inexistente', () => {
     it('responde 401 si no se envía la cookie nexo_rt', async () => {
-      const res = await http()
-        .post('/api/auth/refresh')
-        .expect(401);
+      const res = await http().post('/api/auth/refresh').expect(401);
 
       expect(res.body).toEqual({
         statusCode: 401,

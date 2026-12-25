@@ -98,7 +98,12 @@ describe('Restricciones de base de datos (e2e)', () => {
     await queryRunner.manager.query(
       `INSERT INTO "organizations" ("id", "name", "slug", "type")
        VALUES ($1, $2, $3, $4)`,
-      [mspId, 'MSP Constraint Test', `msp-ct-${mspId.slice(0, 8)}`, OrganizationType.MSP],
+      [
+        mspId,
+        'MSP Constraint Test',
+        `msp-ct-${mspId.slice(0, 8)}`,
+        OrganizationType.MSP,
+      ],
     );
     await queryRunner.manager.query(
       `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
@@ -114,7 +119,12 @@ describe('Restricciones de base de datos (e2e)', () => {
     await queryRunner.manager.query(
       `INSERT INTO "users" ("id", "email", "password_hash", "full_name")
        VALUES ($1, $2, $3, $4)`,
-      [userId, `asset-ct-${userId.slice(0, 8)}@example.test`, 'hash', 'Asset Constraint User'],
+      [
+        userId,
+        `asset-ct-${userId.slice(0, 8)}@example.test`,
+        'hash',
+        'Asset Constraint User',
+      ],
     );
 
     return { mspId, clientId, userId };
@@ -215,7 +225,13 @@ describe('Restricciones de base de datos (e2e)', () => {
           await queryRunner.manager.query(
             `INSERT INTO "assets" ("organization_id", "assigned_user_id", "name", "category", "status")
              VALUES ($1, $2, $3, $4, $5)`,
-            [clientId, userId, 'Laptop Stock', AssetCategory.LAPTOP, AssetStatus.IN_STOCK],
+            [
+              clientId,
+              userId,
+              'Laptop Stock',
+              AssetCategory.LAPTOP,
+              AssetStatus.IN_STOCK,
+            ],
           );
         },
       );
@@ -229,7 +245,13 @@ describe('Restricciones de base de datos (e2e)', () => {
           await queryRunner.manager.query(
             `INSERT INTO "assets" ("organization_id", "assigned_user_id", "name", "category", "status")
              VALUES ($1, $2, $3, $4, $5)`,
-            [clientId, userId, 'Laptop Retired', AssetCategory.LAPTOP, AssetStatus.RETIRED],
+            [
+              clientId,
+              userId,
+              'Laptop Retired',
+              AssetCategory.LAPTOP,
+              AssetStatus.RETIRED,
+            ],
           );
         },
       );
@@ -240,7 +262,14 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("id", "organization_id", "assigned_user_id", "name", "category", "status")
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [activeId, clientId, userId, 'Laptop Active', AssetCategory.LAPTOP, AssetStatus.ACTIVE],
+        [
+          activeId,
+          clientId,
+          userId,
+          'Laptop Active',
+          AssetCategory.LAPTOP,
+          AssetStatus.ACTIVE,
+        ],
       );
 
       const updateErr = await runSavepointExpectingFailure(
@@ -273,7 +302,14 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("id", "organization_id", "name", "asset_tag", "category", "status")
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [firstId, clientId, 'Notebook 1', 'NB-001', AssetCategory.LAPTOP, AssetStatus.IN_STOCK],
+        [
+          firstId,
+          clientId,
+          'Notebook 1',
+          'NB-001',
+          AssetCategory.LAPTOP,
+          AssetStatus.IN_STOCK,
+        ],
       );
 
       const dupErr = await runSavepointExpectingFailure(
@@ -283,7 +319,13 @@ describe('Restricciones de base de datos (e2e)', () => {
           await queryRunner.manager.query(
             `INSERT INTO "assets" ("organization_id", "name", "asset_tag", "category", "status")
              VALUES ($1, $2, $3, $4, $5)`,
-            [clientId, 'Notebook 2', 'NB-001', AssetCategory.LAPTOP, AssetStatus.IN_STOCK],
+            [
+              clientId,
+              'Notebook 2',
+              'NB-001',
+              AssetCategory.LAPTOP,
+              AssetStatus.IN_STOCK,
+            ],
           );
         },
       );
@@ -294,7 +336,13 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("organization_id", "name", "asset_tag", "category", "status")
          VALUES ($1, $2, NULL, $3, $4), ($1, $5, NULL, $3, $4)`,
-        [clientId, 'Sin Tag 1', AssetCategory.OTHER, AssetStatus.IN_STOCK, 'Sin Tag 2'],
+        [
+          clientId,
+          'Sin Tag 1',
+          AssetCategory.OTHER,
+          AssetStatus.IN_STOCK,
+          'Sin Tag 2',
+        ],
       );
 
       // Baja lógica permite reutilizar el mismo asset_tag en la misma organización
@@ -307,7 +355,14 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("id", "organization_id", "name", "asset_tag", "category", "status")
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [reusedId, clientId, 'Notebook Reutilizada', 'NB-001', AssetCategory.LAPTOP, AssetStatus.IN_STOCK],
+        [
+          reusedId,
+          clientId,
+          'Notebook Reutilizada',
+          'NB-001',
+          AssetCategory.LAPTOP,
+          AssetStatus.IN_STOCK,
+        ],
       );
 
       const rows = (await queryRunner.manager.query(
@@ -332,7 +387,13 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("organization_id", "assigned_user_id", "name", "category", "status")
          VALUES ($1, $2, $3, $4, $5)`,
-        [clientId, userId, 'Workstation FK', AssetCategory.WORKSTATION, AssetStatus.ACTIVE],
+        [
+          clientId,
+          userId,
+          'Workstation FK',
+          AssetCategory.WORKSTATION,
+          AssetStatus.ACTIVE,
+        ],
       );
 
       const orgRestrictErr = await runSavepointExpectingFailure(
@@ -422,7 +483,9 @@ describe('Restricciones de base de datos (e2e)', () => {
         },
       );
       expect(closedWithoutAtErr.code).toBe('23514');
-      expect(closedWithoutAtErr.constraint).toBe('tickets_closed_at_status_check');
+      expect(closedWithoutAtErr.constraint).toBe(
+        'tickets_closed_at_status_check',
+      );
 
       const openWithClosedAtErr = await runSavepointExpectingFailure(
         queryRunner,
@@ -447,7 +510,9 @@ describe('Restricciones de base de datos (e2e)', () => {
         },
       );
       expect(openWithClosedAtErr.code).toBe('23514');
-      expect(openWithClosedAtErr.constraint).toBe('tickets_closed_at_status_check');
+      expect(openWithClosedAtErr.constraint).toBe(
+        'tickets_closed_at_status_check',
+      );
 
       const sameOrgErr = await runSavepointExpectingFailure(
         queryRunner,
@@ -492,12 +557,23 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type")
          VALUES ($1, $2, $3, $4)`,
-        [msp2Id, 'MSP 2 Constraint', `msp2-ct-${msp2Id.slice(0, 8)}`, OrganizationType.MSP],
+        [
+          msp2Id,
+          'MSP 2 Constraint',
+          `msp2-ct-${msp2Id.slice(0, 8)}`,
+          OrganizationType.MSP,
+        ],
       );
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
          VALUES ($1, $2, $3, $4, $5)`,
-        [client2Id, 'Client 2 Constraint', `client2-ct-${client2Id.slice(0, 8)}`, OrganizationType.CLIENT, msp2Id],
+        [
+          client2Id,
+          'Client 2 Constraint',
+          `client2-ct-${client2Id.slice(0, 8)}`,
+          OrganizationType.CLIENT,
+          msp2Id,
+        ],
       );
 
       const firstTicketId = randomUUID();
@@ -629,7 +705,13 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("id", "organization_id", "name", "category", "status")
          VALUES ($1, $2, $3, $4, $5)`,
-        [assetId, clientId, 'Server FK', AssetCategory.SERVER, AssetStatus.IN_STOCK],
+        [
+          assetId,
+          clientId,
+          'Server FK',
+          AssetCategory.SERVER,
+          AssetStatus.IN_STOCK,
+        ],
       );
 
       const ticketId = randomUUID();
@@ -664,17 +746,25 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_comment_author',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [authorId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "users" WHERE "id" = $1`,
+            [authorId],
+          );
         },
       );
       expect(commentAuthorErr.code).toBe('23503');
-      expect(commentAuthorErr.constraint).toBe('FK_ticket_comments_author_user_id');
+      expect(commentAuthorErr.constraint).toBe(
+        'FK_ticket_comments_author_user_id',
+      );
 
       const commentTicketErr = await runSavepointExpectingFailure(
         queryRunner,
         'sp_del_comment_ticket',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "tickets" WHERE "id" = $1`, [ticketId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "tickets" WHERE "id" = $1`,
+            [ticketId],
+          );
         },
       );
       expect(commentTicketErr.code).toBe('23503');
@@ -684,7 +774,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_ticket_asset',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [assetId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "assets" WHERE "id" = $1`,
+            [assetId],
+          );
         },
       );
       expect(assetErr.code).toBe('23503');
@@ -694,7 +787,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_ticket_requester',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [requesterId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "users" WHERE "id" = $1`,
+            [requesterId],
+          );
         },
       );
       expect(requesterErr.code).toBe('23503');
@@ -704,7 +800,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_ticket_tech',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [technicianId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "users" WHERE "id" = $1`,
+            [technicianId],
+          );
         },
       );
       expect(technicianErr.code).toBe('23503');
@@ -714,7 +813,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_ticket_creator',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [userId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "users" WHERE "id" = $1`,
+            [userId],
+          );
         },
       );
       expect(creatorErr.code).toBe('23503');
@@ -729,16 +831,18 @@ describe('Restricciones de base de datos (e2e)', () => {
         `UPDATE "tickets" SET "asset_id" = NULL WHERE "id" = $1`,
         [ticketId],
       );
-      await queryRunner.manager.query(
-        `DELETE FROM "assets" WHERE "id" = $1`,
-        [assetId],
-      );
+      await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [
+        assetId,
+      ]);
 
       const clientOrgErr = await runSavepointExpectingFailure(
         queryRunner,
         'sp_del_ticket_client',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "organizations" WHERE "id" = $1`, [clientId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "organizations" WHERE "id" = $1`,
+            [clientId],
+          );
         },
       );
       expect(clientOrgErr.code).toBe('23503');
@@ -746,15 +850,25 @@ describe('Restricciones de base de datos (e2e)', () => {
 
       // Aislamos FK_tickets_msp_id: eliminamos el ticket y el CLIENT dependiente
       // para que organizations.msp_id no interfiera en el DELETE del MSP bajo prueba.
-      await queryRunner.manager.query(`DELETE FROM "tickets" WHERE "id" = $1`, [ticketId]);
-      await queryRunner.manager.query(`DELETE FROM "organizations" WHERE "id" = $1`, [clientId]);
+      await queryRunner.manager.query(`DELETE FROM "tickets" WHERE "id" = $1`, [
+        ticketId,
+      ]);
+      await queryRunner.manager.query(
+        `DELETE FROM "organizations" WHERE "id" = $1`,
+        [clientId],
+      );
 
       const mspBId = randomUUID();
       const clientBId = randomUUID();
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type")
          VALUES ($1, $2, $3, $4)`,
-        [mspBId, 'MSP B Ticket FK', `mspb-ticket-${mspBId.slice(0, 8)}`, OrganizationType.MSP],
+        [
+          mspBId,
+          'MSP B Ticket FK',
+          `mspb-ticket-${mspBId.slice(0, 8)}`,
+          OrganizationType.MSP,
+        ],
       );
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
@@ -787,7 +901,11 @@ describe('Restricciones de base de datos (e2e)', () => {
         ],
       );
 
-      await assertMspRestrictForeignKey(queryRunner, 'tickets', 'FK_tickets_msp_id');
+      await assertMspRestrictForeignKey(
+        queryRunner,
+        'tickets',
+        'FK_tickets_msp_id',
+      );
       await assertOnlyExpectedIncomingReference(queryRunner, mspId, {
         tabla: 'tickets',
         columna: 'msp_id',
@@ -797,7 +915,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_ticket_msp',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "organizations" WHERE "id" = $1`, [mspId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "organizations" WHERE "id" = $1`,
+            [mspId],
+          );
         },
       );
       expect(mspOrgErr.code).toBe('23503');
@@ -838,7 +959,9 @@ describe('Restricciones de base de datos (e2e)', () => {
         },
       );
       expect(taskNumZeroErr.code).toBe('23514');
-      expect(taskNumZeroErr.constraint).toBe('maintenance_tasks_task_number_check');
+      expect(taskNumZeroErr.constraint).toBe(
+        'maintenance_tasks_task_number_check',
+      );
 
       const sameMspOrgErr = await runSavepointExpectingFailure(
         queryRunner,
@@ -1070,12 +1193,23 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type")
          VALUES ($1, $2, $3, $4)`,
-        [msp2Id, 'MSP 2 MNT', `msp2-mnt-${msp2Id.slice(0, 8)}`, OrganizationType.MSP],
+        [
+          msp2Id,
+          'MSP 2 MNT',
+          `msp2-mnt-${msp2Id.slice(0, 8)}`,
+          OrganizationType.MSP,
+        ],
       );
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")
          VALUES ($1, $2, $3, $4, $5)`,
-        [client2Id, 'Client 2 MNT', `client2-mnt-${client2Id.slice(0, 8)}`, OrganizationType.CLIENT, msp2Id],
+        [
+          client2Id,
+          'Client 2 MNT',
+          `client2-mnt-${client2Id.slice(0, 8)}`,
+          OrganizationType.CLIENT,
+          msp2Id,
+        ],
       );
 
       const firstTaskId = randomUUID();
@@ -1124,7 +1258,9 @@ describe('Restricciones de base de datos (e2e)', () => {
         },
       );
       expect(dupNumErr.code).toBe('23505');
-      expect(dupNumErr.constraint).toBe('uq_maintenance_tasks_msp_id_task_number');
+      expect(dupNumErr.constraint).toBe(
+        'uq_maintenance_tasks_msp_id_task_number',
+      );
 
       const dupCodeErr = await runSavepointExpectingFailure(
         queryRunner,
@@ -1191,7 +1327,9 @@ describe('Restricciones de base de datos (e2e)', () => {
         },
       );
       expect(dupPrevErr.code).toBe('23505');
-      expect(dupPrevErr.constraint).toBe('uq_maintenance_tasks_previous_task_id');
+      expect(dupPrevErr.constraint).toBe(
+        'uq_maintenance_tasks_previous_task_id',
+      );
 
       // Otra MSP sí puede usar task_number = 1 y code = 'MNT-0001'
       await queryRunner.manager.query(
@@ -1234,7 +1372,13 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "assets" ("id", "organization_id", "name", "category", "status")
          VALUES ($1, $2, $3, $4, $5)`,
-        [assetId, clientId, 'UPS FK', AssetCategory.OTHER, AssetStatus.IN_STOCK],
+        [
+          assetId,
+          clientId,
+          'UPS FK',
+          AssetCategory.OTHER,
+          AssetStatus.IN_STOCK,
+        ],
       );
 
       const firstTaskId = randomUUID();
@@ -1293,7 +1437,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_mnt_asset',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [assetId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "assets" WHERE "id" = $1`,
+            [assetId],
+          );
         },
       );
       expect(assetErr.code).toBe('23503');
@@ -1303,7 +1450,10 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_mnt_tech',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [technicianId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "users" WHERE "id" = $1`,
+            [technicianId],
+          );
         },
       );
       expect(techErr.code).toBe('23503');
@@ -1313,18 +1463,25 @@ describe('Restricciones de base de datos (e2e)', () => {
         queryRunner,
         'sp_del_mnt_creator',
         async () => {
-          await queryRunner.manager.query(`DELETE FROM "users" WHERE "id" = $1`, [userId]);
+          await queryRunner.manager.query(
+            `DELETE FROM "users" WHERE "id" = $1`,
+            [userId],
+          );
         },
       );
       expect(creatorErr.code).toBe('23503');
-      expect(creatorErr.constraint).toBe('FK_maintenance_tasks_created_by_user_id');
+      expect(creatorErr.constraint).toBe(
+        'FK_maintenance_tasks_created_by_user_id',
+      );
 
       // Desvinculamos asset_id y eliminamos el activo para aislar FK_maintenance_tasks_organization_id y FK_maintenance_tasks_msp_id
       await queryRunner.manager.query(
         `UPDATE "maintenance_tasks" SET "asset_id" = NULL WHERE "id" = $1`,
         [secondTaskId],
       );
-      await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [assetId]);
+      await queryRunner.manager.query(`DELETE FROM "assets" WHERE "id" = $1`, [
+        assetId,
+      ]);
 
       const clientOrgErr = await runSavepointExpectingFailure(
         queryRunner,
@@ -1337,7 +1494,9 @@ describe('Restricciones de base de datos (e2e)', () => {
         },
       );
       expect(clientOrgErr.code).toBe('23503');
-      expect(clientOrgErr.constraint).toBe('FK_maintenance_tasks_organization_id');
+      expect(clientOrgErr.constraint).toBe(
+        'FK_maintenance_tasks_organization_id',
+      );
 
       // Aislamos FK_maintenance_tasks_msp_id: eliminamos las tareas y el CLIENT
       // dependiente para que organizations.msp_id no interfiera en el DELETE del MSP.
@@ -1359,7 +1518,12 @@ describe('Restricciones de base de datos (e2e)', () => {
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type")
          VALUES ($1, $2, $3, $4)`,
-        [mspBId, 'MSP B MNT FK', `mspb-mnt-${mspBId.slice(0, 8)}`, OrganizationType.MSP],
+        [
+          mspBId,
+          'MSP B MNT FK',
+          `mspb-mnt-${mspBId.slice(0, 8)}`,
+          OrganizationType.MSP,
+        ],
       );
       await queryRunner.manager.query(
         `INSERT INTO "organizations" ("id", "name", "slug", "type", "msp_id")

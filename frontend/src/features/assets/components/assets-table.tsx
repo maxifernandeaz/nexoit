@@ -172,94 +172,94 @@ export function AssetsTable({
   return (
     <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
       <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Activo</TableHead>
-              <TableHead>Categoría</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Responsable</TableHead>
-              <TableHead>Ubicación</TableHead>
-              <TableHead>Creado</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((asset) => (
-              <TableRow key={asset.id}>
-                <TableCell className="font-medium">
-                  <div className="flex flex-col gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetail(asset)}
-                      className="text-text-primary hover:text-primary focus-visible:outline-ring rounded-xs text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+        <TableHeader>
+          <TableRow>
+            <TableHead>Activo</TableHead>
+            <TableHead>Categoría</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead>Responsable</TableHead>
+            <TableHead>Ubicación</TableHead>
+            <TableHead>Creado</TableHead>
+            <TableHead className="text-right">Acciones</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((asset) => (
+            <TableRow key={asset.id}>
+              <TableCell className="font-medium">
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onViewDetail(asset)}
+                    className="text-text-primary hover:text-primary focus-visible:outline-ring rounded-xs text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    {asset.name}
+                  </button>
+                  {asset.assetTag && (
+                    <span className="text-text-secondary font-mono text-xs">
+                      {asset.assetTag}
+                    </span>
+                  )}
+                </div>
+              </TableCell>
+              <TableCell className="text-text-secondary text-sm">
+                {formatAssetCategory(asset.category)}
+              </TableCell>
+              <TableCell>
+                <Badge variant={assetStatusBadgeVariant(asset.status)}>
+                  {formatAssetStatus(asset.status)}
+                </Badge>
+              </TableCell>
+              <TableCell className="text-text-secondary text-sm">
+                {asset.assignedUser ? asset.assignedUser.fullName : '—'}
+              </TableCell>
+              <TableCell className="text-text-secondary text-sm">
+                {asset.location ?? '—'}
+              </TableCell>
+              <TableCell className="text-text-secondary text-sm">
+                {formatAssetDate(asset.createdAt)}
+              </TableCell>
+              <TableCell className="text-right">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Acciones para ${asset.name}`}
                     >
-                      {asset.name}
-                    </button>
-                    {asset.assetTag && (
-                      <span className="text-text-secondary font-mono text-xs">
-                        {asset.assetTag}
-                      </span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="text-text-secondary text-sm">
-                  {formatAssetCategory(asset.category)}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={assetStatusBadgeVariant(asset.status)}>
-                    {formatAssetStatus(asset.status)}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-text-secondary text-sm">
-                  {asset.assignedUser ? asset.assignedUser.fullName : '—'}
-                </TableCell>
-                <TableCell className="text-text-secondary text-sm">
-                  {asset.location ?? '—'}
-                </TableCell>
-                <TableCell className="text-text-secondary text-sm">
-                  {formatAssetDate(asset.createdAt)}
-                </TableCell>
-                <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Acciones para ${asset.name}`}
-                      >
-                        <MoreHorizontalIcon className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => onViewDetail(asset)}>
-                        <EyeIcon className="size-4" />
-                        Ver detalle
+                      <MoreHorizontalIcon className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => onViewDetail(asset)}>
+                      <EyeIcon className="size-4" />
+                      Ver detalle
+                    </DropdownMenuItem>
+                    {canEdit && (
+                      <DropdownMenuItem onSelect={() => onEdit(asset)}>
+                        <PencilIcon className="size-4" />
+                        Editar
                       </DropdownMenuItem>
-                      {canEdit && (
-                        <DropdownMenuItem onSelect={() => onEdit(asset)}>
-                          <PencilIcon className="size-4" />
-                          Editar
+                    )}
+                    {canDelete && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => onDelete(asset)}
+                        >
+                          <Trash2Icon className="size-4" />
+                          Eliminar
                         </DropdownMenuItem>
-                      )}
-                      {canDelete && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => onDelete(asset)}
-                          >
-                            <Trash2Icon className="size-4" />
-                            Eliminar
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
 
       {meta && (
         <DataTablePagination

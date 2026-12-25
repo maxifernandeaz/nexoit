@@ -7,7 +7,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Not, type DataSource, type EntityManager, type Repository } from 'typeorm';
+import {
+  Not,
+  type DataSource,
+  type EntityManager,
+  type Repository,
+} from 'typeorm';
 import type { AuthContext } from '../../common/types/auth-context.js';
 import { deriveAdvisoryLockKey } from '../../common/utils/advisory-lock.util.js';
 import { AuditLog } from '../../database/entities/audit-log.entity.js';
@@ -277,9 +282,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
     });
 
     it('debe lanzar ForbiddenException (403) si authContext no está definido', () => {
-      expect(() => service.deriveActor(undefined)).toThrow(
-        ForbiddenException,
-      );
+      expect(() => service.deriveActor(undefined)).toThrow(ForbiddenException);
     });
   });
 
@@ -507,9 +510,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       findOneMock.mockResolvedValue(otherMsp);
       recordMock.mockRejectedValue(new Error('Audit DB fail'));
 
-      await expect(
-        service.resolveTarget(mspActor, 'msp-2'),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.resolveTarget(mspActor, 'msp-2')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -525,9 +528,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         type: OrganizationType.MSP,
       } as Organization;
 
-      expect(() =>
-        service.assertCanManageLifecycle(mspActor, ownMsp),
-      ).toThrow(ForbiddenException);
+      expect(() => service.assertCanManageLifecycle(mspActor, ownMsp)).toThrow(
+        ForbiddenException,
+      );
 
       try {
         service.assertCanManageLifecycle(mspActor, ownMsp);
@@ -692,11 +695,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       });
 
       await expect(
-        service.create(
-          platformActor,
-          { name: 'Acme', slug: 'acme-test' },
-          1,
-        ),
+        service.create(platformActor, { name: 'Acme', slug: 'acme-test' }, 1),
       ).rejects.toThrow(UnauthorizedException);
 
       expect(transactionMock).not.toHaveBeenCalled();
@@ -852,11 +851,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
 
     it('revalida y normaliza name y slug en el servicio rechazando valores inválidos con 400', async () => {
       await expect(
-        service.create(
-          platformActor,
-          { name: 'A\nB', slug: 'valid-slug' },
-          1,
-        ),
+        service.create(platformActor, { name: 'A\nB', slug: 'valid-slug' }, 1),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
@@ -1108,9 +1103,13 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         slug: 'acme-soporte',
       });
 
-      managerFindOneMock
-        .mockResolvedValueOnce(target)
-        .mockResolvedValueOnce(makeOrg({ id: 'other-org', slug: 'slug-ocupado', deletedAt: new Date() }));
+      managerFindOneMock.mockResolvedValueOnce(target).mockResolvedValueOnce(
+        makeOrg({
+          id: 'other-org',
+          slug: 'slug-ocupado',
+          deletedAt: new Date(),
+        }),
+      );
 
       await expect(
         service.update(
@@ -1151,12 +1150,7 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       });
 
       await expect(
-        service.update(
-          platformActor,
-          'org-target-1',
-          { slug: 'slug-race' },
-          1,
-        ),
+        service.update(platformActor, 'org-target-1', { slug: 'slug-race' }, 1),
       ).rejects.toThrow(ConflictException);
 
       expect(recordMock).not.toHaveBeenCalled();
@@ -1283,9 +1277,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       });
       managerFindOneMock.mockResolvedValueOnce(ownMsp);
 
-      await expect(
-        service.suspend(mspActor, 'msp-org-1', 1),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.suspend(mspActor, 'msp-org-1', 1)).rejects.toThrow(
+        ForbiddenException,
+      );
 
       expect(managerSaveMock).not.toHaveBeenCalled();
       expect(recordMock).not.toHaveBeenCalled();
@@ -1305,8 +1299,12 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       });
 
       managerFindOneMock
-        .mockResolvedValueOnce(makeClient({ status: OrganizationStatus.ACTIVE }))
-        .mockResolvedValueOnce(makeClient({ status: OrganizationStatus.ACTIVE }));
+        .mockResolvedValueOnce(
+          makeClient({ status: OrganizationStatus.ACTIVE }),
+        )
+        .mockResolvedValueOnce(
+          makeClient({ status: OrganizationStatus.ACTIVE }),
+        );
 
       const result = await service.suspend(mspActor, 'client-1', 1);
 
@@ -1443,9 +1441,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
       membershipFindMock.mockResolvedValue([]);
       managerFindOneMock.mockResolvedValue(makeMsp());
 
-      await expect(
-        service.suspend(platformActor, 'msp-1', 1),
-      ).rejects.toThrow(ServiceUnavailableException);
+      await expect(service.suspend(platformActor, 'msp-1', 1)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
 
       expect(transactionMock).toHaveBeenCalledTimes(3);
       expect(recordMock).not.toHaveBeenCalled();
@@ -1591,9 +1589,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
     it('MSP_ADMIN responde 401 si la MSP propietaria dejó de ser válida al revalidar contexto', async () => {
       resolveEffectiveContextMock.mockResolvedValue(null);
 
-      await expect(
-        service.reactivate(mspActor, 'client-1', 1),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(service.reactivate(mspActor, 'client-1', 1)).rejects.toThrow(
+        UnauthorizedException,
+      );
 
       expect(managerSaveMock).not.toHaveBeenCalled();
       expect(recordMock).not.toHaveBeenCalled();
@@ -1748,7 +1746,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         .mockResolvedValueOnce([newClient]);
       managerFindOneMock
         .mockResolvedValueOnce(targetMsp)
-        .mockResolvedValueOnce(makeOrg({ id: 'msp-1', type: OrganizationType.MSP }));
+        .mockResolvedValueOnce(
+          makeOrg({ id: 'msp-1', type: OrganizationType.MSP }),
+        );
       membershipFindMock.mockResolvedValueOnce([]);
 
       await service.remove(platformActor, 'msp-1', 1);
@@ -2125,9 +2125,9 @@ describe('OrganizationsService - Actor & Target Resolution', () => {
         }),
       );
 
-      await expect(
-        service.remove(mspActor, 'msp-org-1', 1),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.remove(mspActor, 'msp-org-1', 1)).rejects.toThrow(
+        ForbiddenException,
+      );
 
       expect(managerSaveMock).not.toHaveBeenCalled();
       expect(revokeActiveTenantTokensMock).not.toHaveBeenCalled();

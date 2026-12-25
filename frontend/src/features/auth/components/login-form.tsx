@@ -139,7 +139,10 @@ export function LoginForm() {
       }
 
       // Caso PLATFORM_ADMIN o sesión ya activa sin selección de organización
-      if (!session.requiresOrganizationSelection && session.accessToken !== null) {
+      if (
+        !session.requiresOrganizationSelection &&
+        session.accessToken !== null
+      ) {
         await resetTenantSessionCache({
           queryClient,
           applySessionTransition: () => {
@@ -161,7 +164,9 @@ export function LoginForm() {
 
       // Caso usuario normal con una única organización: auto-selección transparente secuencial
       const singleOrg =
-        session.organizations.length === 1 ? session.organizations[0] : undefined;
+        session.organizations.length === 1
+          ? session.organizations[0]
+          : undefined;
 
       if (singleOrg) {
         try {

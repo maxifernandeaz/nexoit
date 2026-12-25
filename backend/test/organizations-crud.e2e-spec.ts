@@ -47,14 +47,16 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
     await truncateAll(dataSource);
   });
 
-  async function createDbUser(params: {
-    email?: string;
-    fullName?: string;
-    platformRole?: Role | null;
-    isActive?: boolean;
-    deletedAt?: Date | null;
-    sessionVersion?: number;
-  } = {}): Promise<User> {
+  async function createDbUser(
+    params: {
+      email?: string;
+      fullName?: string;
+      platformRole?: Role | null;
+      isActive?: boolean;
+      deletedAt?: Date | null;
+      sessionVersion?: number;
+    } = {},
+  ): Promise<User> {
     const repo = dataSource.getRepository(User);
     return await repo.save(
       repo.create({
@@ -510,7 +512,9 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
         .set('Authorization', `Bearer ${token}`);
 
       expect(res.status).toBe(200);
-      const names = (res.body.items as Array<{ name: string }>).map((i) => i.name);
+      const names = (res.body.items as Array<{ name: string }>).map(
+        (i) => i.name,
+      );
       expect(names).toEqual(['Alfa MSP', 'Beta MSP', 'Zeta MSP']);
     });
 
@@ -1100,8 +1104,16 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       const prohibitedPayloads = [
         { name: 'Org Test', slug: 'org-test-1', type: OrganizationType.CLIENT },
         { name: 'Org Test', slug: 'org-test-2', mspId: randomUUID() },
-        { name: 'Org Test', slug: 'org-test-3', status: OrganizationStatus.SUSPENDED },
-        { name: 'Org Test', slug: 'org-test-4', deletedAt: new Date().toISOString() },
+        {
+          name: 'Org Test',
+          slug: 'org-test-3',
+          status: OrganizationStatus.SUSPENDED,
+        },
+        {
+          name: 'Org Test',
+          slug: 'org-test-4',
+          deletedAt: new Date().toISOString(),
+        },
       ];
 
       for (const payload of prohibitedPayloads) {
@@ -1333,7 +1345,9 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
         .set('Authorization', `Bearer ${token}`)
         .send({});
       expect(resEmpty.status).toBe(400);
-      expect(resEmpty.body.message).toBe('Debe indicar al menos un campo editable');
+      expect(resEmpty.body.message).toBe(
+        'Debe indicar al menos un campo editable',
+      );
 
       const resNullName = await request(app.getHttpServer())
         .patch(`/api/organizations/${msp.id}`)
@@ -1513,7 +1527,9 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
       const refreshRepo = dataSource.getRepository(RefreshToken);
       const updated1 = await refreshRepo.findOneBy({ id: clientRefresh1.id });
       const updated2 = await refreshRepo.findOneBy({ id: clientRefresh2.id });
-      const updatedPending = await refreshRepo.findOneBy({ id: pendingToken.id });
+      const updatedPending = await refreshRepo.findOneBy({
+        id: pendingToken.id,
+      });
       const untouchedOther = await refreshRepo.findOneBy({
         id: otherClientToken.id,
       });
@@ -1770,11 +1786,24 @@ describe('Organizations Endpoints (e2e) - GET /api/organizations & GET /api/orga
 
       // Verificar revocación de tokens
       const refreshRepo = dataSource.getRepository(RefreshToken);
-      expect((await refreshRepo.findOneBy({ id: mspToken.id }))?.revokedAt).not.toBeNull();
-      expect((await refreshRepo.findOneBy({ id: clientToken.id }))?.revokedAt).not.toBeNull();
-      expect((await refreshRepo.findOneBy({ id: deletedClientResidualToken.id }))?.revokedAt).not.toBeNull();
-      expect((await refreshRepo.findOneBy({ id: pendingRevocableToken.id }))?.revokedAt).not.toBeNull();
-      expect((await refreshRepo.findOneBy({ id: pendingSurvivingToken.id }))?.revokedAt).toBeNull();
+      expect(
+        (await refreshRepo.findOneBy({ id: mspToken.id }))?.revokedAt,
+      ).not.toBeNull();
+      expect(
+        (await refreshRepo.findOneBy({ id: clientToken.id }))?.revokedAt,
+      ).not.toBeNull();
+      expect(
+        (await refreshRepo.findOneBy({ id: deletedClientResidualToken.id }))
+          ?.revokedAt,
+      ).not.toBeNull();
+      expect(
+        (await refreshRepo.findOneBy({ id: pendingRevocableToken.id }))
+          ?.revokedAt,
+      ).not.toBeNull();
+      expect(
+        (await refreshRepo.findOneBy({ id: pendingSurvivingToken.id }))
+          ?.revokedAt,
+      ).toBeNull();
 
       // Verificar auditoría
       const auditRepo = dataSource.getRepository(AuditLog);

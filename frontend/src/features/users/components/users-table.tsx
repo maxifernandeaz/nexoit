@@ -167,135 +167,133 @@ export function UsersTable({
   return (
     <div className="border-border bg-bg-surface overflow-hidden rounded-lg border shadow-xs">
       <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nombre</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Rol</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Usuario</TableHead>
-              <TableHead>Creado</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((member) => {
-              const isSelf =
-                currentUserId !== null && member.id === currentUserId;
-              const canEditMembership = targetCtx
-                ? canManageUser(
-                    targetCtx,
-                    member.membership.role,
-                    'updateMembership',
-                  )
-                : false;
-              const canDelete = targetCtx
-                ? canManageUser(targetCtx, member.membership.role, 'delete')
-                : false;
-              const canManageAny = canEditMembership || canDelete;
+        <TableHeader>
+          <TableRow>
+            <TableHead>Nombre</TableHead>
+            <TableHead>Email</TableHead>
+            <TableHead>Rol</TableHead>
+            <TableHead>Estado</TableHead>
+            <TableHead>Usuario</TableHead>
+            <TableHead>Creado</TableHead>
+            <TableHead className="text-right">Acciones</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((member) => {
+            const isSelf =
+              currentUserId !== null && member.id === currentUserId;
+            const canEditMembership = targetCtx
+              ? canManageUser(
+                  targetCtx,
+                  member.membership.role,
+                  'updateMembership',
+                )
+              : false;
+            const canDelete = targetCtx
+              ? canManageUser(targetCtx, member.membership.role, 'delete')
+              : false;
+            const canManageAny = canEditMembership || canDelete;
 
-              return (
-                <TableRow key={member.id}>
-                  <TableCell className="font-medium">
-                    <button
-                      type="button"
-                      onClick={() => onViewDetail(member)}
-                      className="text-text-primary hover:text-primary focus-visible:outline-ring rounded-xs text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      {member.fullName}
-                    </button>
-                    {isSelf && (
-                      <Badge variant="outline" className="ml-2">
-                        Vos
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-text-secondary text-sm">
-                    {member.email}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">
-                      {formatRoleLabel(member.membership.role)}
+            return (
+              <TableRow key={member.id}>
+                <TableCell className="font-medium">
+                  <button
+                    type="button"
+                    onClick={() => onViewDetail(member)}
+                    className="text-text-primary hover:text-primary focus-visible:outline-ring rounded-xs text-left font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    {member.fullName}
+                  </button>
+                  {isSelf && (
+                    <Badge variant="outline" className="ml-2">
+                      Vos
                     </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        member.membership.isActive ? 'active' : 'neutral'
-                      }
-                    >
-                      {member.membership.isActive ? 'Activa' : 'Inactiva'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={member.userIsActive ? 'active' : 'danger'}>
-                      {member.userIsActive ? 'Activo' : 'Inactivo'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-text-secondary text-sm">
-                    {formatUserDate(member.createdAt)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Acciones para ${member.fullName}`}
+                  )}
+                </TableCell>
+                <TableCell className="text-text-secondary text-sm">
+                  {member.email}
+                </TableCell>
+                <TableCell>
+                  <Badge variant="secondary">
+                    {formatRoleLabel(member.membership.role)}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant={member.membership.isActive ? 'active' : 'neutral'}
+                  >
+                    {member.membership.isActive ? 'Activa' : 'Inactiva'}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={member.userIsActive ? 'active' : 'danger'}>
+                    {member.userIsActive ? 'Activo' : 'Inactivo'}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-text-secondary text-sm">
+                  {formatUserDate(member.createdAt)}
+                </TableCell>
+                <TableCell className="text-right">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Acciones para ${member.fullName}`}
+                      >
+                        <MoreHorizontalIcon className="size-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => onViewDetail(member)}>
+                        <EyeIcon className="size-4" />
+                        Ver detalle
+                      </DropdownMenuItem>
+                      {canEditMembership && (
+                        <DropdownMenuItem
+                          disabled={isSelf}
+                          title={
+                            isSelf
+                              ? 'No podés modificar tu propia membresía'
+                              : undefined
+                          }
+                          onSelect={() => onEditMembership(member)}
                         >
-                          <MoreHorizontalIcon className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => onViewDetail(member)}>
-                          <EyeIcon className="size-4" />
-                          Ver detalle
+                          <PencilIcon className="size-4" />
+                          Editar membresía
                         </DropdownMenuItem>
-                        {canEditMembership && (
+                      )}
+                      {canDelete && (
+                        <>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem
+                            variant="destructive"
                             disabled={isSelf}
                             title={
                               isSelf
                                 ? 'No podés modificar tu propia membresía'
                                 : undefined
                             }
-                            onSelect={() => onEditMembership(member)}
+                            onSelect={() => onDelete(member)}
                           >
-                            <PencilIcon className="size-4" />
-                            Editar membresía
+                            <Trash2Icon className="size-4" />
+                            Eliminar
                           </DropdownMenuItem>
-                        )}
-                        {canDelete && (
-                          <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              disabled={isSelf}
-                              title={
-                                isSelf
-                                  ? 'No podés modificar tu propia membresía'
-                                  : undefined
-                              }
-                              onSelect={() => onDelete(member)}
-                            >
-                              <Trash2Icon className="size-4" />
-                              Eliminar
-                            </DropdownMenuItem>
-                          </>
-                        )}
-                        {isSelf && canManageAny && (
-                          <DropdownMenuLabel className="text-text-secondary text-xs font-normal">
-                            No podés modificar tu propia membresía
-                          </DropdownMenuLabel>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                        </>
+                      )}
+                      {isSelf && canManageAny && (
+                        <DropdownMenuLabel className="text-text-secondary text-xs font-normal">
+                          No podés modificar tu propia membresía
+                        </DropdownMenuLabel>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
 
       {meta && (
         <DataTablePagination

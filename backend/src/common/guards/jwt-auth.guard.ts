@@ -29,10 +29,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(context);
   }
 
-  override handleRequest<TUser = unknown>(
-    err: unknown,
-    user: unknown,
-  ): TUser {
+  override handleRequest<TUser = unknown>(err: unknown, user: unknown): TUser {
     if (err || !user) {
       if (err instanceof UnauthorizedException) {
         throw err;

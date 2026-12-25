@@ -200,8 +200,16 @@ export function TicketsTable({
           </TableHeader>
           <TableBody>
             {items.map((ticket) => {
-              const allowView = canViewTicket(sessionCtx, ticket, currentUserId);
-              const allowEdit = canEditTicket(sessionCtx, ticket, currentUserId);
+              const allowView = canViewTicket(
+                sessionCtx,
+                ticket,
+                currentUserId,
+              );
+              const allowEdit = canEditTicket(
+                sessionCtx,
+                ticket,
+                currentUserId,
+              );
               const allowDelete = canDeleteTicket(
                 sessionCtx,
                 ticket,
@@ -253,7 +261,9 @@ export function TicketsTable({
                     </Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
-                    <Badge variant={ticketPriorityBadgeVariant(ticket.priority)}>
+                    <Badge
+                      variant={ticketPriorityBadgeVariant(ticket.priority)}
+                    >
                       {formatTicketPriority(ticket.priority)}
                     </Badge>
                   </TableCell>
@@ -261,7 +271,9 @@ export function TicketsTable({
                     {formatTicketCategory(ticket.category)}
                   </TableCell>
                   <TableCell className="text-text-secondary text-sm whitespace-nowrap">
-                    {ticket.assignedTo ? ticket.assignedTo.fullName : 'Sin asignar'}
+                    {ticket.assignedTo
+                      ? ticket.assignedTo.fullName
+                      : 'Sin asignar'}
                   </TableCell>
                   <TableCell className="text-text-secondary text-sm whitespace-nowrap">
                     {formatTicketDate(ticket.createdAt)}

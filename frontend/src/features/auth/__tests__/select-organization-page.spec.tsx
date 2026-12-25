@@ -52,7 +52,9 @@ const ORG_CLIENT: OrganizationOption = {
 
 function LocationDisplay({ testId }: { testId: string }) {
   const location = useLocation();
-  return <div data-testid={testId}>{`${location.pathname}${location.search}`}</div>;
+  return (
+    <div data-testid={testId}>{`${location.pathname}${location.search}`}</div>
+  );
 }
 
 function renderSelectOrgPage(initialEntry = '/select-organization') {
@@ -165,9 +167,7 @@ describe('SelectOrganizationPage', () => {
     // CLIENT_USER no tiene permiso en /organizations → debe ir a /dashboard
     renderSelectOrgPage('/select-organization?redirect=%2Forganizations');
 
-    await user.click(
-      screen.getByRole('button', { name: /Acme Industrias/i }),
-    );
+    await user.click(screen.getByRole('button', { name: /Acme Industrias/i }));
 
     const dest = await screen.findByTestId('dashboard-dest');
     expect(dest).toHaveTextContent('/dashboard');
@@ -199,9 +199,7 @@ describe('SelectOrganizationPage', () => {
 
     renderSelectOrgPage();
 
-    await user.click(
-      screen.getByRole('button', { name: /Acme Industrias/i }),
-    );
+    await user.click(screen.getByRole('button', { name: /Acme Industrias/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Organización no encontrada',
@@ -230,9 +228,7 @@ describe('SelectOrganizationPage', () => {
 
     renderSelectOrgPage();
 
-    await user.click(
-      screen.getByRole('button', { name: /Nexo MSP Central/i }),
-    );
+    await user.click(screen.getByRole('button', { name: /Nexo MSP Central/i }));
 
     const loginDest = await screen.findByTestId('login-dest');
     expect(loginDest).toHaveTextContent('/login');
@@ -257,9 +253,7 @@ describe('SelectOrganizationPage', () => {
 
     renderSelectOrgPage();
 
-    await user.click(
-      screen.getByRole('button', { name: /Nexo MSP Central/i }),
-    );
+    await user.click(screen.getByRole('button', { name: /Nexo MSP Central/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Error interno del servidor',

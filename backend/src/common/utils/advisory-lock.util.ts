@@ -59,6 +59,8 @@ export async function acquireFamilyAdvisoryLock(
   manager: EntityManager,
   familyId: string,
 ): Promise<bigint> {
-  const [lockedKey] = await acquireAdvisoryLocks(manager, [`family:${familyId}`]);
+  const [lockedKey] = await acquireAdvisoryLocks(manager, [
+    `family:${familyId}`,
+  ]);
   return lockedKey;
 }

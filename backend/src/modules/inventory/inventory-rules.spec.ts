@@ -68,7 +68,9 @@ describe('inventory-rules', () => {
       for (let i = 1; i <= 30; i += 1) {
         exact30[`k${i}`] = i;
       }
-      expect(Object.keys(validateAndNormalizeSpecifications(exact30)!)).toHaveLength(30);
+      expect(
+        Object.keys(validateAndNormalizeSpecifications(exact30)!),
+      ).toHaveLength(30);
 
       const over30: Record<string, number> = { ...exact30, k31: 31 };
       expect(() => validateAndNormalizeSpecifications(over30)).toThrow(
@@ -83,9 +85,9 @@ describe('inventory-rules', () => {
         withinLimit[`key_${i}`] = 'a'.repeat(400);
       }
       const normalized = validateAndNormalizeSpecifications(withinLimit);
-      expect(Buffer.byteLength(JSON.stringify(normalized), 'utf8')).toBeLessThanOrEqual(
-        8192,
-      );
+      expect(
+        Buffer.byteLength(JSON.stringify(normalized), 'utf8'),
+      ).toBeLessThanOrEqual(8192);
 
       // Superar 8192 bytes con 20 claves * 450 bytes > 9000 bytes
       const overLimit: Record<string, string> = {};
@@ -110,9 +112,9 @@ describe('inventory-rules', () => {
       expect(() => validateAndNormalizeSpecifications(123)).toThrow(
         BadRequestException,
       );
-      expect(() => validateAndNormalizeSpecifications(new CustomSpec())).toThrow(
-        BadRequestException,
-      );
+      expect(() =>
+        validateAndNormalizeSpecifications(new CustomSpec()),
+      ).toThrow(BadRequestException);
     });
 
     it('rechaza objetos anidados, arreglos como valores, números no finitos y strings inválidos', () => {

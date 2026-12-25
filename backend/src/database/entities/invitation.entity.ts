@@ -17,7 +17,11 @@ import { Role } from './enums.js';
 @Index('idx_invitations_organization_id_email', ['organizationId', 'email'])
 @Index('idx_invitations_expires_at', ['expiresAt'])
 export class Invitation {
-  @PrimaryColumn({ name: 'id', type: 'uuid', default: () => 'gen_random_uuid()' })
+  @PrimaryColumn({
+    name: 'id',
+    type: 'uuid',
+    default: () => 'gen_random_uuid()',
+  })
   id: string;
 
   @Column({ name: 'email', type: 'text' })
@@ -38,10 +42,20 @@ export class Invitation {
   @Column({ name: 'expires_at', type: 'timestamptz', precision: 3 })
   expiresAt: Date;
 
-  @Column({ name: 'accepted_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'accepted_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   acceptedAt: Date | null;
 
-  @Column({ name: 'revoked_at', type: 'timestamptz', precision: 3, nullable: true })
+  @Column({
+    name: 'revoked_at',
+    type: 'timestamptz',
+    precision: 3,
+    nullable: true,
+  })
   revokedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz', precision: 3 })
@@ -56,7 +70,9 @@ export class Invitation {
   @JoinColumn({ name: 'organization_id' })
   organization: Relation<Organization>;
 
-  @ManyToOne(() => User, (user) => user.sentInvitations, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => User, (user) => user.sentInvitations, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'invited_by_id' })
   invitedBy: Relation<User>;
 }

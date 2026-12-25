@@ -58,10 +58,7 @@ const ticketTitleSchema = trimmedString
   );
 
 const ticketDescriptionSchema = trimmedString
-  .min(
-    TICKET_DESCRIPTION_MIN,
-    'La descripción es obligatoria.',
-  )
+  .min(TICKET_DESCRIPTION_MIN, 'La descripción es obligatoria.')
   .max(
     TICKET_DESCRIPTION_MAX,
     `La descripción no puede superar los ${TICKET_DESCRIPTION_MAX} caracteres.`,
@@ -76,7 +73,8 @@ const nullableUuidSchema = z
   .trim()
   .transform((value) => (value === '' ? null : value))
   .refine(
-    (value) => value === null || z.uuid({ version: 'v4' }).safeParse(value).success,
+    (value) =>
+      value === null || z.uuid({ version: 'v4' }).safeParse(value).success,
     { message: 'Debe seleccionar un identificador válido.' },
   );
 
@@ -85,7 +83,8 @@ export const createTicketFormSchema = z.object({
     .string()
     .trim()
     .refine(
-      (value) => value === '' || z.uuid({ version: 'v4' }).safeParse(value).success,
+      (value) =>
+        value === '' || z.uuid({ version: 'v4' }).safeParse(value).success,
       { message: 'La organización cliente es inválida.' },
     ),
   title: ticketTitleSchema,

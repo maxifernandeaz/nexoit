@@ -108,8 +108,7 @@ export function useAuditOrganizationFilter(
   const probeErrorStatus = isApiError(probeListQuery.error)
     ? probeListQuery.error.status
     : null;
-  const probeNotFound =
-    probeListQuery.isError && probeErrorStatus === 404;
+  const probeNotFound = probeListQuery.isError && probeErrorStatus === 404;
 
   const shouldClearOrganizationParam =
     canSelectOrganization &&
@@ -129,50 +128,51 @@ export function useAuditOrganizationFilter(
     probeNotFound &&
     !isRequestedOrganizationIdInvalid;
 
-  const selectedOrganization = useMemo<AuditOrganizationFilterValue | null>(() => {
-    if (!canSelectOrganization || !validRequestedOrganizationId) {
-      return null;
-    }
+  const selectedOrganization =
+    useMemo<AuditOrganizationFilterValue | null>(() => {
+      if (!canSelectOrganization || !validRequestedOrganizationId) {
+        return null;
+      }
 
-    if (detailQuery.data) {
-      return toFilterValueFromContext(detailQuery.data);
-    }
+      if (detailQuery.data) {
+        return toFilterValueFromContext(detailQuery.data);
+      }
 
-    // Tolerate logically-deleted orgs: org detail unavailable but audit list 200.
-    if (detailUnavailable && probeListQuery.data) {
-      const fromList = probeListQuery.data.items.find(
-        (item) => item.organization?.id === validRequestedOrganizationId,
-      )?.organization;
+      // Tolerate logically-deleted orgs: org detail unavailable but audit list 200.
+      if (detailUnavailable && probeListQuery.data) {
+        const fromList = probeListQuery.data.items.find(
+          (item) => item.organization?.id === validRequestedOrganizationId,
+        )?.organization;
 
-      if (fromList) {
+        if (fromList) {
+          return {
+            id: fromList.id,
+            name: fromList.name,
+            slug: fromList.slug,
+            type: fromList.type,
+            status: fromList.status,
+            isDeleted: fromList.isDeleted,
+          };
+        }
+
         return {
-          id: fromList.id,
-          name: fromList.name,
-          slug: fromList.slug,
-          type: fromList.type,
-          status: fromList.status,
-          isDeleted: fromList.isDeleted,
+          id: validRequestedOrganizationId,
+          name: 'Organización no disponible',
+          slug: null,
+          type: null,
+          status: null,
+          isDeleted: false,
         };
       }
 
-      return {
-        id: validRequestedOrganizationId,
-        name: 'Organización no disponible',
-        slug: null,
-        type: null,
-        status: null,
-        isDeleted: false,
-      };
-    }
-
-    return null;
-  }, [
-    canSelectOrganization,
-    detailUnavailable,
-    detailQuery.data,
-    probeListQuery.data,
-    validRequestedOrganizationId,
-  ]);
+      return null;
+    }, [
+      canSelectOrganization,
+      detailUnavailable,
+      detailQuery.data,
+      probeListQuery.data,
+      validRequestedOrganizationId,
+    ]);
 
   const retry = useCallback(() => {
     if (!validRequestedOrganizationId || !canSelectOrganization) {
@@ -194,7 +194,8 @@ export function useAuditOrganizationFilter(
     canSelectOrganization &&
     Boolean(validRequestedOrganizationId) &&
     (detailQuery.isLoading ||
-      ((detailUnavailable || detailQuery.isSuccess) && probeListQuery.isLoading));
+      ((detailUnavailable || detailQuery.isSuccess) &&
+        probeListQuery.isLoading));
 
   // Fatal errors: detail non-404/403 errors, or probe non-404 errors only when probe is needed.
   const detailFatal = detailQuery.isError && !detailUnavailable;

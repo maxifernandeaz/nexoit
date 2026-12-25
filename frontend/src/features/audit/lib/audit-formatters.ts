@@ -13,11 +13,7 @@ import {
 } from '@/lib/audit-labels';
 
 export type AuditBadgeVariant =
-  | 'default'
-  | 'active'
-  | 'warning'
-  | 'neutral'
-  | 'danger';
+  'default' | 'active' | 'warning' | 'neutral' | 'danger';
 
 const DATE_TIME_LOCAL_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
@@ -57,16 +53,41 @@ export function formatAuditEntityType(entityType: string): string {
 }
 
 export function auditActionBadgeVariant(action: string): AuditBadgeVariant {
-  if (action === 'auth.cross_tenant_denied' || action === 'auth.login_failed' || action === 'auth.refresh_reused' || action === 'user.password_change_failed') {
+  if (
+    action === 'auth.cross_tenant_denied' ||
+    action === 'auth.login_failed' ||
+    action === 'auth.refresh_reused' ||
+    action === 'user.password_change_failed'
+  ) {
     return 'danger';
   }
-  if (action.endsWith('.deleted') || action.endsWith('.revoked') || action.endsWith('.suspended') || action.endsWith('.deactivated') || action.endsWith('.unassigned')) {
+  if (
+    action.endsWith('.deleted') ||
+    action.endsWith('.revoked') ||
+    action.endsWith('.suspended') ||
+    action.endsWith('.deactivated') ||
+    action.endsWith('.unassigned')
+  ) {
     return 'warning';
   }
-  if (action.endsWith('.created') || action.endsWith('.accepted') || action.endsWith('.reactivated') || action.endsWith('.completed') || action.endsWith('.succeeded') || action.endsWith('.changed')) {
+  if (
+    action.endsWith('.created') ||
+    action.endsWith('.accepted') ||
+    action.endsWith('.reactivated') ||
+    action.endsWith('.completed') ||
+    action.endsWith('.succeeded') ||
+    action.endsWith('.changed')
+  ) {
     return 'active';
   }
-  if (action.endsWith('.updated') || action.endsWith('.assigned') || action.endsWith('.status_changed') || action.endsWith('.recurred') || action.endsWith('.selected') || action.endsWith('.added')) {
+  if (
+    action.endsWith('.updated') ||
+    action.endsWith('.assigned') ||
+    action.endsWith('.status_changed') ||
+    action.endsWith('.recurred') ||
+    action.endsWith('.selected') ||
+    action.endsWith('.added')
+  ) {
     return 'default';
   }
   if (action === 'auth.logout') {
@@ -114,9 +135,7 @@ export function isValidAuditEntityId(value: string): boolean {
  * Convierte un timestamp ISO 8601 UTC a formato `YYYY-MM-DDTHH:mm` en hora local
  * para inputs HTML `<input type="datetime-local">`.
  */
-export function isoUtcToDateTimeLocal(
-  iso: string | null | undefined,
-): string {
+export function isoUtcToDateTimeLocal(iso: string | null | undefined): string {
   if (!iso) {
     return '';
   }
@@ -235,8 +254,7 @@ export function normalizeIsoUtcDateTime(
 }
 
 export type AuditDateRangeValidationResult =
-  | { ok: true; from: string; to: string }
-  | { ok: false; error: string };
+  { ok: true; from: string; to: string } | { ok: false; error: string };
 
 function validateNormalizedIsoBounds(
   fromIso: string,

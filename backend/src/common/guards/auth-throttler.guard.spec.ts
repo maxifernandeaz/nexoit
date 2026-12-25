@@ -15,9 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthThrottlerGuard } from './auth-throttler.guard.js';
 
 class TestableAuthThrottlerGuard extends AuthThrottlerGuard {
-  public override getTracker(
-    req: Record<string, unknown>,
-  ): Promise<string> {
+  public override getTracker(req: Record<string, unknown>): Promise<string> {
     return super.getTracker(req);
   }
 
@@ -360,7 +358,11 @@ describe('AuthThrottlerGuard', () => {
     });
 
     it('loginEmail: si no hay email en el tracker, usa la IP como fallback', () => {
-      const keyFallback = guard.generateKey(context, '192.168.1.1', 'loginEmail');
+      const keyFallback = guard.generateKey(
+        context,
+        '192.168.1.1',
+        'loginEmail',
+      );
       expect(typeof keyFallback).toBe('string');
       expect(keyFallback).toHaveLength(64);
     });
@@ -544,7 +546,10 @@ describe('AuthThrottlerGuard', () => {
         expect(err).toBeInstanceOf(ThrottlerException);
       }
 
-      const headersBorder = resBorder.__headers as Record<string, string | number>;
+      const headersBorder = resBorder.__headers as Record<
+        string,
+        string | number
+      >;
       expect(headersBorder['retry-after']).toBe(1);
       expect(Number(headersBorder['retry-after'])).toBeGreaterThanOrEqual(1);
     });
@@ -677,13 +682,18 @@ describe('AuthThrottlerGuard', () => {
         const result = await guard.canActivate(context);
         expect(result).toBe(true);
 
-        const calledThrottlers = incrementMock.mock.calls.map((call) => call[4]);
+        const calledThrottlers = incrementMock.mock.calls.map(
+          (call) => call[4],
+        );
         expect(calledThrottlers).toEqual(['default']);
       }
     });
 
     it('handleRequest omite throttlers especializados cuando no hay metadata explícita', async () => {
-      const context = createMockExecutionContext('TestController', 'testMethod');
+      const context = createMockExecutionContext(
+        'TestController',
+        'testMethod',
+      );
       const incrementMock = vi.fn().mockResolvedValue({
         totalHits: 1,
         timeToExpire: 60,

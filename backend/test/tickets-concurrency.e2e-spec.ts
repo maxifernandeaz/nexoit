@@ -53,7 +53,8 @@ describe('Tickets Endpoints (e2e) - Concurrencia', () => {
   function http() {
     const server = app.getHttpServer();
     return {
-      post: (urlPath: string) => request(server).post(urlPath).set(CSRF_HEADERS),
+      post: (urlPath: string) =>
+        request(server).post(urlPath).set(CSRF_HEADERS),
       patch: (urlPath: string) =>
         request(server).patch(urlPath).set(CSRF_HEADERS),
       delete: (urlPath: string) =>
@@ -265,16 +266,13 @@ describe('Tickets Endpoints (e2e) - Concurrencia', () => {
           status: TicketStatus.IN_PROGRESS,
           assignedToId: mspTech.id,
         }),
-      http()
-        .post('/api/tickets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          title: 'Ticket asignación concurrente',
-          description: 'Carrera con desactivación',
-          category: TicketCategory.ACCESS,
-          assignedToId: mspTech.id,
-        }),
+      http().post('/api/tickets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        title: 'Ticket asignación concurrente',
+        description: 'Carrera con desactivación',
+        category: TicketCategory.ACCESS,
+        assignedToId: mspTech.id,
+      }),
       http()
         .patch(`/api/users/${mspTech.id}/membership`)
         .set('Authorization', `Bearer ${token}`)
@@ -339,16 +337,13 @@ describe('Tickets Endpoints (e2e) - Concurrencia', () => {
         .patch(`/api/tickets/${assignedTicket.id}`)
         .set('Authorization', `Bearer ${token}`)
         .send({ title: 'Título actualizado en carrera' }),
-      http()
-        .post('/api/tickets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          title: 'Ticket nuevo asignado',
-          description: 'Carrera con baja de técnico',
-          category: TicketCategory.HARDWARE,
-          assignedToId: mspTech.id,
-        }),
+      http().post('/api/tickets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        title: 'Ticket nuevo asignado',
+        description: 'Carrera con baja de técnico',
+        category: TicketCategory.HARDWARE,
+        assignedToId: mspTech.id,
+      }),
       http()
         .delete(`/api/users/${mspTech.id}?organizationId=${msp.id}`)
         .set('Authorization', `Bearer ${token}`),
@@ -398,24 +393,23 @@ describe('Tickets Endpoints (e2e) - Concurrencia', () => {
     });
 
     const [createTicketRes, deleteOrgRes] = await Promise.all([
-      http()
-        .post('/api/tickets')
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          organizationId: client.id,
-          title: 'Ticket vs Baja CLIENT',
-          description: 'Validar serialización org:clientId',
-          category: TicketCategory.OTHER,
-        }),
+      http().post('/api/tickets').set('Authorization', `Bearer ${token}`).send({
+        organizationId: client.id,
+        title: 'Ticket vs Baja CLIENT',
+        description: 'Validar serialización org:clientId',
+        category: TicketCategory.OTHER,
+      }),
       http()
         .delete(`/api/organizations/${client.id}`)
         .set('Authorization', `Bearer ${token}`),
     ]);
 
-    const reloadedClient = await dataSource.getRepository(Organization).findOne({
-      where: { id: client.id },
-      withDeleted: true,
-    });
+    const reloadedClient = await dataSource
+      .getRepository(Organization)
+      .findOne({
+        where: { id: client.id },
+        withDeleted: true,
+      });
     const activeTicketsCount = await dataSource.getRepository(Ticket).count({
       where: { organizationId: client.id },
       withDeleted: false,

@@ -103,9 +103,11 @@ describe('AuthService', () => {
     };
 
     dataSourceMock = {
-      transaction: vi.fn().mockImplementation(
-        async (cb: (m: unknown) => Promise<unknown>) => cb(defaultManagerMock),
-      ),
+      transaction: vi
+        .fn()
+        .mockImplementation(async (cb: (m: unknown) => Promise<unknown>) =>
+          cb(defaultManagerMock),
+        ),
     };
 
     authService = new AuthService(
@@ -139,7 +141,11 @@ describe('AuthService', () => {
     const compareSpy = vi.spyOn(bcrypt, 'compare');
 
     await expect(
-      authService.login({ email, password: longPassword }, '127.0.0.1', 'Vitest-Agent'),
+      authService.login(
+        { email, password: longPassword },
+        '127.0.0.1',
+        'Vitest-Agent',
+      ),
     ).rejects.toThrow(UnauthorizedException);
 
     expect(compareSpy).not.toHaveBeenCalled();
@@ -555,7 +561,9 @@ describe('AuthService', () => {
         },
       );
 
-      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(orgOptions);
+      sessionServiceMock.getSelectableOrganizations.mockResolvedValue(
+        orgOptions,
+      );
 
       const result = await authService.refresh(
         rawToken,
@@ -984,9 +992,7 @@ describe('AuthService', () => {
     const targetOrgId = 'org-dest';
     const validExpiresAt = new Date(Date.now() + 1000000);
 
-    function buildToken(
-      overrides: Partial<RefreshToken> = {},
-    ): RefreshToken {
+    function buildToken(overrides: Partial<RefreshToken> = {}): RefreshToken {
       return {
         id: 'rt-current',
         userId,
@@ -1032,15 +1038,11 @@ describe('AuthService', () => {
       user: User;
       targetOrg?: Organization | null;
     }) {
-      const refreshUpdate = vi
-        .fn()
-        .mockResolvedValue({ affected: 1 });
-      const refreshCreate = vi
-        .fn()
-        .mockImplementation((dto: unknown) => ({
-          id: 'new-rt-id',
-          ...(typeof dto === 'object' && dto !== null ? dto : {}),
-        }));
+      const refreshUpdate = vi.fn().mockResolvedValue({ affected: 1 });
+      const refreshCreate = vi.fn().mockImplementation((dto: unknown) => ({
+        id: 'new-rt-id',
+        ...(typeof dto === 'object' && dto !== null ? dto : {}),
+      }));
       const refreshSave = vi
         .fn()
         .mockImplementation(async (entity: unknown) => entity);
@@ -1088,7 +1090,9 @@ describe('AuthService', () => {
 
     it('rechaza con 401 si la cookie está ausente o vacía sin abrir transacción', async () => {
       await expect(
-        authService.selectOrganization(undefined, { organizationId: targetOrgId }),
+        authService.selectOrganization(undefined, {
+          organizationId: targetOrgId,
+        }),
       ).rejects.toThrow(UnauthorizedException);
       await expect(
         authService.selectOrganization('', { organizationId: targetOrgId }),
@@ -1369,9 +1373,7 @@ describe('AuthService', () => {
     const userId = 'user-logout';
     const sessionId = 'rt-logout-current';
 
-    function buildToken(
-      overrides: Partial<RefreshToken> = {},
-    ): RefreshToken {
+    function buildToken(overrides: Partial<RefreshToken> = {}): RefreshToken {
       return {
         id: sessionId,
         userId,

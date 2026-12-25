@@ -83,7 +83,9 @@ export function DashboardTicketsSection({
       badges={
         <>
           <Badge variant="secondary">Abiertos: {tickets.open}</Badge>
-          <Link to={buildTicketsLink({ organizationId, assignment: 'UNASSIGNED' })}>
+          <Link
+            to={buildTicketsLink({ organizationId, assignment: 'UNASSIGNED' })}
+          >
             <Badge
               variant="outline"
               className="border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
@@ -105,7 +107,8 @@ export function DashboardTicketsSection({
                 variant="outline"
                 className={PRIORITY_BADGE_CLASSES[priority]}
               >
-                {TICKET_PRIORITY_LABELS[priority]}: {tickets.byPriority[priority]}
+                {TICKET_PRIORITY_LABELS[priority]}:{' '}
+                {tickets.byPriority[priority]}
               </Badge>
             ))}
           </div>

@@ -85,9 +85,15 @@ describe('useMaintenance hooks', () => {
     vi.mocked(maintenanceApi.deleteMaintenanceTask).mockResolvedValueOnce();
 
     const wrapper = createWrapper();
-    const createHook = renderHook(() => useCreateMaintenanceTask(), { wrapper });
-    const updateHook = renderHook(() => useUpdateMaintenanceTask(), { wrapper });
-    const deleteHook = renderHook(() => useDeleteMaintenanceTask(), { wrapper });
+    const createHook = renderHook(() => useCreateMaintenanceTask(), {
+      wrapper,
+    });
+    const updateHook = renderHook(() => useUpdateMaintenanceTask(), {
+      wrapper,
+    });
+    const deleteHook = renderHook(() => useDeleteMaintenanceTask(), {
+      wrapper,
+    });
 
     await createHook.result.current.mutateAsync({
       organizationId: '22222222-2222-4222-8222-222222222222',

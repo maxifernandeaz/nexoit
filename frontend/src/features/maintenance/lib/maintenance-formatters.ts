@@ -10,11 +10,7 @@ import {
 } from '@/lib/maintenance-labels';
 
 export type MaintenanceBadgeVariant =
-  | 'default'
-  | 'active'
-  | 'warning'
-  | 'neutral'
-  | 'danger';
+  'default' | 'active' | 'warning' | 'neutral' | 'danger';
 
 const DATE_TIME_LOCAL_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
@@ -106,9 +102,7 @@ export function formatMaintenanceDateTime(
  * Convierte un timestamp ISO 8601 UTC a formato `YYYY-MM-DDTHH:mm` en hora local
  * para inputs HTML `<input type="datetime-local">`.
  */
-export function isoUtcToDateTimeLocal(
-  iso: string | null | undefined,
-): string {
+export function isoUtcToDateTimeLocal(iso: string | null | undefined): string {
   if (!iso) {
     return '';
   }

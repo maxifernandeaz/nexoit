@@ -195,9 +195,7 @@ function MaintenanceStatusActionDialogContent({
                 Volver
               </Button>
               <Button type="submit" disabled={updateMutation.isPending}>
-                {updateMutation.isPending
-                  ? 'Guardando...'
-                  : 'Confirmar cierre'}
+                {updateMutation.isPending ? 'Guardando...' : 'Confirmar cierre'}
               </Button>
             </DialogFooter>
           </form>
