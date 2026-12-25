@@ -20,48 +20,58 @@ export function isInteractiveTerminal(io: PromptIo = {}): boolean {
   );
 }
 
+
 export function createMaskedOutput(
   output: NodeJS.WritableStream = process.stdout,
 ): MaskedOutput {
   const base = output as NodeJS.WritableStream & { isTTY?: boolean };
   const masked = new Writable({
     write(
-      chunk: Buffer | string,
-      encoding: BufferEncoding,
+      _chunk: Buffer | string,
+      _encoding: BufferEncoding,
       callback: (error?: Error | null) => void,
     ): void {
-      const value =
-        typeof chunk === 'string' ? Buffer.from(chunk, encoding) : chunk;
-      base.write(value, callback);
+      callback();
     },
   }) as unknown as MaskedOutput;
 
   masked.isTTY = base.isTTY;
   masked.mute = false;
 
-  const originalWrite = masked.write.bind(masked) as (
-    chunk: unknown,
-    encoding?: unknown,
-    callback?: unknown,
-  ) => boolean;
   masked.write = ((
     chunk: Buffer | string,
-    encoding?: BufferEncoding | ((error?: Error | null) => void),
+    encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
     callback?: (error?: Error | null) => void,
   ): boolean => {
     if (masked.mute) {
-      if (typeof encoding === 'function') {
-        encoding();
+      if (typeof encodingOrCallback === 'function') {
+        encodingOrCallback();
       } else {
         callback?.();
       }
       return true;
     }
-    return originalWrite(chunk, encoding, callback);
+
+    const writable = base as NodeJS.WriteStream;
+
+    if (typeof encodingOrCallback === 'function') {
+      return writable.write(chunk, encodingOrCallback);
+    }
+
+    if (encodingOrCallback === undefined) {
+      return writable.write(chunk);
+    }
+
+    if (callback === undefined) {
+      return writable.write(chunk, encodingOrCallback);
+    }
+
+    return writable.write(chunk, encodingOrCallback, callback);
   }) as typeof masked.write;
 
   return masked;
 }
+
 
 export async function promptVisible(
   question: string,

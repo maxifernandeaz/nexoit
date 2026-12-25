@@ -118,22 +118,22 @@ Cada paso deja el sistema funcionando y se puede commitear solo.
 
 ## Criterios de aceptación
 
-- [ ] AC-01: En una base vacía migrada, el comando crea el administrador y termina con código `0`.
-- [ ] AC-02: El administrador creado inicia sesión en el frontend y llega a `/organizations`.
-- [ ] AC-03: Una segunda ejecución aborta antes de pedir datos.
-- [ ] AC-04: Con el único administrador desactivado o dado de baja, permite crear otro con un email distinto.
-- [ ] AC-05: Un email registrado aborta y no modifica ese usuario.
-- [ ] AC-06: Un email con mayúsculas o espacios se guarda normalizado.
-- [ ] AC-07: Una contraseña fuera de la política muestra todos los motivos y vuelve a preguntar.
-- [ ] AC-08: Una confirmación distinta vuelve a preguntar la contraseña.
-- [ ] AC-09: La contraseña no se ve al escribirla ni aparece en la salida o los logs.
-- [ ] AC-10: Sin terminal interactiva, termina con código `1` sin crear nada.
-- [ ] AC-11: Interrumpir con `Ctrl+C` no deja usuarios creados y la terminal sigue mostrando lo que se escribe.
-- [ ] AC-12: Dos creaciones simultáneas producen un solo administrador.
-- [ ] AC-13: Cada creación deja un registro `platform_admin.created` sin contraseña ni hash.
-- [ ] AC-14: No se agregan dependencias ni migraciones.
-- [ ] AC-15: `npm run typecheck`, `lint`, `test`, `test:e2e` y `build` no presentan fallos nuevos.
-- [ ] AC-16: Tras crear o abortar, el proceso termina solo y libera la conexión a la base.
+- [x] AC-01: En una base vacía migrada, el comando crea el administrador y termina con código `0`.
+- [x] AC-02: El administrador creado inicia sesión en el frontend y llega a `/organizations`.
+- [x] AC-03: Una segunda ejecución aborta antes de pedir datos.
+- [x] AC-04: Con el único administrador desactivado o dado de baja, permite crear otro con un email distinto.
+- [x] AC-05: Un email registrado aborta y no modifica ese usuario.
+- [x] AC-06: Un email con mayúsculas o espacios se guarda normalizado.
+- [x] AC-07: Una contraseña fuera de la política muestra todos los motivos y vuelve a preguntar.
+- [x] AC-08: Una confirmación distinta vuelve a preguntar la contraseña.
+- [x] AC-09: La contraseña no se ve al escribirla ni aparece en la salida o los logs.
+- [x] AC-10: Sin terminal interactiva, termina con código `1` sin crear nada.
+- [x] AC-11: Interrumpir con `Ctrl+C` no deja usuarios creados y la terminal sigue mostrando lo que se escribe.
+- [x] AC-12: Dos creaciones simultáneas producen un solo administrador.
+- [x] AC-13: Cada creación deja un registro `platform_admin.created` sin contraseña ni hash.
+- [x] AC-14: No se agregan dependencias ni migraciones.
+- [x] AC-15: `npm run typecheck`, `lint`, `test`, `test:e2e` y `build` no presentan fallos nuevos.
+- [x] AC-16: Tras crear o abortar, el proceso termina solo y libera la conexión a la base.
 
 ## Decisiones tomadas y descartadas
 
