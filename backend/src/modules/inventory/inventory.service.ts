@@ -324,17 +324,9 @@ export class InventoryService {
   ): Promise<AssetResponseDto> {
     validateUpdateAssetPayload(dto);
 
-    // Lectura inicial para identificar organizationId y previousAssignedUserId candidatos
-    const initialAsset = await this.findAssetOrThrow(auth, assetId, {
-      requireActiveOrg: true,
-      context,
-    });
-
-    const clientId = initialAsset.organizationId;
-    const previousAssignedUserId = initialAsset.assignedUserId;
     const nextAssignedUserIdInput = dto.assignedUserId;
 
-    // Construir conjunto de locks inicial
+    // Construir conjunto de locks candidato
     const buildLockKeys = (
       orgId: string,
       prevUserId: string | null,
@@ -354,15 +346,21 @@ export class InventoryService {
       return keys;
     };
 
-    const initialLockKeys = buildLockKeys(
-      clientId,
-      previousAssignedUserId,
-      nextAssignedUserIdInput,
-    );
-
     return runWithTransactionRetry(
-      () =>
-        this.dataSource.transaction(async (manager) => {
+      async () => {
+        // Releer estado candidato y reconstruir locks en cada intento (p. ej. tras LockSetChangedError)
+        const initialAsset = await this.findAssetOrThrow(auth, assetId, {
+          requireActiveOrg: true,
+          context,
+        });
+
+        const initialLockKeys = buildLockKeys(
+          initialAsset.organizationId,
+          initialAsset.assignedUserId,
+          nextAssignedUserIdInput,
+        );
+
+        return this.dataSource.transaction(async (manager) => {
           await acquireAdvisoryLocks(manager, initialLockKeys);
 
           // Recargar el Asset dentro de la transacción con locks adquiridos
@@ -629,7 +627,8 @@ export class InventoryService {
             savedAsset.id,
           );
           return this.toAssetResponseDto(loaded);
-        }),
+        });
+      },
       { isRetryable: isRetryableInventoryError },
     );
   }
