@@ -731,3 +731,36 @@ Todos los comandos se ejecutan desde `frontend/`:
 - **SPEC 21 (Aceptación pública de invitaciones en el frontend):** incluye la ruta pública `/invitations/accept` (`InvitationAcceptPage`) sobre `POST /api/invitations/preview` y `POST /api/invitations/accept`, lectura de token por fragmento `#token=` o pegado manual sin persistencia en storage, formularios diferenciados para cuenta nueva (con política de contraseñas compartida en `lib/password-policy.ts`) y cuenta existente, aviso no bloqueante ante sesión abierta con otro email, cierre de sesión previo al login cuando corresponde (`useLogout`), y botón «Copiar enlace» en `InvitationTokenDialog`.
 - **Módulos pendientes en el frontend:** aún **no** están implementados los módulos de Auditoría (`/audit-logs`) y Perfil (`/profile`).
 
+---
+
+## Integración Continua (CI) — SPEC 23
+
+El repositorio cuenta con el workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) en GitHub Actions para validar automáticamente `backend` y `frontend` sobre **Node.js 22** (`.nvmrc`) y **PostgreSQL 17**.
+
+### Triggers, permisos y concurrencia
+
+- **Triggers:** `pull_request` hacia `main`, `push` a `main` y ejecución manual (`workflow_dispatch`), sin filtros de `paths` para garantizar que ambos checks reporten estado siempre.
+- **Permisos:** mínimos de solo lectura (`contents: read`).
+- **Concurrencia:** agrupa por workflow y PR/ref, cancelando ejecuciones previas en `pull_request` (`cancel-in-progress: true`) sin cancelar las corridas de `push` en `main`.
+
+### Jobs y validaciones bloqueantes
+
+Los jobs `backend` (`Backend`) y `frontend` (`Frontend`) son independientes y se ejecutan en paralelo sobre `ubuntu-latest` con caché de `npm` por subproyecto (`backend/package-lock.json` y `frontend/package-lock.json`):
+
+- **`backend` (`working-directory: backend`):**
+  - Levanta el servicio `postgres:17-alpine` con healthcheck `pg_isready` (`POSTGRES_USER=nexoit`, `POSTGRES_DB=nexoit`, puerto `5432`).
+  - Ejecuta en orden: `npm ci`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test`, `npm run db:test:setup` y `npm run test:e2e`.
+  - Los steps `db:test:setup` y `test:e2e` reciben variables de prueba no sensibles inline (`DATABASE_URL`, `TEST_DATABASE_URL` apuntando a `nexoit_test`, `JWT_ACCESS_SECRET`, `CORS_ORIGIN` y `THROTTLING_ENABLED=false`) sin depender de `backend/.env` ni de GitHub Secrets.
+- **`frontend` (`working-directory: frontend`):**
+  - Ejecuta en orden: `npm ci`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm run build` y `npm run test`.
+
+### Convención de fines de línea (`LF`)
+
+- La raíz del repositorio define `.gitattributes` con `* text=auto eol=lf` para normalizar los finales de línea a `LF` entre entornos Windows y Linux (CI).
+- Tanto `backend/` como `frontend/` utilizan Prettier con formato `LF` (`frontend/.prettierrc.json` sin `"endOfLine": "auto"`). Antes de abrir un PR conviene ejecutar `npm run format:check` (o `npm run format`) en el subproyecto modificado.
+
+### Recomendación opcional de protección de rama
+
+- En la configuración de GitHub (*Branch protection rules* / *Rulesets* sobre `main`), se recomienda requerir los status checks `Backend` y `Frontend` antes de permitir el merge.
+
+
