@@ -763,4 +763,51 @@ Los jobs `backend` (`Backend`) y `frontend` (`Frontend`) son independientes y se
 
 - En la configuración de GitHub (*Branch protection rules* / *Rulesets* sobre `main`), se recomienda requerir los status checks `Backend` y `Frontend` antes de permitir el merge.
 
+---
+
+## Seguridad automatizada — SPEC 24
+
+El repositorio complementa el CI de código (`.github/workflows/ci.yml`) con auditorías automatizadas de dependencias, análisis estático (SAST) con CodeQL y mantenimiento semanal con Dependabot.
+
+### Workflows y Dependabot
+
+- **[`.github/workflows/security.yml`](.github/workflows/security.yml) (`Security`):**
+  - Se ejecuta en `pull_request` hacia `main`, `push` a `main`, `schedule` semanal (lunes 03:00 UTC) y `workflow_dispatch`, sin filtros de `paths` ni `pull_request_target`, con permisos mínimos `contents: read`.
+  - Ejecuta en paralelo los jobs `backend-audit` (`backend/`) y `frontend-audit` (`frontend/`) sobre Node.js 22 (`.nvmrc`) e instala con `npm ci`.
+  - **Paso bloqueante:** `npm audit --omit=dev --audit-level=high` (impide el merge si existen vulnerabilidades `High` o `Critical` en dependencias de producción).
+  - **Paso informativo:** `npm audit --audit-level=moderate` con `if: always()` y `continue-on-error: true` para visibilizar vulnerabilidades `Moderate` o en `devDependencies` sin bloquear PRs.
+- **[`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) (`CodeQL`):**
+  - Se ejecuta en `pull_request` hacia `main`, `push` a `main`, `schedule` semanal (lunes 04:00 UTC) y `workflow_dispatch`, sin filtros de `paths` ni `pull_request_target`, con permisos mínimos (`contents: read`, `security-events: write`, `actions: read`).
+  - Ejecuta el job `analyze` (`Analyze (javascript-typescript)`) con `build-mode: none`, la suite por defecto de CodeQL y `github/codeql-action/*@v4`.
+- **[`.github/dependabot.yml`](.github/dependabot.yml):**
+  - Programa actualizaciones semanales cada lunes (`open-pull-requests-limit: 5`) para `npm` en `/backend` y `/frontend`, y para `github-actions` en `/`.
+  - Agrupa actualizaciones `minor` y `patch` por separado en `production-dependencies` y `development-dependencies` (y `actions-minor-patch` para Actions).
+  - Ignora actualizaciones major (`version-update:semver-major`) de `typeorm` en `/backend` para evitar migraciones automáticas con breaking changes (`0.3.x` a `1.x`).
+
+### Diferencia entre workflow en verde y ausencia de alertas
+
+- **`security.yml` en verde:** garantiza únicamente la ausencia de vulnerabilidades `High` o `Critical` en dependencias de producción (`--omit=dev`). Pueden seguir existiendo vulnerabilidades `Moderate`/`Low` o en `devDependencies`, visibles en el log del paso informativo.
+- **`codeql.yml` en verde:** garantiza que el análisis estático finalizó y subió el archivo SARIF a GitHub Code Scanning; la presencia o bloqueo por alertas abiertas se evalúa en la pestaña *Security* del repositorio y mediante la regla de Code Scanning configurada en el Ruleset.
+
+### Actuación ante una vulnerabilidad `High` o `Critical` sin actualización compatible
+
+Si aparece un advisory `High` o `Critical` en producción sin parche compatible disponible:
+
+1. **Evaluar alcance real y explotabilidad:** verificar si la función o ruta vulnerable se ejecuta en producción dentro de NexoIT o si es una dependencia transitiva inalcanzable.
+2. **Evaluar mitigación temporal con `overrides`:** considerar `overrides` en `package.json` únicamente si no introduce incompatibilidades ni breaking changes, validándolo con `npm ci` y la suite completa de CI.
+   - **Riesgo residual de `overrides`:** forzar una dependencia transitiva fuera del rango declarado por el paquete padre puede provocar incompatibilidades de API o fallos sutiles en runtime no cubiertos por tests, además de dejar fijada una versión obsoleta en `package.json` si no se retira al actualizar el paquete raíz. Por ello debe aplicarse solo como mitigación temporal documentada y revisada hasta contar con un parche oficial compatible.
+3. **Planificar migración si requiere cambio major:** si no existe parche compatible sin breaking change, documentar el análisis de riesgo y el plan de migración en una spec o issue acotado. **No** ejecutar `npm audit fix --force` ni desactivar globalmente el check de seguridad.
+
+### Configuración manual en GitHub (*Repository Settings*)
+
+1. **Ruleset sobre `main`:**
+   - Exigir los 5 status checks requeridos antes del merge: `Backend`, `Frontend` (de `ci.yml`), `backend-audit`, `frontend-audit` (de `security.yml`) y `Analyze (javascript-typescript)` (de `codeql.yml`).
+   - Habilitar la regla **Code Scanning results** exigiendo resultados de **CodeQL** y configurando el bloqueo de alertas con severidad **High o superior** (`High` y `Critical`) introducidas en el PR.
+   - Las alertas preexistentes detectadas tras el primer análisis de `main` se revisan por separado: se corrigen en un cambio aparte o se descartan con motivo documentado en GitHub Code Scanning.
+2. **Code Security (*Settings -> Code security*):**
+   - Habilitar **Secret scanning** y **Push protection** (disponibles sin costo en repositorios públicos para bloquear pushes con tokens o credenciales conocidas).
+   - Habilitar **Dependabot alerts** (y opcionalmente **Dependabot security updates**).
+   - **No** habilitar **CodeQL Default setup** mientras exista `.github/workflows/codeql.yml` (ambos modos son excluyentes y generan conflicto de resultados).
+
+
 
