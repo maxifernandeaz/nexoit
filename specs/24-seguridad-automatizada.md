@@ -1,6 +1,6 @@
 # SPEC 24 — Seguridad automatizada
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 23
 > **Fecha:** 2026-12-27
 > **Objetivo:** Incorporar controles automatizados de seguridad en GitHub Actions y Dependabot para proteger las dependencias de producción, analizar el código TypeScript con CodeQL y documentar la protección operativa del repositorio sin modificar el workflow de CI existente.
@@ -145,20 +145,20 @@ Cada paso deja el repositorio en un estado funcional, consistente y verificable 
 
 ## Criterios de aceptación
 
-- [ ] Existe un commit independiente previo a los workflows generado con `npx npm@11 audit fix` (sin `--force`) en `backend/` y `frontend/` (aceptando que `audit fix` pueda salir con código `1` por vulnerabilidades restantes sin parche compatible).
-- [ ] Las dependencias fijadas a versiones exactas (`@nestjs/cli`, `typescript-eslint`, `typeorm`) no fueron actualizadas manualmente ni sufrieron breaking changes, y las entradas `"libc"` en ambos `package-lock.json` no fueron alteradas accidentalmente.
-- [ ] El control `npm audit --omit=dev --audit-level=high` termina con código de salida `0` tanto en `backend/` como en `frontend/`.
-- [ ] `.github/workflows/ci.yml` permanece sin modificaciones y sus checks `Backend` y `Frontend` conservan sus nombres y comportamiento con `npm ci` en verde sobre el PR.
-- [ ] Existe `.github/dependabot.yml` configurado para `npm` (`/backend` y `/frontend`, semanal, agrupación `minor`/`patch` en producción y desarrollo, ignorando major updates de `typeorm`) y `github-actions` (`/`).
-- [ ] Existe `.github/workflows/security.yml` sin filtros `paths`, sin `pull_request_target`, con `permissions: contents: read`, triggers `pull_request` (`main`), `push` (`main`), `schedule` semanal y `workflow_dispatch`, y jobs paralelos `backend-audit` y `frontend-audit`.
-- [ ] En `security.yml`, ambos jobs ejecutan `npm audit --omit=dev --audit-level=high` como paso bloqueante y la auditoría completa como paso informativo con `if: always()` y `continue-on-error: true`.
-- [ ] Existe `.github/workflows/codeql.yml` sin filtros `paths`, sin `pull_request_target`, con permisos mínimos (`contents: read`, `security-events: write`, `actions: read`), job `analyze` con `name: Analyze (${{ matrix.language }})`, lenguaje `javascript-typescript`, `build-mode: none` (sin declarar `queries`), `github/codeql-action/*@v4`, y triggers `pull_request` (`main`), `push` (`main`), `schedule` semanal y `workflow_dispatch`.
-- [ ] Todas las actions en los nuevos workflows están referenciadas por versión mayor (`@v4`).
-- [ ] `README.md` documenta los workflows de seguridad, la política de `npm audit`, la diferencia entre workflow en verde y ausencia de alertas abiertas, el procedimiento ante vulnerabilidades `High`/`Critical` sin parche compatible (incluyendo el riesgo residual de `overrides`), la regla del Ruleset sobre `main` que exige resultados de CodeQL y bloquea alertas de severidad `High` o superiores, y la configuración manual de Secret Scanning, Push Protection y Dependabot Alerts.
-- [ ] Sobre un PR real contra `main`, pasan en verde `Backend`, `Frontend`, `backend-audit`, `frontend-audit` y `Analyze (javascript-typescript)`, y CodeQL analiza el PR y publica sus resultados en GitHub Code Scanning.
-- [ ] Como checklist operativa posterior al merge a `main`, se configura y verifica en el Ruleset de `main` el bloqueo de alertas de CodeQL de severidad `High` o superiores (junto con los status checks requeridos), Secret Scanning, Push Protection y Dependabot Alerts.
-- [ ] Tras el primer análisis de CodeQL sobre `main`, las alertas preexistentes se revisan para corregirlas en un cambio aparte o descartarlas con motivo documentado.
-- [ ] Después del merge a `main`, la ejecución manual (`workflow_dispatch`) de `security.yml` finaliza en verde.
+- [x] Existe un commit independiente previo a los workflows generado con `npx npm@11 audit fix` (sin `--force`) en `backend/` y `frontend/` (aceptando que `audit fix` pueda salir con código `1` por vulnerabilidades restantes sin parche compatible).
+- [x] Las dependencias fijadas a versiones exactas (`@nestjs/cli`, `typescript-eslint`, `typeorm`) no fueron actualizadas manualmente ni sufrieron breaking changes, y las entradas `"libc"` en ambos `package-lock.json` no fueron alteradas accidentalmente.
+- [x] El control `npm audit --omit=dev --audit-level=high` termina con código de salida `0` tanto en `backend/` como en `frontend/`.
+- [x] `.github/workflows/ci.yml` permanece sin modificaciones y sus checks `Backend` y `Frontend` conservan sus nombres y comportamiento con `npm ci` en verde sobre el PR.
+- [x] Existe `.github/dependabot.yml` configurado para `npm` (`/backend` y `/frontend`, semanal, agrupación `minor`/`patch` en producción y desarrollo, ignorando major updates de `typeorm`) y `github-actions` (`/`).
+- [x] Existe `.github/workflows/security.yml` sin filtros `paths`, sin `pull_request_target`, con `permissions: contents: read`, triggers `pull_request` (`main`), `push` (`main`), `schedule` semanal y `workflow_dispatch`, y jobs paralelos `backend-audit` y `frontend-audit`.
+- [x] En `security.yml`, ambos jobs ejecutan `npm audit --omit=dev --audit-level=high` como paso bloqueante y la auditoría completa como paso informativo con `if: always()` y `continue-on-error: true`.
+- [x] Existe `.github/workflows/codeql.yml` sin filtros `paths`, sin `pull_request_target`, con permisos mínimos (`contents: read`, `security-events: write`, `actions: read`), job `analyze` con `name: Analyze (${{ matrix.language }})`, lenguaje `javascript-typescript`, `build-mode: none` (sin declarar `queries`), `github/codeql-action/*@v4`, y triggers `pull_request` (`main`), `push` (`main`), `schedule` semanal y `workflow_dispatch`.
+- [x] Todas las actions en los nuevos workflows están referenciadas por versión mayor (`@v4`).
+- [x] `README.md` documenta los workflows de seguridad, la política de `npm audit`, la diferencia entre workflow en verde y ausencia de alertas abiertas, el procedimiento ante vulnerabilidades `High`/`Critical` sin parche compatible (incluyendo el riesgo residual de `overrides`), la regla del Ruleset sobre `main` que exige resultados de CodeQL y bloquea alertas de severidad `High` o superiores, y la configuración manual de Secret Scanning, Push Protection y Dependabot Alerts.
+- [x] Sobre un PR real contra `main`, pasan en verde `Backend`, `Frontend`, `backend-audit`, `frontend-audit` y `Analyze (javascript-typescript)`, y CodeQL analiza el PR y publica sus resultados en GitHub Code Scanning.
+- [x] Como checklist operativa posterior al merge a `main`, se configura y verifica en el Ruleset de `main` el bloqueo de alertas de CodeQL de severidad `High` o superiores (junto con los status checks requeridos), Secret Scanning, Push Protection y Dependabot Alerts.
+- [x] Tras el primer análisis de CodeQL sobre `main`, las alertas preexistentes se revisan para corregirlas en un cambio aparte o descartarlas con motivo documentado.
+- [x] Después del merge a `main`, la ejecución manual (`workflow_dispatch`) de `security.yml` finaliza en verde.
 
 ## Decisiones tomadas y descartadas
 
